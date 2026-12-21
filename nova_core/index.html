@@ -8,32 +8,31 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:Arial,sans-serif;background:#071426;color:#eaf3ff}
-header{padding:18px;background:#0b1d35;border-bottom:1px solid #183958;display:flex;align-items:center;justify-content:space-between}
+header{padding:18px;background:#0b1d35;border-bottom:1px solid #183958;display:flex;justify-content:space-between;align-items:center}
 .logo{font-size:23px;font-weight:bold;color:#65baff;letter-spacing:3px}
-.status{font-size:12px;color:#ffbd69}
-nav{display:flex;gap:10px;padding:12px;background:#0b1d35}
-nav button,button{border:1px solid #24517a;background:#123354;color:white;padding:11px 15px;border-radius:9px;cursor:pointer}
-nav button.active{background:#1765a5}
+.status,.small{font-size:12px;color:#91a9c3}
 main{padding:16px;max-width:900px;margin:auto}
 .panel{background:#0d2039;border:1px solid #1b3b5d;border-radius:14px;padding:16px;margin-bottom:16px}
 h2{color:#79c5ff}
+button{border:1px solid #24517a;background:#123354;color:white;padding:11px 15px;border-radius:9px;cursor:pointer}
+input,textarea{background:#07172b;color:white;border:1px solid #285078;border-radius:9px;padding:12px;width:100%;font-size:14px}
+.input-row{display:flex;gap:8px}
+#loginPanel{max-width:450px;margin:30px auto}
 #messages{height:300px;overflow-y:auto;background:#07172b;padding:13px;border-radius:10px;margin-bottom:12px}
 .message{padding:11px;margin:9px 0;border-radius:10px;line-height:1.5;white-space:pre-wrap}
 .user{background:#174c78;margin-left:25px}
 .nova{background:#142c49;margin-right:25px}
-.input-row{display:flex;gap:8px}
-input,textarea{background:#07172b;color:white;border:1px solid #285078;border-radius:9px;padding:12px;width:100%;font-size:14px}
-textarea{min-height:220px;resize:vertical;font-family:monospace;line-height:1.5}
-#chatInput{flex:1}
+nav{display:flex;gap:10px;padding:12px;background:#0b1d35}
+nav button.active{background:#1765a5}
 .section{display:none}
 .section.active{display:block}
-.small{font-size:12px;color:#91a9c3}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+textarea{min-height:220px;font-family:monospace}
+.actions{display:flex;gap:8px;margin-top:12px}
 footer{text-align:center;padding:20px;color:#7891ac;font-size:12px}
-#loginPanel{max-width:450px;margin:25px auto}
 </style>
 </head>
 <body>
+
 <header>
   <div>
     <div class="logo">NOVA</div>
@@ -41,6 +40,7 @@ footer{text-align:center;padding:20px;color:#7891ac;font-size:12px}
   </div>
   <div class="status" id="connectionStatus">● LOGIN REQUIRED</div>
 </header>
+
 <main>
 <section id="loginPanel" class="panel">
   <h2>Master Login</h2>
@@ -51,17 +51,19 @@ footer{text-align:center;padding:20px;color:#7891ac;font-size:12px}
   </div>
   <p id="loginStatus" class="small"></p>
 </section>
+
 <div id="app" style="display:none">
 <nav>
   <button class="active" onclick="showSection('chat',this)">Chat</button>
   <button onclick="showSection('coding',this)">Coding Studio</button>
 </nav>
+
 <section id="chat" class="section active">
   <div class="panel">
     <h2>NOVA Assistant</h2>
     <p class="small">Your personal workspace. Talk, plan and build.</p>
     <div id="messages">
-      <div class="message nova">Hello Master! 💙 I'm NOVA. My backend connection is ready.</div>
+      <div class="message nova">Hello Master! 💙 I'm NOVA. I'm ready to connect.</div>
     </div>
     <div class="input-row">
       <input id="chatInput" placeholder="Message NOVA...">
@@ -69,6 +71,7 @@ footer{text-align:center;padding:20px;color:#7891ac;font-size:12px}
     </div>
   </div>
 </section>
+
 <section id="coding" class="section">
   <div class="panel">
     <h2>Developer Studio</h2>
@@ -85,31 +88,44 @@ footer{text-align:center;padding:20px;color:#7891ac;font-size:12px}
 </section>
 </div>
 </main>
-<footer>NOVA Personal AI · Version 0.8</footer>
+
+<footer>NOVA Personal AI · Version 0.9</footer>
+
 <script>
-const API = 'https://nova-personal-ai-3h1d.onrender.com';
+const API = 'https://nova-personal-ai-10.onrender.com';
 
 async function login(){
   const password=document.getElementById('loginPassword').value;
   const status=document.getElementById('loginStatus');
+
+  if(!password){
+    status.textContent='Enter your NOVA password.';
+    return;
+  }
+
   status.textContent='Connecting to NOVA...';
+
   try{
     const response=await fetch(API+'/login',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({password})
     });
+
     const data=await response.json();
+
     if(!response.ok){
       status.textContent=data.detail||'Login failed.';
       return;
     }
+
     sessionStorage.setItem('nova_token',data.access_token);
     document.getElementById('loginPanel').style.display='none';
     document.getElementById('app').style.display='block';
     document.getElementById('connectionStatus').textContent='● BACKEND CONNECTED';
+
   }catch(error){
-    status.textContent='Could not connect. Please try again.';
+    status.textContent='Connection failed. Please try again.';
   }
 }
 
@@ -124,19 +140,23 @@ async function sendMessage(){
   const input=document.getElementById('chatInput');
   const messages=document.getElementById('messages');
   const value=input.value.trim();
+
   if(!value)return;
+
   const user=document.createElement('div');
   user.className='message user';
   user.textContent=value;
   messages.appendChild(user);
   input.value='';
+
   const reply=document.createElement('div');
   reply.className='message nova';
   reply.textContent='NOVA is connecting... 💙';
   messages.appendChild(reply);
-  messages.scrollTop=messages.scrollHeight;
+
   try{
     const token=sessionStorage.getItem('nova_token');
+
     const response=await fetch(API+'/chat',{
       method:'POST',
       headers:{
@@ -145,20 +165,25 @@ async function sendMessage(){
       },
       body:JSON.stringify({message:value})
     });
+
     const data=await response.json();
+
     if(!response.ok){
       reply.textContent='Error: '+(data.detail||response.status);
-      return;
+    }else{
+      reply.textContent=data.reply;
     }
-    reply.textContent=data.reply;
+
   }catch(error){
     reply.textContent='Connection failed. Please try again.';
   }
+
   messages.scrollTop=messages.scrollHeight;
 }
 
 function copyCode(){
   const code=document.getElementById('codeEditor');
+
   if(navigator.clipboard&&window.isSecureContext){
     navigator.clipboard.writeText(code.value).then(()=>{
       document.getElementById('codeStatus').textContent='Code copied successfully!';
