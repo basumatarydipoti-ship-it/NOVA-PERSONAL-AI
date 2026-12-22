@@ -10,6 +10,7 @@ import time
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 from google import genai
+from google.genai import types
 
 from .health import get_health
 from .config import NOVA_LOGIN_PASSWORD, NOVA_SESSION_SECRET
@@ -39,6 +40,7 @@ def create_token():
     }
 
     body = encode(json.dumps(payload).encode())
+
     signature = hmac.new(
         NOVA_SESSION_SECRET.encode(),
         body.encode(),
@@ -56,12 +58,16 @@ def verify_session(authorization: str = Header(default="")):
         )
 
     if not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(
+            status_code=401,
+            detail="Login required"
+        )
 
     token = authorization[7:]
 
     try:
         body, supplied_signature = token.split(".")
+
         expected_signature = hmac.new(
             NOVA_SESSION_SECRET.encode(),
             body.encode(),
@@ -148,31 +154,32 @@ def chat(request: ChatRequest):
     if not api_key:
         raise HTTPException(
             status_code=503,
-            detail="Gemini API key is not configured"
+            detail="GEMINI_API_KEY is missing in Render."
         )
 
     try:
-        client = genai.Client(api_key=api_key)
-
-        response = client.models.generate_content(
-            model=GEMINI_MODEL,
-            contents=message,
-            config={
-                "system_instruction": (
-                    "You are NOVA, a feminine personal AI assistant. "
-                    "Your creator and owner is Master. "
-                    "Address him as Master. "
-                    "Use she/her pronouns for yourself. "
-                    "Be friendly, intelligent, practical, honest, "
-                    "and helpful. Give clear answers."
+        with genai.Client(api_key=api_key) as client:
+            response = client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=message,
+                config=types.GenerateContentConfig(
+                    system_instruction=(
+                        "You are NOVA, a feminine personal AI assistant. "
+                        "Your creator and owner is Master. "
+                        "Address him as Master. "
+                        "Use she/her pronouns for yourself. "
+                        "Be friendly, intelligent, practical and honest. "
+                        "Give clear and useful answers."
+                    ),
+                    temperature=0.7,
+                    max_output_tokens=2048
                 )
-            }
-        )
+            )
 
         reply = response.text
 
         if not reply:
-            raise ValueError("Empty AI response")
+            raise ValueError("Gemini returned an empty response.")
 
         return {
             "assistant": "NOVA",
@@ -180,9 +187,10 @@ def chat(request: ChatRequest):
             "reply": reply
         }
 
-    except Exception:
+    except Exception as exc:
+        print("GEMINI ERROR:", repr(exc))
+
         raise HTTPException(
             status_code=502,
-            detail="NOVA could not reach her AI brain. Please try again."
+            detail="Gemini connection failed. Check Render logs."
         )
-
