@@ -3,18 +3,21 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 import secrets
 import time
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
+from google import genai
 
 from .health import get_health
 from .config import NOVA_LOGIN_PASSWORD, NOVA_SESSION_SECRET
 
 router = APIRouter()
 
-SESSION_DURATION = 86400  # 24 hours
+SESSION_DURATION = 86400
+GEMINI_MODEL = "gemini-2.5-flash"
 
 
 class LoginRequest(BaseModel):
@@ -47,7 +50,10 @@ def create_token():
 
 def verify_session(authorization: str = Header(default="")):
     if not NOVA_SESSION_SECRET:
-        raise HTTPException(status_code=503, detail="Session security not configured")
+        raise HTTPException(
+            status_code=503,
+            detail="Session security not configured"
+        )
 
     if not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Login required")
@@ -69,7 +75,9 @@ def verify_session(authorization: str = Header(default="")):
             raise ValueError("Invalid signature")
 
         payload = json.loads(
-            base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))
+            base64.urlsafe_b64decode(
+                body + "=" * (-len(body) % 4)
+            )
         )
 
         if payload.get("sub") != "Master":
@@ -79,7 +87,10 @@ def verify_session(authorization: str = Header(default="")):
             raise ValueError("Expired session")
 
     except Exception:
-        raise HTTPException(status_code=401, detail="Invalid or expired session")
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired session"
+        )
 
 
 @router.get("/health")
@@ -90,10 +101,19 @@ def health():
 @router.post("/login")
 def login(request: LoginRequest):
     if not NOVA_LOGIN_PASSWORD or not NOVA_SESSION_SECRET:
-        raise HTTPException(status_code=503, detail="Login is not configured")
+        raise HTTPException(
+            status_code=503,
+            detail="Login is not configured"
+        )
 
-    if not secrets.compare_digest(request.password, NOVA_LOGIN_PASSWORD):
-        raise HTTPException(status_code=401, detail="Incorrect password")
+    if not secrets.compare_digest(
+        request.password,
+        NOVA_LOGIN_PASSWORD
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect password"
+        )
 
     return {
         "assistant": "NOVA",
@@ -118,11 +138,51 @@ def chat(request: ChatRequest):
     message = request.message.strip()
 
     if not message:
-        raise HTTPException(status_code=400, detail="Message cannot be empty")
+        raise HTTPException(
+            status_code=400,
+            detail="Message cannot be empty"
+        )
 
-    return {
-        "assistant": "NOVA",
-        "owner": "Master",
-        "message_received": message,
-        "reply": "Hello Master! My AI brain is not connected yet."
-    }
+    api_key = os.getenv("GEMINI_API_KEY")
+
+    if not api_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Gemini API key is not configured"
+        )
+
+    try:
+        client = genai.Client(api_key=api_key)
+
+        response = client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=message,
+            config={
+                "system_instruction": (
+                    "You are NOVA, a feminine personal AI assistant. "
+                    "Your creator and owner is Master. "
+                    "Address him as Master. "
+                    "Use she/her pronouns for yourself. "
+                    "Be friendly, intelligent, practical, honest, "
+                    "and helpful. Give clear answers."
+                )
+            }
+        )
+
+        reply = response.text
+
+        if not reply:
+            raise ValueError("Empty AI response")
+
+        return {
+            "assistant": "NOVA",
+            "owner": "Master",
+            "reply": reply
+        }
+
+    except Exception:
+        raise HTTPException(
+            status_code=502,
+            detail="NOVA could not reach her AI brain. Please try again."
+        )
+
