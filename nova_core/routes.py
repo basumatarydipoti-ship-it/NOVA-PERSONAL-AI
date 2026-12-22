@@ -18,7 +18,7 @@ from .config import NOVA_LOGIN_PASSWORD, NOVA_SESSION_SECRET
 router = APIRouter()
 
 SESSION_DURATION = 86400
-GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 
 class LoginRequest(BaseModel):
@@ -154,7 +154,7 @@ def chat(request: ChatRequest):
     if not api_key:
         raise HTTPException(
             status_code=503,
-            detail="GEMINI_API_KEY is missing in Render."
+            detail="Gemini API key is missing."
         )
 
     try:
@@ -171,7 +171,6 @@ def chat(request: ChatRequest):
                         "Be friendly, intelligent, practical and honest. "
                         "Give clear and useful answers."
                     ),
-                    temperature=0.7,
                     max_output_tokens=2048
                 )
             )
