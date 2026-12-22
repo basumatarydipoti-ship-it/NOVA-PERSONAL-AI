@@ -1,16 +1,17 @@
 {
+  "id": "/",
   "name": "NOVA - Personal AI",
   "short_name": "NOVA",
   "description": "Your private personal AI assistant",
-  "start_url": "./",
-  "scope": "./",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#080b14",
   "theme_color": "#080b14",
   "icons": [
     {
-      "src": "./nova-icon.svg",
+      "src": "/nova-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
