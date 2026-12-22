@@ -1,20 +1,18 @@
 from fastapi import FastAPI
-from .config import APP_NAME, VERSION
+from fastapi.middleware.cors import CORSMiddleware
 from .routes import router
 
-app = FastAPI(
-    title=APP_NAME,
-    version=VERSION
+app = FastAPI(title="NOVA", version="0.5.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "https://nova-master-ai-web.onrender.com",
+        "https://nova-personal-ai-1.onrender.com"
+    ],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 app.include_router(router)
-
-
-@app.get("/")
-def home():
-    return {
-        "app": APP_NAME,
-        "version": VERSION,
-        "status": "online",
-        "message": "Welcome to NOVA"
-    }
