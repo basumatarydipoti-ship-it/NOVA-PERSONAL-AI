@@ -20,6 +20,9 @@ router = APIRouter()
 SESSION_DURATION = 86400
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 
+MAX_GEMINI_ATTEMPTS = 3
+RETRY_DELAYS = [1, 2]
+
 
 class LoginRequest(BaseModel):
     password: str
@@ -99,6 +102,36 @@ def verify_session(authorization: str = Header(default="")):
         )
 
 
+def is_retryable_error(exc):
+    status = str(
+        getattr(exc, "status_code", "")
+        or getattr(exc, "code", "")
+    )
+
+    error_text = repr(exc).upper()
+
+    retryable_statuses = ("429", "500", "502", "503", "504")
+
+    if any(code in status for code in retryable_statuses):
+        return True
+
+    retryable_messages = (
+        "UNAVAILABLE",
+        "RESOURCE_EXHAUSTED",
+        "TOO MANY REQUESTS",
+        "INTERNAL SERVER ERROR",
+        "BAD GATEWAY",
+        "GATEWAY TIMEOUT",
+        "503",
+        "429",
+        "500",
+        "502",
+        "504",
+    )
+
+    return any(term in error_text for term in retryable_messages)
+
+
 @router.get("/health")
 def health():
     return get_health()
@@ -157,39 +190,66 @@ def chat(request: ChatRequest):
             detail="Gemini API key is missing."
         )
 
-    try:
-        with genai.Client(api_key=api_key) as client:
-            response = client.models.generate_content(
-                model=GEMINI_MODEL,
-                contents=message,
-                config=types.GenerateContentConfig(
-                    system_instruction=(
-                        "You are NOVA, a feminine personal AI assistant. "
-                        "Your creator and owner is Master. "
-                        "Address him as Master. "
-                        "Use she/her pronouns for yourself. "
-                        "Be friendly, intelligent, practical and honest. "
-                        "Give clear and useful answers."
-                    ),
-                    max_output_tokens=2048
+    last_error = None
+
+    for attempt in range(MAX_GEMINI_ATTEMPTS):
+        try:
+            with genai.Client(api_key=api_key) as client:
+                response = client.models.generate_content(
+                    model=GEMINI_MODEL,
+                    contents=message,
+                    config=types.GenerateContentConfig(
+                        system_instruction=(
+                            "You are NOVA, a feminine personal AI assistant. "
+                            "Your creator and owner is Master. "
+                            "Address him as Master. "
+                            "Use she/her pronouns for yourself. "
+                            "Be friendly, intelligent, practical and honest. "
+                            "Give clear and useful answers."
+                        ),
+                        max_output_tokens=2048
+                    )
                 )
+
+            reply = response.text
+
+            if not reply:
+                raise ValueError(
+                    "Gemini returned an empty response."
+                )
+
+            return {
+                "assistant": "NOVA",
+                "owner": "Master",
+                "reply": reply
+            }
+
+        except Exception as exc:
+            last_error = exc
+
+            print(
+                f"GEMINI ERROR attempt {attempt + 1}/"
+                f"{MAX_GEMINI_ATTEMPTS}:",
+                repr(exc)
             )
 
-        reply = response.text
+            if not is_retryable_error(exc):
+                break
 
-        if not reply:
-            raise ValueError("Gemini returned an empty response.")
+            if attempt < MAX_GEMINI_ATTEMPTS - 1:
+                delay = RETRY_DELAYS[attempt]
+                print(f"Retrying Gemini in {delay} seconds...")
+                time.sleep(delay)
 
-        return {
-            "assistant": "NOVA",
-            "owner": "Master",
-            "reply": reply
-        }
+    print("GEMINI FINAL ERROR:", repr(last_error))
 
-    except Exception as exc:
-        print("GEMINI ERROR:", repr(exc))
-
+    if last_error and is_retryable_error(last_error):
         raise HTTPException(
-            status_code=502,
-            detail="Gemini connection failed. Check Render logs."
+            status_code=503,
+            detail="Gemini is temporarily busy. Please try again shortly."
         )
+
+    raise HTTPException(
+        status_code=502,
+        detail="Gemini request failed. Check Render logs."
+    )
