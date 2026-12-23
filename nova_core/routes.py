@@ -1,3 +1,99 @@
+import base64
+import hmac
+import json
+from fastapi import Header
+import os
+import time
+import secrets
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from google import genai
+from google.genai import types
+
+router = APIRouter()
+
+class LoginRequest(BaseModel):
+    password: str
+
+class ChatRequest(BaseModel):
+    message: str
+
+NOVA_LOGIN_PASSWORD = os.getenv("NOVA_LOGIN_PASSWORD")
+NOVA_SESSION_SECRET = os.getenv("NOVA_SESSION_SECRET")
+
+SESSION_DURATION = 86400
+GEMINI_MODEL = "gemini-2.5-flash"
+MAX_GEMINI_ATTEMPTS = 3
+RETRY_DELAYS = [2, 5, 
+def create_token():
+    payload = {
+        "exp": int(time.time()) + SESSION_DURATION
+    }
+
+    data = json.dumps(payload).encode()
+    encoded = base64.urlsafe_b64encode(data).decode().rstrip("=")
+
+    signature = hmac.new(
+        NOVA_SESSION_SECRET.encode(),
+        encoded.encode(),
+        "sha256"
+    ).digest()
+
+    signed = base64.urlsafe_b64encode(signature).decode().rstrip("=")
+
+    return f"{encoded}.{signed}"
+
+
+def verify_session(authorization: str = Header(default="")):
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required"
+        )
+
+    token = authorization[7:]
+
+    try:
+        encoded, supplied_signature = token.split(".", 1)
+
+        expected_signature = hmac.new(
+            NOVA_SESSION_SECRET.encode(),
+            encoded.encode(),
+            "sha256"
+        ).digest()
+
+        expected = base64.urlsafe_b64encode(
+            expected_signature
+        ).decode().rstrip("=")
+
+        if not hmac.compare_digest(supplied_signature, expected):
+            raise ValueError("Invalid signature")
+
+        padding = "=" * (-len(encoded) % 4)
+        payload = json.loads(
+            base64.urlsafe_b64decode(encoded + padding)
+        )
+
+        if payload["exp"] < int(time.time()):
+            raise ValueError("Token expired")
+
+    except Exception:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired session"
+        )
+
+    return True
+    )
+
+
+def is_retryable_error(exc):
+    error = str(exc).lower()
+    return any(word in error for word in [
+        "503", "429", "500", "unavailable",
+        "overloaded", "timeout"
+    ])
 @router.post("/login")
 def login(request: LoginRequest):
     if not NOVA_LOGIN_PASSWORD or not NOVA_SESSION_SECRET:
