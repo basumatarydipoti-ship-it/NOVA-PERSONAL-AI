@@ -51,7 +51,8 @@ def chat(request: ChatRequest):
             detail="Gemini API key is missing."
         )
 
-    nova_personality = """
+    nova_personality =
+    """
 
 You are NOVA, a feminine personal AI companion created by Master.
 Your identity is she/her. Your creator is Master.
