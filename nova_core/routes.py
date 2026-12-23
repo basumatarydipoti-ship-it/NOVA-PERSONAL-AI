@@ -25,7 +25,7 @@ NOVA_SESSION_SECRET = os.getenv("NOVA_SESSION_SECRET")
 SESSION_DURATION = 86400
 GEMINI_MODEL = "gemini-2.5-flash"
 MAX_GEMINI_ATTEMPTS = 3
-RETRY_DELAYS = [2, 5, 
+RETRY_DELAYS = [2, 5, 10]
 def create_token():
     payload = {
         "exp": int(time.time()) + SESSION_DURATION
@@ -85,7 +85,6 @@ def verify_session(authorization: str = Header(default="")):
         )
 
     return True
-    )
 
 
 def is_retryable_error(exc):
@@ -94,6 +93,8 @@ def is_retryable_error(exc):
         "503", "429", "500", "unavailable",
         "overloaded", "timeout"
     ])
+
+
 @router.post("/login")
 def login(request: LoginRequest):
     if not NOVA_LOGIN_PASSWORD or not NOVA_SESSION_SECRET:
