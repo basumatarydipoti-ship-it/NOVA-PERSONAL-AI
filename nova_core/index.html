@@ -1,207 +1,587 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<link rel="manifest" href="./manifest.json">
-<meta name="theme-color" content="#080b14">
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#071426">
-<title>NOVA Personal AI · Unified Workspace</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#080d1b">
+<title>NOVA | Personal AI</title>
+<link rel="manifest" href="./manifest.json">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js"></script>
+
 <style>
-:root{--bg:#071426;--panel:#0d2039;--panel2:#07172b;--line:#1b3b5d;--text:#eaf3ff;--muted:#91a9c3;--blue:#65baff;--cyan:#91eff0}
+:root{
+--bg:#080d1b;--panel:#111d32;--panel2:#172640;
+--line:#263957;--blue:#438bff;--cyan:#36d9ff;
+--text:#edf4ff;--muted:#8b9bb5;--green:#43e6a0;--red:#ff647c;
+}
 *{box-sizing:border-box}
-body{margin:0;background:radial-gradient(ellipse at 50% -20%,#183858 0,transparent 55%),var(--bg);color:var(--text);font:14px/1.5 system-ui,Arial,sans-serif}
-header{padding:16px;background:#0b1d35;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}
-.logo{font-size:23px;font-weight:900;color:var(--blue);letter-spacing:3px}.small,.muted{font-size:12px;color:var(--muted)}
-main{max-width:1100px;margin:auto;padding:14px}
-.panel{background:linear-gradient(145deg,#10243d,#0b1a2d);border:1px solid var(--line);border-radius:15px;padding:15px;margin-bottom:13px}
-h2{font-size:17px;color:#79c5ff;margin:0 0 5px}
-button{border:1px solid #28547c;background:#123354;color:white;padding:10px 13px;border-radius:9px;cursor:pointer;font:inherit}
-button:disabled{opacity:.45;cursor:not-allowed}
-button.primary{background:#1765a5;border-color:#398bc5}
-button.danger{background:#3b2029;border-color:#70404b}
-input,textarea{background:#07172b;color:white;border:1px solid #285078;border-radius:9px;padding:11px;width:100%;font:inherit}
-textarea{min-height:260px;font-family:ui-monospace,Consolas,monospace;resize:vertical}
-.inputrow,.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.inputrow input{flex:1;min-width:130px}
-#loginPanel{max-width:460px;margin:32px auto}
-nav{display:flex;gap:7px;overflow-x:auto;padding:3px 0 12px}
-nav button{white-space:nowrap;background:#0d2039}
-nav button.active{background:#1765a5;border-color:#65baff}
-.tab{display:none}.tab.active{display:block}
-#messages{height:45vh;min-height:250px;max-height:520px;overflow:auto;background:#07172b;padding:12px;border-radius:10px;margin:12px 0;display:flex;flex-direction:column;gap:9px}
-.message{padding:10px 12px;border-radius:11px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;max-width:90%}
-.message.user{background:#174c78;align-self:flex-end}.message.nova{background:#142c49;align-self:flex-start}
-.memory-row,.file-row{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:10px;margin:8px 0;background:#0a192b;border:1px solid #203c58;border-radius:10px;flex-wrap:wrap}
-.memory-row span,.file-row span{overflow-wrap:anywhere;flex:1;min-width:100px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px;margin-top:12px}
-.tile{background:#0a192b;border:1px solid #203c58;border-radius:10px;padding:12px}
-.warning{border-left:3px solid #d9a84f;background:#211d16;padding:10px;border-radius:7px;color:#e9d6ae;font-size:12px;margin-top:12px}
-#runOutput{white-space:pre-wrap;overflow-wrap:anywhere;min-height:80px;max-height:260px;overflow:auto;background:#050a12;border:1px solid #2a4964;border-radius:10px;padding:12px;color:#bfe8cf;font:13px/1.5 ui-monospace,monospace}
-footer{text-align:center;padding:18px;color:#7891ac;font-size:11px}
-@media(min-width:760px){.workspace{display:grid;grid-template-columns:180px 1fr;gap:14px}nav{flex-direction:column;overflow:visible;align-self:start;position:sticky;top:10px}nav button{text-align:left}main{padding:18px}}
+body{
+margin:0;min-height:100vh;color:var(--text);
+font-family:Inter,Arial,sans-serif;
+background:radial-gradient(ellipse at 15% 0%,#173e7555,transparent 40%),
+radial-gradient(ellipse at 90% 90%,#073c5540,transparent 35%),var(--bg);
+}
+button,input,textarea{font:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.5;cursor:not-allowed}
+input,textarea{
+width:100%;padding:13px 14px;border-radius:12px;
+background:#091426;color:var(--text);border:1px solid var(--line);
+outline:none;
+}
+input:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px #438bff20}
+.primary{
+border:0;border-radius:12px;padding:13px 17px;color:white;
+font-weight:700;background:linear-gradient(110deg,#3478ed,#22bfe9);
+box-shadow:0 6px 22px #247de533;
+}
+.secondary{
+background:#172640;border:1px solid var(--line);
+border-radius:11px;padding:10px 13px;color:var(--text);
+}
+.danger{color:#ff8293;border-color:#ff647c55}
+.muted{color:var(--muted)}
+#loginPanel{
+min-height:100vh;display:flex;align-items:center;
+justify-content:center;padding:20px;
+}
+.login-card{
+width:100%;max-width:410px;padding:34px;
+background:#111d32ed;border:1px solid var(--line);
+border-radius:25px;box-shadow:0 25px 90px #0008;
+}
+.brand{text-align:center;margin-bottom:28px}
+.brand-mark,.mini-mark{
+display:grid;place-items:center;font-weight:800;color:white;
+background:linear-gradient(135deg,#3478ed,#26d4ed);
+box-shadow:0 0 35px #368bff55;
+}
+.brand-mark{width:70px;height:70px;border-radius:23px;font-size:32px;margin:auto auto 15px}
+.brand h1{margin:0;font-size:29px;letter-spacing:6px}
+.brand p{color:var(--muted);font-size:11px;letter-spacing:3px}
+#loginButton{width:100%;margin-top:14px}
+#loginStatus{text-align:center;font-size:12px;color:var(--muted);margin-top:14px}
+#app{display:none;min-height:100vh}
+.topbar{
+height:68px;display:flex;align-items:center;justify-content:space-between;
+padding:0 24px;border-bottom:1px solid var(--line);
+background:#091426eF;backdrop-filter:blur(18px);
+position:sticky;top:0;z-index:10;
+}
+.top-brand{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:3px}
+.mini-mark{width:38px;height:38px;border-radius:12px}
+.status{font-size:10px;color:var(--green)}
+.workspace{display:flex;min-height:calc(100vh - 68px)}
+.sidebar{
+width:225px;padding:22px 14px;flex-shrink:0;
+background:#0a1426aa;border-right:1px solid var(--line);
+}
+.nav-label{font-size:10px;color:#60718e;letter-spacing:2px;padding:10px}
+.nav-btn{
+width:100%;display:flex;align-items:center;gap:13px;
+padding:13px;border-radius:12px;border:1px solid transparent;
+background:transparent;color:var(--muted);text-align:left;
+margin:4px 0;font-size:13px;
+}
+.nav-btn:hover,.nav-btn.active{
+color:white;background:#3478ed20;border-color:#438bff40;
+}
+.nav-icon{width:20px;font-size:17px;text-align:center}
+.sidebar-bottom{margin-top:35px;padding:12px;color:#687b99;font-size:11px;line-height:1.8}
+.main{flex:1;min-width:0;width:100%;max-width:1500px;margin:auto;padding:26px}
+.tab{display:none}
+.tab.active{display:block;animation:fade .2s ease}
+@keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.page-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
+.page-head h2{font-size:23px;margin:0}
+.page-head p{font-size:12px;color:var(--muted);margin:7px 0 0}
+.panel{
+background:linear-gradient(145deg,#14233bee,#0e192cee);
+border:1px solid var(--line);border-radius:18px;padding:19px;
+box-shadow:0 12px 40px #0002;
+}
+.chat-layout{height:calc(100vh - 175px);min-height:440px;display:flex;flex-direction:column}
+.chat-top{display:flex;align-items:center;gap:12px;padding-bottom:15px;border-bottom:1px solid var(--line)}
+.avatar{width:40px;height:40px;display:grid;place-items:center;border-radius:14px;background:linear-gradient(135deg,#3478ed,#25cce8);font-weight:800}
+.chat-top small{display:block;color:var(--green);font-size:10px;margin-top:5px}
+#messages{flex:1;overflow-y:auto;padding:20px 4px;display:flex;flex-direction:column;gap:14px}
+.message{max-width:84%;padding:13px 15px;border-radius:16px;font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.message.ai{align-self:flex-start;background:#182944;border:1px solid #438bff25;border-bottom-left-radius:5px}
+.message.user{align-self:flex-end;background:linear-gradient(120deg,#286bd0,#237fae);border-bottom-right-radius:5px}
+.message-label{font-size:9px;color:#a9c2e8;margin-bottom:5px;letter-spacing:1px}
+.chat-compose{display:flex;gap:9px;padding-top:13px;border-top:1px solid var(--line)}
+.chat-compose textarea{flex:1;resize:none;min-height:48px;max-height:120px}
+.chat-compose button{min-width:75px}
+.hint{text-align:center;color:#60718e;font-size:10px;margin-top:9px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.stat-card{padding:18px}
+.stat-name{font-size:10px;color:var(--muted);margin-top:12px}
+.stat-value{font-size:19px;font-weight:700;margin-top:6px}
+.section-title{font-size:14px;margin:0 0 14px}
+.memory-compose{display:flex;gap:9px;margin-bottom:16px}
+.memory-compose input{flex:1}
+.list{display:flex;flex-direction:column;gap:9px}
+.list-row{
+display:flex;align-items:center;justify-content:space-between;
+gap:10px;padding:12px;background:#0b1629;
+border:1px solid var(--line);border-radius:11px;font-size:12px;
+}
+.list-row span{overflow-wrap:anywhere}
+.row-actions{display:flex;gap:6px;flex-shrink:0}
+.row-actions button{font-size:10px;padding:7px}
+.editor{min-height:270px;resize:vertical;font:12px/1.6 monospace}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:13px 0}
+.output{
+min-height:90px;max-height:300px;overflow:auto;
+padding:14px;border-radius:12px;background:#050b15;
+border:1px solid var(--line);color:#9eeac9;
+white-space:pre-wrap;font:12px/1.6 monospace;
+}
+.path{font:12px monospace;color:var(--cyan);margin:12px 0}
+.notice{padding:13px;background:#172640;border:1px solid var(--line);border-radius:12px;font-size:12px;line-height:1.6;color:#a9bad4}
+.mobile-nav{display:none}
+footer{text-align:center;color:#536582;font-size:10px;padding:20px}
+@media(max-width:760px){
+.topbar{height:60px;padding:0 14px}
+.workspace{display:block}
+.sidebar{display:none}
+.main{padding:18px 13px 95px}
+.mobile-nav{
+display:flex;position:fixed;bottom:0;left:0;right:0;z-index:20;
+background:#091426f5;backdrop-filter:blur(18px);
+border-top:1px solid var(--line);justify-content:space-around;
+padding:7px 3px calc(7px + env(safe-area-inset-bottom));
+}
+.mobile-nav .nav-btn{
+width:auto;display:flex;flex-direction:column;gap:4px;
+padding:7px 9px;margin:0;font-size:9px;
+}
+.mobile-nav .nav-icon{font-size:18px}
+.chat-layout{height:calc(100dvh - 180px);min-height:390px}
+.message{max-width:92%}
+.panel{padding:15px}
+.page-head h2{font-size:20px}
+}
+@media(max-width:390px){.grid{grid-template-columns:1fr}.chat-compose button{min-width:58px}}
 </style>
 </head>
+
 <body>
-<header><div><div class="logo">NOVA</div><div class="small">PERSONAL INTELLIGENCE · UNIFIED WORKSPACE</div></div><div class="small" id="connectionStatus">● LOGIN REQUIRED</div></header>
-<main>
-<section id="loginPanel" class="panel">
-<h2>Master Login</h2><p class="small">Private access to NOVA.</p>
-<div class="inputrow"><input id="loginPassword" type="password" placeholder="NOVA login password" autocomplete="current-password"><button class="primary" id="loginButton" onclick="login()">Login</button></div>
-<p id="loginStatus" class="small"></p>
-</section>
-<div id="app" style="display:none">
-<div class="workspace">
-<nav>
-<button class="active" data-tab="chat" onclick="showTab('chat',this)">✧ Chat</button>
-<button data-tab="memory" onclick="showTab('memory',this)">◉ Memory</button>
-<button data-tab="studio" onclick="showTab('studio',this)">⌘ Developer Studio</button>
-<button data-tab="files" onclick="showTab('files',this)">▤ File Manager</button>
-<button data-tab="system" onclick="showTab('system',this)">⚙ System</button>
-</nav>
-<div>
-<section id="chat" class="tab active"><div class="panel">
-<h2>NOVA Assistant</h2><p class="small">Your personal AI workspace. Talk, plan and build.</p>
-<div id="messages"><div class="message nova">Hello Master! 💙 I'm NOVA. I'm ready to connect.</div></div>
-<div class="inputrow"><input id="chatInput" placeholder="Message NOVA..." autocomplete="off"><button class="primary" onclick="sendMessage()">Send</button></div>
-</div></section>
-<section id="memory" class="tab"><div class="panel">
-<h2>NOVA Memory</h2><p class="muted">Save notes for your workspace. These notes stay in this browser on this device.</p>
-<div class="inputrow"><input id="memoryInput" placeholder="Add a memory or project note..."><button class="primary" onclick="addMemory()">Save</button></div>
-<div id="memoryList"></div>
-<div class="actions"><button onclick="exportMemory()">Export memory</button><button class="danger" onclick="clearMemory()">Clear all memory</button></div>
-</div></section>
-<section id="studio" class="tab"><div class="panel">
-<h2>Developer Studio</h2><p class="muted">Edit code, save drafts, download files, and run Python in your browser.</p>
-<div class="inputrow" style="margin:12px 0"><input id="fileName" value="nova-project.py" aria-label="File name"><button onclick="saveCode()">Save draft</button><button onclick="downloadCode()">Download file</button></div>
-<textarea id="codeEditor" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="# Write your code here..."></textarea>
-<div class="actions" style="margin-top:10px"><button class="primary" id="runPython" onclick="runPython()">▶ Run Python</button><span id="runnerStatus" class="muted">Python runtime not loaded.</span></div>
-<div class="small" style="margin-top:10px">OUTPUT</div><pre id="runOutput">Your program output will appear here.</pre>
-<p id="studioStatus" class="muted">Your draft is ready.</p>
-<div class="warning">Python runs locally in this browser using Pyodide. Internet is needed to load the runtime. This is not a secure server sandbox and cannot access or modify NOVA's backend.</div>
-</div></section>
-<section id="files" class="tab"><div class="panel">
-<h2>NOVA Project File Manager</h2><p class="muted">Create folders and files, open them in Developer Studio, keep versions, and export your project.</p>
-<div class="inputrow" style="margin:12px 0"><input id="projectName" value="NOVA Project"><button onclick="goUp()">← Up</button><button onclick="newFolder()">＋ Folder</button><button onclick="newProjectFile()">＋ File</button><button class="primary" onclick="exportProject()">Export ZIP</button></div>
-<div class="muted" id="folderPath">PROJECT FILES /</div><div id="projectFiles"></div>
-<div class="warning">Project files are stored in this browser's local storage. They are not uploaded or synced to the server. Export backups regularly.</div>
-</div></section>
-<section id="system" class="tab"><div class="panel">
-<h2>System overview</h2><p class="muted">NOVA unified front-end and connected services.</p>
-<div class="grid">
-<div class="tile"><b>AI Chat</b><div class="small">Connected to NOVA backend and Gemini</div></div>
-<div class="tile"><b>Master Login</b><div class="small">Backend token authentication</div></div>
-<div class="tile"><b>Memory</b><div class="small">Local browser storage</div></div>
-<div class="tile"><b>Developer Studio</b><div class="small">Local editor and Python runner</div></div>
-<div class="tile"><b>File Manager</b><div class="small">Local files, folders and versions</div></div>
-<div class="tile"><b>Backend</b><div class="small">Existing Render API connection</div></div>
+<section id="loginPanel">
+<div class="login-card">
+<div class="brand">
+<div class="brand-mark">N</div>
+<h1>NOVA</h1>
+<p>PERSONAL AI SYSTEM</p>
 </div>
-<div class="warning">Memory, code drafts and project files currently stay on this device. They are not automatically sent to Gemini or synchronized across devices. The Python runner is a browser tool, not a server environment.</div>
-</div></section>
-</div></div></div>
-</main><footer>NOVA PERSONAL AI · UNIFIED BUILD · Master workspace</footer>
+<label class="muted" for="loginPassword" style="font-size:12px">Access password</label>
+<input id="loginPassword" type="password" placeholder="Enter your password">
+<button class="primary" id="loginButton" onclick="login()">Access NOVA →</button>
+<div id="loginStatus">Private workspace · Secure login</div>
+</div>
+</section>
+
+<div id="app">
+<header class="topbar">
+<div class="top-brand"><div class="mini-mark">N</div>NOVA</div>
+<div class="status" id="connectionStatus">● SYSTEM ONLINE</div>
+</header>
+
+<div class="workspace">
+<aside class="sidebar">
+<div class="nav-label">WORKSPACE</div>
+<button class="nav-btn active" onclick="showTab('chat')"><span class="nav-icon">◈</span>AI Conversation</button>
+<button class="nav-btn" onclick="showTab('memory')"><span class="nav-icon">◇</span>Memory</button>
+<button class="nav-btn" onclick="showTab('studio')"><span class="nav-icon">⌘</span>Developer Studio</button>
+<button class="nav-btn" onclick="showTab('files')"><span class="nav-icon">▤</span>File Manager</button>
+<button class="nav-btn" onclick="showTab('system')"><span class="nav-icon">⌁</span>System</button>
+<div class="sidebar-bottom">NOVA PERSONAL AI<br>Private workspace<br>Creator access</div>
+</aside>
+
+<main class="main">
+
+<section id="chat" class="tab active">
+<div class="page-head">
+<div><h2>AI Conversation</h2><p>Your personal AI workspace.</p></div>
+<button class="secondary" onclick="clearChat()">New chat</button>
+</div>
+<div class="panel chat-layout">
+<div class="chat-top">
+<div class="avatar">N</div>
+<div><strong>NOVA</strong><small>● Ready to assist</small></div>
+</div>
+<div id="messages"></div>
+<div class="chat-compose">
+<textarea id="chatInput" rows="1" placeholder="Message NOVA..." onkeydown="handleChatKey(event)"></textarea>
+<button class="primary" id="sendButton" onclick="sendMessage()">Send</button>
+</div>
+<div class="hint">NOVA · Personal AI assistant</div>
+</div>
+</section>
+
+<section id="memory" class="tab">
+<div class="page-head"><div><h2>Memory</h2><p>Personal notes stored in this browser.</p></div></div>
+<div class="panel">
+<h3 class="section-title">Add a memory</h3>
+<div class="memory-compose">
+<input id="memoryInput" placeholder="Write something to remember...">
+<button class="primary" onclick="addMemory()">Save</button>
+</div>
+<div class="toolbar">
+<button class="secondary" onclick="exportMemory()">Export memories</button>
+<button class="secondary danger" onclick="clearMemory()">Clear all</button>
+</div>
+<div id="memoryList" class="list"></div>
+</div>
+<p class="notice" style="margin-top:14px">Memories are stored locally in this browser. They are not automatically sent to Gemini as chat context.</p>
+</section>
+
+<section id="studio" class="tab">
+<div class="page-head"><div><h2>Developer Studio</h2><p>Write and run Python in your browser.</p></div></div>
+<div class="panel">
+<input id="fileName" value="main.py" placeholder="File name">
+<div class="toolbar">
+<button class="secondary" onclick="saveCode()">Save code</button>
+<button class="secondary" onclick="downloadCode()">Download</button>
+<button class="primary" id="runButton" onclick="runPython()">▶ Run Python</button>
+</div>
+<textarea id="codeEditor" class="editor" spellcheck="false">print("Hello, Master!")
+print("NOVA Developer Studio is ready.")</textarea>
+<div id="runnerStatus" class="muted" style="font-size:11px;margin:12px 0">Python runtime not loaded.</div>
+<h3 class="section-title">Output</h3>
+<pre id="runOutput" class="output">Waiting for execution...</pre>
+<div id="studioStatus" class="muted" style="font-size:11px;margin-top:10px"></div>
+</div>
+</section>
+
+<section id="files" class="tab">
+<div class="page-head"><div><h2>File Manager</h2><p>Manage local project files.</p></div></div>
+<div class="panel">
+<input id="projectName" placeholder="New file or folder name">
+<div class="toolbar">
+<button class="secondary" onclick="newFolder()">＋ Folder</button>
+<button class="secondary" onclick="newProjectFile()">＋ File</button>
+<button class="primary" onclick="exportProject()">Export ZIP</button>
+</div>
+<div id="folderPath" class="path">/</div>
+<div id="projectFiles" class="list"></div>
+</div>
+<p class="notice" style="margin-top:14px">Files are stored in browser local storage. ZIP export creates a downloadable archive.</p>
+</section>
+
+<section id="system" class="tab">
+<div class="page-head"><div><h2>System Overview</h2><p>NOVA service information.</p></div></div>
+<div class="grid">
+<div class="panel stat-card"><div>◈</div><div class="stat-name">AI BACKEND</div><div class="stat-value" id="backendState">Checking</div></div>
+<div class="panel stat-card"><div>◇</div><div class="stat-name">SESSION</div><div class="stat-value" id="sessionState">Active</div></div>
+<div class="panel stat-card"><div>⌘</div><div class="stat-name">PYTHON</div><div class="stat-value" id="pythonState">Not loaded</div></div>
+<div class="panel stat-card"><div>▤</div><div class="stat-name">STORAGE</div><div class="stat-value">Available</div></div>
+</div>
+<div class="panel" style="margin-top:16px">
+<h3 class="section-title">System information</h3>
+<div class="list">
+<div class="list-row"><span>Application</span><strong>NOVA Personal AI</strong></div>
+<div class="list-row"><span>Frontend</span><strong>Render Static Site</strong></div>
+<div class="list-row"><span>Backend</span><strong>FastAPI</strong></div>
+<div class="list-row"><span>AI provider</span><strong>Gemini API</strong></div>
+<div class="list-row"><span>Storage</span><strong>Browser localStorage</strong></div>
+</div>
+<div class="toolbar">
+<button class="secondary" onclick="checkHealth()">↻ Check backend</button>
+<button class="secondary danger" onclick="logout()">Log out</button>
+</div>
+<div id="systemMessage" class="muted" style="font-size:11px"></div>
+</div>
+</section>
+</main>
+</div>
+
+<nav class="mobile-nav">
+<button class="nav-btn active" onclick="showTab('chat')"><span class="nav-icon">◈</span>Chat</button>
+<button class="nav-btn" onclick="showTab('memory')"><span class="nav-icon">◇</span>Memory</button>
+<button class="nav-btn" onclick="showTab('studio')"><span class="nav-icon">⌘</span>Studio</button>
+<button class="nav-btn" onclick="showTab('files')"><span class="nav-icon">▤</span>Files</button>
+<button class="nav-btn" onclick="showTab('system')"><span class="nav-icon">⌁</span>System</button>
+</nav>
+<footer>NOVA PERSONAL AI · PRIVATE WORKSPACE</footer>
+</div>
+
 <script>
-const API='https://nova-personal-ai-10.onrender.com';
+const API="https://nova-personal-ai-10.onrender.com";
 const $=id=>document.getElementById(id);
-const get=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('nova_'+key))??fallback}catch{return fallback}};
-const put=(key,value)=>localStorage.setItem('nova_'+key,JSON.stringify(value));
-let memories=get('memories',[]);
-let chats=get('chats',[]);
-let codeDraft=get('codeDraft','');
-let project=get('projectFiles',null);
-let currentFolder='';
-if(!project){project={name:'NOVA Project',items:[],active:''};put('projectFiles',project)}
-function safeName(v){return String(v||'').trim().replace(/[\\/:*?"<>|]/g,'-').slice(0,80)}
-function showTab(id,button){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===button));if(id==='memory')renderMemory();if(id==='files')renderProject()}
-async function login(){
- const password=$('loginPassword').value;const status=$('loginStatus');
- if(!password){status.textContent='Enter your NOVA password.';return}
- status.textContent='Connecting to NOVA...';
- try{
-  const response=await fetch(API+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});
-  const data=await response.json();
-  if(!response.ok){status.textContent=data.detail||'Login failed.';return}
-  sessionStorage.setItem('nova_token',data.access_token);
-  $('loginPanel').style.display='none';$('app').style.display='block';$('connectionStatus').textContent='● BACKEND CONNECTED';
-  renderMemory();renderChat();renderProject();
- }catch(error){status.textContent='Connection failed. Please try again.'}
-}
-$('loginPassword').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
-async function sendMessage(){
- const input=$('chatInput'),value=input.value.trim();if(!value)return;
- chats.push({role:'user',text:value});renderChat();input.value='';
- const pending={role:'nova',text:'NOVA is connecting... 💙'};chats.push(pending);renderChat();
- try{
-  const token=sessionStorage.getItem('nova_token');
-  const response=await fetch(API+'/chat',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({message:value})});
-  const data=await response.json();pending.text=response.ok?data.reply:'Error: '+(data.detail||response.status);
- }catch(error){pending.text='Connection failed. Please try again.'}
- put('chats',chats);renderChat();
-}
-function renderChat(){const el=$('messages');el.innerHTML='';if(!chats.length){const x=document.createElement('div');x.className='message nova';x.textContent="Hello Master! 💙 I'm NOVA. I'm ready to connect.";el.append(x)}chats.forEach(m=>{const x=document.createElement('div');x.className='message '+(m.role==='user'?'user':'nova');x.textContent=m.text;el.append(x)});el.scrollTop=el.scrollHeight}
-$('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')sendMessage()});
-function renderMemory(){const el=$('memoryList');el.innerHTML='';if(!memories.length){el.textContent='No saved memories yet.';return}memories.forEach((m,i)=>{const row=document.createElement('div');row.className='memory-row';const span=document.createElement('span');span.textContent=m;const b=document.createElement('button');b.className='danger';b.textContent='Delete';b.onclick=()=>{memories.splice(i,1);put('memories',memories);renderMemory()};row.append(span,b);el.append(row)})}
-function addMemory(){const v=$('memoryInput').value.trim();if(!v)return;memories.push(v);put('memories',memories);$('memoryInput').value='';renderMemory()}
-$('memoryInput').addEventListener('keydown',e=>{if(e.key==='Enter')addMemory()});
-function clearMemory(){if(confirm('Delete every saved NOVA memory from this browser?')){memories=[];put('memories',memories);renderMemory()}}
-function exportMemory(){const blob=new Blob([JSON.stringify({memories,exportedAt:new Date().toISOString()},null,2)],{type:'application/json'});downloadBlob(blob,'nova-memory-backup.json')}
-function downloadBlob(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1200)}
-function saveCode(){
- codeDraft=$('codeEditor').value;put('codeDraft',codeDraft);
- let item=project.items.find(x=>x.id===project.active&&x.type==='file');
- const name=safeName($('fileName').value)||'untitled.txt';
- if(!item){item={id:'file-'+Date.now(),type:'file',name,parent:currentFolder,content:'',versions:[]};project.items.push(item);project.active=item.id}
- else{if((item.content||'')!==codeDraft){item.versions=item.versions||[];item.versions.unshift({content:item.content||'',savedAt:new Date().toLocaleString()});item.versions=item.versions.slice(0,20)}item.name=name;item.content=codeDraft}
- project.name=$('projectName').value||project.name;put('projectFiles',project);$('studioStatus').textContent='Draft saved on this device.';renderProject()
-}
-function downloadCode(){downloadBlob(new Blob([$('codeEditor').value],{type:'text/plain;charset=utf-8'}),safeName($('fileName').value)||'nova-code.txt');$('studioStatus').textContent='File download requested.'}
-$('codeEditor').value=codeDraft;
-$('codeEditor').addEventListener('input',()=>$('studioStatus').textContent='Unsaved changes. Tap Save draft to keep them.');
-function renderProject(){
- $('projectName').value=project.name||'NOVA Project';const el=$('projectFiles');el.innerHTML='';
- const folder=currentFolder?project.items.find(x=>x.id===currentFolder&&x.type==='folder'):null;if(currentFolder&&!folder)currentFolder='';
- $('folderPath').textContent='PROJECT FILES / '+(currentFolder?folder.name+' /':'');
- const visible=project.items.filter(x=>(x.parent||'')===currentFolder);
- if(!visible.length){el.textContent='This folder is empty. Create a file or folder above.';return}
- visible.forEach(item=>{
-  const row=document.createElement('div');row.className='file-row';const label=document.createElement('span');label.textContent=(item.type==='folder'?'📁 ':'📄 ')+item.name+(item.type==='file'?' · '+(item.versions||[]).length+' versions':'');row.append(label);
-  if(item.type==='folder'){const open=document.createElement('button');open.textContent='Open';open.onclick=()=>{currentFolder=item.id;renderProject()};row.append(open)}
-  else{
-   const open=document.createElement('button');open.textContent='Open';open.onclick=()=>{$('fileName').value=item.name;$('codeEditor').value=item.content||'';project.active=item.id;put('projectFiles',project);showTab('studio',document.querySelector('[data-tab="studio"]'));$('studioStatus').textContent='Opened '+item.name};row.append(open);
-   const ver=document.createElement('button');ver.textContent='Versions';ver.onclick=()=>{const vs=item.versions||[];if(!vs.length){alert('No saved versions yet.');return}const choice=prompt('Versions, newest first:\\n'+vs.map((v,i)=>(i+1)+'. '+v.savedAt).join('\\n')+'\\nEnter a number to restore:');const n=Number(choice);if(Number.isInteger(n)&&n>0&&n<=vs.length){item.content=vs[n-1].content;put('projectFiles',project);renderProject();alert('Version restored. Open the file to view it.')}};row.append(ver)
-  }
-  const del=document.createElement('button');del.className='danger';del.textContent='Delete';del.onclick=()=>{if(!confirm('Delete '+item.name+'?'))return;const ids=new Set([item.id]);let changed=true;while(changed){changed=false;project.items.forEach(x=>{if(ids.has(x.parent)&&!ids.has(x.id)){ids.add(x.id);changed=true}})}project.items=project.items.filter(x=>!ids.has(x.id));if(ids.has(currentFolder))currentFolder='';put('projectFiles',project);renderProject()};row.append(del);el.append(row)
- })
-}
-function goUp(){if(!currentFolder)return;const f=project.items.find(x=>x.id===currentFolder);currentFolder=f?(f.parent||''):'';renderProject()}
-function newFolder(){const name=safeName(prompt('Folder name:')||'');if(!name)return;project.items.push({id:'folder-'+Date.now(),type:'folder',name,parent:currentFolder});put('projectFiles',project);renderProject()}
-function newProjectFile(){const name=safeName(prompt('File name (example: main.py):')||'');if(!name)return;const item={id:'file-'+Date.now(),type:'file',name,parent:currentFolder,content:'',versions:[]};project.items.push(item);project.active=item.id;put('projectFiles',project);$('fileName').value=name;$('codeEditor').value='';showTab('studio',document.querySelector('[data-tab="studio"]'));$('studioStatus').textContent='New file created: '+name}
-$('projectName').addEventListener('change',()=>{project.name=$('projectName').value.trim()||'NOVA Project';put('projectFiles',project)});
-async function exportProject(){
- try{
-  if(!window.JSZip){await new Promise((resolve,reject)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';sc.onload=resolve;sc.onerror=()=>reject(new Error('Could not load ZIP library. Check internet.'));document.head.appendChild(sc)})}
-  const zip=new JSZip(),root=zip.folder(safeName(project.name||'NOVA-Project')),folders=new Map([['',root]]),pending=project.items.filter(x=>x.type==='folder');
-  let changed=true;while(pending.length&&changed){changed=false;for(let i=pending.length-1;i>=0;i--){const f=pending[i];if(folders.has(f.parent||'')){folders.set(f.id,folders.get(f.parent||'').folder(f.name));pending.splice(i,1);changed=true}}}
-  project.items.filter(x=>x.type==='file').forEach(f=>(folders.get(f.parent||'')||root).file(f.name,f.content||''));if(pending.length)throw new Error('Invalid folder structure.');
-  downloadBlob(await zip.generateAsync({type:'blob'}),safeName(project.name||'NOVA-Project')+'.zip')
- }catch(e){alert('ZIP export failed: '+e.message)}
-}
+let token=sessionStorage.getItem("nova_token")||"";
 let pyodide=null;
-async function runPython(){
- const btn=$('runPython'),out=$('runOutput');btn.disabled=true;out.textContent='Running...';
- try{
-  if(!pyodide){$('runnerStatus').textContent='Loading Python runtime...';if(!window.loadPyodide){await new Promise((resolve,reject)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js';sc.onload=resolve;sc.onerror=()=>reject(new Error('Could not load Python. Check internet.'));document.head.appendChild(sc)})}pyodide=await loadPyodide()}
-  let captured='';pyodide.setStdout({batched:v=>captured+=v+'\\n'});pyodide.setStderr({batched:v=>captured+=v+'\\n'});await pyodide.runPythonAsync($('codeEditor').value);out.textContent=captured.trimEnd()||'Program finished with no printed output.';$('runnerStatus').textContent='Python finished.'
- }catch(e){out.textContent=String(e);$('runnerStatus').textContent='Python error.'}finally{btn.disabled=false}
+let currentFolder="/";
+let projectFiles={};
+try{projectFiles=JSON.parse(localStorage.getItem("nova_project_files")||"{}")}catch(e){projectFiles={}}
+
+function showTab(name){
+document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+$(name).classList.add("active");
+document.querySelectorAll(".nav-btn").forEach(x=>x.classList.remove("active"));
+document.querySelectorAll(".nav-btn").forEach(x=>{
+if(x.getAttribute("onclick").includes("'"+name+"'"))x.classList.add("active");
+});
+if(name==="memory")renderMemory();
+if(name==="files")renderFiles();
 }
-</script>
-<script>
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js")
-      .then(() => console.log("NOVA service worker ready"))
-      .catch(error => console.error("NOVA service worker error:", error));
-  });
+
+async function login(){
+const password=$("loginPassword").value.trim();
+if(!password){$("loginStatus").textContent="Enter your password.";return}
+$("loginButton").disabled=true;
+$("loginStatus").textContent="Connecting...";
+try{
+const res=await fetch(API+"/login",{
+method:"POST",headers:{"Content-Type":"application/json"},
+body:JSON.stringify({password})
+});
+const data=await res.json();
+if(!res.ok)throw Error(data.detail||data.message||"Login failed");
+token=data.access_token||data.accessToken||data.token;
+if(!token)throw Error("The backend did not return an access token.");
+sessionStorage.setItem("nova_token",token);
+openApp();
+}catch(e){$("loginStatus").textContent=e.message}
+finally{$("loginButton").disabled=false}
+}
+
+function openApp(){
+$("loginPanel").style.display="none";
+$("app").style.display="block";
+$("sessionState").textContent="Active";
+loadChatHistory();renderMemory();renderFiles();checkHealth();
+}
+function logout(){
+sessionStorage.removeItem("nova_token");token="";
+$("app").style.display="none";$("loginPanel").style.display="flex";
+$("loginPassword").value="";
+$("loginStatus").textContent="Logged out.";
+}
+$("loginPassword").addEventListener("keydown",e=>{if(e.key==="Enter")login()});
+
+function addMessage(role,text){
+const wrap=document.createElement("div");
+wrap.className="message "+role;
+const label=document.createElement("div");
+label.className="message-label";
+label.textContent=role==="user"?"YOU":"NOVA";
+const content=document.createElement("div");
+content.textContent=text;
+wrap.append(label,content);
+$("messages").append(wrap);
+$("messages").scrollTop=$("messages").scrollHeight;
+}
+function loadChatHistory(){
+$("messages").innerHTML="";
+let history=[];
+try{history=JSON.parse(localStorage.getItem("nova_chat_history")||"[]")}catch(e){}
+if(!history.length)addMessage("ai","Hello, Master. NOVA is online. How can I help you?");
+history.forEach(m=>addMessage(m.role,m.text));
+}
+function saveChatHistory(role,text){
+let history=[];
+try{history=JSON.parse(localStorage.getItem("nova_chat_history")||"[]")}catch(e){}
+history.push({role,text});
+localStorage.setItem("nova_chat_history",JSON.stringify(history.slice(-100)));
+}
+function handleChatKey(e){
+if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage()}
+}
+async function sendMessage(){
+const input=$("chatInput");
+const message=input.value.trim();
+if(!message||!token)return;
+input.value="";
+addMessage("user",message);saveChatHistory("user",message);
+$("sendButton").disabled=true;$("sendButton").textContent="...";
+try{
+const res=await fetch(API+"/chat",{
+method:"POST",
+headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},
+body:JSON.stringify({message})
+});
+const data=await res.json();
+if(!res.ok)throw Error(data.detail||data.message||"Chat request failed");
+const answer=data.response??data.reply??data.answer??data.message??"NOVA returned an empty response.";
+addMessage("ai",String(answer));saveChatHistory("ai",String(answer));
+}catch(e){addMessage("ai","Connection error: "+e.message)}
+finally{$("sendButton").disabled=false;$("sendButton").textContent="Send"}
+}
+function clearChat(){
+if(!confirm("Clear this conversation?"))return;
+localStorage.removeItem("nova_chat_history");loadChatHistory();
+}
+
+function getMemories(){
+try{return JSON.parse(localStorage.getItem("nova_memories")||"[]")}catch(e){return []}
+}
+function addMemory(){
+const input=$("memoryInput"),value=input.value.trim();
+if(!value)return;
+const list=getMemories();
+list.push({text:value,date:new Date().toISOString()});
+localStorage.setItem("nova_memories",JSON.stringify(list));
+input.value="";renderMemory();
+}
+function renderMemory(){
+const list=getMemories();$("memoryList").innerHTML="";
+if(!list.length){$("memoryList").textContent="No saved memories yet.";return}
+list.forEach((m,i)=>{
+const row=document.createElement("div");row.className="list-row";
+const text=document.createElement("span");text.textContent=m.text;
+const del=document.createElement("button");del.className="secondary danger";del.textContent="Delete";
+del.onclick=()=>{
+const a=getMemories();a.splice(i,1);
+localStorage.setItem("nova_memories",JSON.stringify(a));renderMemory();
+};
+row.append(text,del);$("memoryList").append(row);
+});
+}
+function clearMemory(){
+if(!confirm("Delete all local memories?"))return;
+localStorage.removeItem("nova_memories");renderMemory();
+}
+function downloadBlob(blob,name){
+const url=URL.createObjectURL(blob);
+const a=document.createElement("a");a.href=url;a.download=name;
+document.body.append(a);a.click();a.remove();
+setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function exportMemory(){
+downloadBlob(new Blob([JSON.stringify(getMemories(),null,2)],{type:"application/json"}),"nova-memories.json");
+}
+
+function saveCode(){
+localStorage.setItem("nova_code_"+$("fileName").value,$("codeEditor").value);
+$("studioStatus").textContent="Code saved in this browser.";
+}
+function downloadCode(){
+downloadBlob(new Blob([$("codeEditor").value],{type:"text/plain"}),$("fileName").value||"main.py");
+}
+async function runPython(){
+$("runButton").disabled=true;
+$("runnerStatus").textContent="Loading Python runtime...";
+$("runOutput").textContent="";
+try{
+if(!pyodide){
+pyodide=await loadPyodide();
+$("pythonState").textContent="Ready";
+}
+let output="";
+pyodide.setStdout({batched:s=>output+=s+"\n"});
+pyodide.setStderr({batched:s=>output+=s+"\n"});
+await pyodide.runPythonAsync($("codeEditor").value);
+$("runOutput").textContent=output||"Executed successfully. No output.";
+$("runnerStatus").textContent="Python runtime ready.";
+}catch(e){
+$("runOutput").textContent=String(e);
+$("runnerStatus").textContent="Execution error.";
+}finally{$("runButton").disabled=false}
+}
+
+function persistFiles(){
+localStorage.setItem("nova_project_files",JSON.stringify(projectFiles));
+}
+function renderFiles(){
+$("folderPath").textContent=currentFolder;
+$("projectFiles").innerHTML="";
+if(currentFolder!=="/"){
+const up=document.createElement("button");
+up.className="secondary";up.textContent="← Parent folder";
+up.onclick=goUp;$("projectFiles").append(up);
+}
+const entries=Object.keys(projectFiles).filter(path=>{
+const parent=path.substring(0,path.lastIndexOf("/"))||"/";
+return parent===currentFolder;
+});
+if(!entries.length){
+const empty=document.createElement("div");
+empty.className="muted";empty.textContent="This folder is empty.";
+$("projectFiles").append(empty);
+}
+entries.forEach(path=>{
+const item=projectFiles[path];
+const row=document.createElement("div");row.className="list-row";
+const name=document.createElement("span");
+name.textContent=(item.type==="folder"?"📁 ":"📄 ")+path.split("/").pop();
+name.style.cursor=item.type==="folder"?"pointer":"default";
+name.onclick=()=>{
+if(item.type==="folder"){currentFolder=path;renderFiles()}
+};
+const actions=document.createElement("div");actions.className="row-actions";
+if(item.type==="file"){
+const open=document.createElement("button");
+open.className="secondary";open.textContent="Open";
+open.onclick=()=>{
+$("fileName").value=path.split("/").pop();
+$("codeEditor").value=item.content||"";
+showTab("studio");
+};
+actions.append(open);
+}
+const del=document.createElement("button");
+del.className="secondary danger";del.textContent="Delete";
+del.onclick=()=>{
+if(confirm("Delete "+path+"?")){
+delete projectFiles[path];persistFiles();renderFiles();
+}
+};
+actions.append(del);row.append(name,actions);$("projectFiles").append(row);
+});
+}
+function newFolder(){
+const name=$("projectName").value.trim();
+if(!name)return;
+const path=(currentFolder==="/"?"":currentFolder)+"/"+name;
+if(projectFiles[path])return alert("Name already exists.");
+projectFiles[path]={type:"folder"};
+$("projectName").value="";persistFiles();renderFiles();
+}
+function newProjectFile(){
+const name=$("projectName").value.trim();
+if(!name)return;
+const path=(currentFolder==="/"?"":currentFolder)+"/"+name;
+if(projectFiles[path])return alert("Name already exists.");
+projectFiles[path]={type:"file",content:""};
+$("projectName").value="";persistFiles();renderFiles();
+}
+function goUp(){
+if(currentFolder==="/")return;
+currentFolder=currentFolder.substring(0,currentFolder.lastIndexOf("/"))||"/";
+renderFiles();
+}
+async function exportProject(){
+if(!window.JSZip)return alert("ZIP library unavailable. Check your internet connection.");
+const zip=new JSZip();
+Object.entries(projectFiles).forEach(([path,item])=>{
+if(item.type==="file")zip.file(path.replace(/^\//,""),item.content||"");
+});
+const blob=await zip.generateAsync({type:"blob"});
+downloadBlob(blob,"nova-project.zip");
+}
+
+async function checkHealth(){
+$("backendState").textContent="Checking";
+try{
+const res=await fetch(API+"/health");
+if(!res.ok)throw Error("Backend unavailable");
+$("backendState").textContent="Online";
+$("connectionStatus").textContent="● SYSTEM ONLINE";
+$("connectionStatus").style.color="var(--green)";
+$("systemMessage").textContent="Backend health check successful.";
+}catch(e){
+$("backendState").textContent="Offline";
+$("connectionStatus").textContent="● BACKEND OFFLINE";
+$("connectionStatus").style.color="var(--red)";
+$("systemMessage").textContent="Could not reach backend: "+e.message;
+}
+}
+if(token)openApp();
+if("serviceWorker" in navigator){
+window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 }
 </script>
 </body>
