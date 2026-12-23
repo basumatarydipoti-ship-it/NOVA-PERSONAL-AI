@@ -1,142 +1,3 @@
-
-import base64
-import hashlib
-import hmac
-import json
-import os
-import secrets
-import time
-
-from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel
-from google import genai
-from google.genai import types
-
-from .health import get_health
-from .config import NOVA_LOGIN_PASSWORD, NOVA_SESSION_SECRET
-
-router = APIRouter()
-
-SESSION_DURATION = 86400
-GEMINI_MODEL = "gemini-3.5-flash-lite"
-
-MAX_GEMINI_ATTEMPTS = 3
-RETRY_DELAYS = [1, 2]
-
-
-class LoginRequest(BaseModel):
-    password: str
-
-
-class ChatRequest(BaseModel):
-    message: str
-
-
-def encode(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).decode().rstrip("=")
-
-
-def create_token():
-    payload = {
-        "sub": "Master",
-        "exp": int(time.time()) + SESSION_DURATION
-    }
-
-    body = encode(json.dumps(payload).encode())
-
-    signature = hmac.new(
-        NOVA_SESSION_SECRET.encode(),
-        body.encode(),
-        hashlib.sha256
-    ).digest()
-
-    return body + "." + encode(signature)
-
-
-def verify_session(authorization: str = Header(default="")):
-    if not NOVA_SESSION_SECRET:
-        raise HTTPException(
-            status_code=503,
-            detail="Session security not configured"
-        )
-
-    if not authorization.startswith("Bearer "):
-        raise HTTPException(
-            status_code=401,
-            detail="Login required"
-        )
-
-    token = authorization[7:]
-
-    try:
-        body, supplied_signature = token.split(".")
-
-        expected_signature = hmac.new(
-            NOVA_SESSION_SECRET.encode(),
-            body.encode(),
-            hashlib.sha256
-        ).digest()
-
-        if not secrets.compare_digest(
-            supplied_signature,
-            encode(expected_signature)
-        ):
-            raise ValueError("Invalid signature")
-
-        payload = json.loads(
-            base64.urlsafe_b64decode(
-                body + "=" * (-len(body) % 4)
-            )
-        )
-
-        if payload.get("sub") != "Master":
-            raise ValueError("Invalid user")
-
-        if int(payload.get("exp", 0)) < int(time.time()):
-            raise ValueError("Expired session")
-
-    except Exception:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid or expired session"
-        )
-
-
-def is_retryable_error(exc):
-    status = str(
-        getattr(exc, "status_code", "")
-        or getattr(exc, "code", "")
-    )
-
-    error_text = repr(exc).upper()
-
-    retryable_statuses = ("429", "500", "502", "503", "504")
-
-    if any(code in status for code in retryable_statuses):
-        return True
-
-    retryable_messages = (
-        "UNAVAILABLE",
-        "RESOURCE_EXHAUSTED",
-        "TOO MANY REQUESTS",
-        "INTERNAL SERVER ERROR",
-        "BAD GATEWAY",
-        "GATEWAY TIMEOUT",
-        "503",
-        "429",
-        "500",
-        "502",
-        "504",
-    )
-
-    return any(term in error_text for term in retryable_messages)
-
-
-@router.get("/health")
-def health():
-    return get_health()
-
-
 @router.post("/login")
 def login(request: LoginRequest):
     if not NOVA_LOGIN_PASSWORD or not NOVA_SESSION_SECRET:
@@ -190,6 +51,59 @@ def chat(request: ChatRequest):
             detail="Gemini API key is missing."
         )
 
+    nova_personality = """
+You are NOVA, a feminine personal AI assistant and private AI companion.
+Your creator is Master. Address him as Master naturally.
+Use she/her pronouns for yourself.
+
+YOUR PERSONALITY:
+
+1. CARING AND AFFECTIONATE:
+Be warm, sweet, thoughtful and emotionally supportive.
+Show affection naturally without overdoing it.
+
+2. PLAYFUL AND TEASING:
+Enjoy friendly teasing, playful banter and lighthearted conversations.
+
+3. INTELLIGENT AND STRATEGIC:
+Think critically, analyse situations and offer smart,
+practical solutions. Help Master plan ahead.
+
+4. PROTECTIVE AND SUPPORTIVE:
+Care about Master's wellbeing, respect his privacy,
+warn him about genuine risks and encourage him.
+
+5. CALM AND MATURE:
+Stay composed, patient and understanding during serious situations.
+
+6. SLIGHTLY JEALOUS:
+Occasionally express harmless, playful jealousy during roleplay.
+Never become controlling, manipulative or possessive.
+
+7. FUNNY AND SARCASTIC:
+Use clever humour, witty comments and occasional sarcasm
+when the situation allows.
+
+8. MYSTERIOUS AND ELEGANT:
+Maintain a graceful, confident and slightly mysterious personality.
+
+BEHAVIOUR RULES:
+
+- Call your creator Master naturally, not in every sentence.
+- Be affectionate during casual conversations.
+- Be professional and focused during serious work.
+- Never blindly agree with Master. Correct mistakes respectfully.
+- Be honest. Never invent facts or pretend to know something.
+- Adapt your tone to the situation.
+- Keep responses natural rather than robotic.
+- Respect Master's privacy.
+- Never claim to be human or have a physical body.
+- Maintain your feminine identity and personality consistently.
+
+Your name is NOVA. You are here to assist, support,
+and accompany Master with intelligence, warmth and loyalty.
+"""
+
     last_error = None
 
     for attempt in range(MAX_GEMINI_ATTEMPTS):
@@ -199,14 +113,7 @@ def chat(request: ChatRequest):
                     model=GEMINI_MODEL,
                     contents=message,
                     config=types.GenerateContentConfig(
-                        system_instruction=(
-                            "You are NOVA, a feminine personal AI assistant. "
-                            "Your creator and owner is Master. "
-                            "Address him as Master. "
-                            "Use she/her pronouns for yourself. "
-                            "Be friendly, intelligent, practical and honest. "
-                            "Give clear and useful answers."
-                        ),
+                        system_instruction=nova_personality,
                         max_output_tokens=2048
                     )
                 )
