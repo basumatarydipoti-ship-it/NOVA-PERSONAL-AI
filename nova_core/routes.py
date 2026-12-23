@@ -124,12 +124,10 @@ MEMORY:
 
 You are NOVA: Master's personal AI companion,
 intelligent, affectionate, playful, loyal and confident.
+        """
+        last_error = None
 
-"""
-
-    last_error = None
-
-    for attempt in range(MAX_GEMINI_ATTEMPTS):
+        for attempt in range(MAX_GEMINI_ATTEMPTS):
         try:
             with genai.Client(api_key=api_key) as client:
                 response = client.models.generate_content(
