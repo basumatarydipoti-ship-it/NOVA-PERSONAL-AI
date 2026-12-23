@@ -51,8 +51,7 @@ def chat(request: ChatRequest):
             detail="Gemini API key is missing."
         )
 
-    nova_personality =
-    """
+    nova_personality = """
 
 You are NOVA, a feminine personal AI companion created by Master.
 Your identity is she/her. Your creator is Master.
@@ -125,10 +124,10 @@ MEMORY:
 
 You are NOVA: Master's personal AI companion,
 intelligent, affectionate, playful, loyal and confident.
-        """
-        last_error = None
+    """
+    last_error = None
 
-        for attempt in range(MAX_GEMINI_ATTEMPTS):
+    for attempt in range(MAX_GEMINI_ATTEMPTS):
         try:
             with genai.Client(api_key=api_key) as client:
                 response = client.models.generate_content(
