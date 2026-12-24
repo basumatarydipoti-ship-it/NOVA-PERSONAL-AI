@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#080808">
+<meta name="theme-color" content="#050b18">
 <title>NOVA | Personal AI</title>
 <link rel="manifest" href="./manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -12,127 +12,137 @@
 
 <style>
 :root{
---bg:#080808;
---panel:#111111;
---panel2:#191919;
---line:#292929;
---text:#eeeeee;
---muted:#858585;
---red:#a83d4b;
---soft:#222222;
+--bg:#050b18;
+--panel:#0b1629;
+--panel2:#10213b;
+--line:#1b3559;
+--text:#eaf4ff;
+--muted:#8198b8;
+--blue:#168cff;
+--cyan:#20c5ff;
 }
 *{box-sizing:border-box}
 body{
 margin:0;min-height:100vh;
-background:var(--bg);color:var(--text);
-font-family:Inter,Arial,sans-serif;
-font-size:12px;
+background:radial-gradient(ellipse at 50% 0%,#102b52 0%,transparent 55%),var(--bg);
+color:var(--text);
+font-family:Inter,Arial,sans-serif;font-size:12px;
 }
 button,input,textarea{font:inherit}
 button{cursor:pointer}
 button:disabled{opacity:.5;cursor:not-allowed}
 input,textarea{
 width:100%;padding:12px 13px;
-border-radius:9px;background:#0c0c0c;
+border-radius:9px;background:#081326;
 color:var(--text);border:1px solid var(--line);
 outline:none;font-size:12px;
 }
-input:focus,textarea:focus{border-color:#777}
+input:focus,textarea:focus{
+border-color:var(--blue);
+box-shadow:0 0 12px #168cff35;
+}
 .primary{
-background:#eeeeee;color:#090909;
-border:0;border-radius:8px;padding:11px 16px;
-font-weight:600;font-size:11px;
+background:linear-gradient(135deg,#087bff,#20c5ff);
+color:white;border:0;border-radius:8px;
+padding:11px 16px;font-weight:600;font-size:11px;
+box-shadow:0 0 18px #087bff45;
 }
+.primary:hover{box-shadow:0 0 25px #168cff80}
 .secondary{
-background:#171717;color:#ddd;
-border:1px solid var(--line);
-border-radius:8px;padding:10px 13px;font-size:11px;
+background:#10213b;color:#cce8ff;
+border:1px solid #23466f;border-radius:8px;
+padding:10px 13px;font-size:11px;
 }
-.danger{color:#d47782;border-color:#71313a}
+.secondary:hover{border-color:var(--blue)}
+.danger{color:#ff8999;border-color:#71313a}
 .muted{color:var(--muted)}
+
 #loginPanel{
 min-height:100vh;display:flex;align-items:center;
 justify-content:center;padding:20px;
-background:radial-gradient(ellipse at 50% 0%,#272020 0%,transparent 50%),#080808;
+background:radial-gradient(ellipse at 50% 0%,#124b85 0%,transparent 55%),#050b18;
 }
 .login-card{
 width:100%;max-width:360px;padding:32px;
-background:#101010;border:1px solid #303030;
-border-radius:15px;box-shadow:0 25px 90px #000;
+background:#0b1629;border:1px solid #24558a;
+border-radius:15px;
+box-shadow:0 0 35px #087bff22,0 25px 90px #000;
 }
 .brand{text-align:center;margin-bottom:30px}
 .brand-mark{
 width:57px;height:57px;margin:0 auto 16px;
 display:grid;place-items:center;
-border:1px solid #555;border-radius:14px;
+border:1px solid var(--blue);border-radius:14px;
 font-size:24px;letter-spacing:4px;
-background:#171717;
+background:#102747;box-shadow:0 0 18px #087bff35;
 }
-.brand h1{font-size:23px;letter-spacing:8px;margin:0}
+.brand h1{
+font-size:23px;letter-spacing:8px;margin:0;
+text-shadow:0 0 18px #168cff80;
+}
 .brand p{font-size:9px;color:#888;letter-spacing:3px}
 #loginButton{width:100%;margin-top:13px}
-#loginStatus{text-align:center;font-size:10px;color:#777;margin-top:15px}
+#loginStatus{text-align:center;font-size:10px;color:#8198b8;margin-top:15px}
 
 #app{display:none;min-height:100vh}
 .topbar{
-height:59px;display:flex;align-items:center;
-gap:15px;padding:0 19px;
-border-bottom:1px solid var(--line);
-background:#090909ee;backdrop-filter:blur(15px);
+height:59px;display:flex;align-items:center;gap:15px;
+padding:0 19px;border-bottom:1px solid var(--line);
+background:#071226ee;backdrop-filter:blur(15px);
 position:sticky;top:0;z-index:30;
 }
 .menu-toggle{
-width:34px;height:34px;border:1px solid #333;
-background:#111;color:#eee;border-radius:8px;
+width:34px;height:34px;border:1px solid #24558a;
+background:#0c1c33;color:#62b8ff;border-radius:8px;
 font-size:17px;display:grid;place-items:center;
 }
-.top-brand{display:flex;align-items:center;gap:9px;
-font-size:13px;letter-spacing:4px;font-weight:600}
+.top-brand{
+display:flex;align-items:center;gap:9px;
+font-size:13px;letter-spacing:4px;font-weight:600;
+}
 .mini-mark{
-width:28px;height:28px;border:1px solid #555;
+width:28px;height:28px;border:1px solid var(--blue);
 border-radius:8px;display:grid;place-items:center;
-font-size:12px;
+font-size:12px;background:#102747;
+box-shadow:0 0 15px #087bff35;
 }
 .top-right{margin-left:auto;display:flex;align-items:center;gap:8px}
 .status{font-size:9px;color:#aaa;letter-spacing:1px}
-.status-dot{color:#b5b5b5}
+.status-dot{color:#20d9a0;text-shadow:0 0 10px #20d9a0}
 
 .workspace{display:flex;min-height:calc(100vh - 59px)}
 .sidebar{
-width:245px;flex-shrink:0;
-background:#0c0c0c;border-right:1px solid var(--line);
-padding:17px 13px;
-display:flex;flex-direction:column;
-transition:transform .25s ease;
+width:245px;flex-shrink:0;background:#071226;
+border-right:1px solid var(--line);padding:17px 13px;
+display:flex;flex-direction:column;transition:transform .25s ease;
 }
 .sidebar-heading{
-font-size:9px;color:#686868;
-letter-spacing:2px;padding:12px 10px 9px;
+font-size:9px;color:#7890b1;letter-spacing:2px;
+padding:12px 10px 9px;
 }
 .nav-btn{
 width:100%;display:flex;align-items:center;gap:12px;
 padding:11px 12px;border-radius:7px;
-border:1px solid transparent;
-background:transparent;color:#999;
-text-align:left;margin:2px 0;font-size:11px;
+border:1px solid transparent;background:transparent;
+color:#999;text-align:left;margin:2px 0;font-size:11px;
 }
 .nav-btn:hover,.nav-btn.active{
-background:#202020;color:#eee;border-color:#303030;
+background:#10294a;color:#80c9ff;
+border-color:#176fc0;box-shadow:0 0 14px #087bff18;
 }
 .nav-icon{width:18px;text-align:center;font-size:14px}
 .sidebar-bottom{
 margin-top:auto;padding:14px 10px;
-border-top:1px solid #242424;
-color:#686868;font-size:9px;line-height:2;
+border-top:1px solid var(--line);
+color:#8198b8;font-size:9px;line-height:2;
 }
 .profile-row{display:flex;align-items:center;gap:9px;margin-top:12px}
 .profile-icon{
 width:29px;height:29px;border-radius:50%;
-background:#222;display:grid;place-items:center;color:#ddd;
+background:#102747;display:grid;place-items:center;color:#ddd;
 }
 .profile-name{color:#ddd;font-size:10px}
-.profile-sub{color:#777;font-size:9px;margin-top:3px}
-
+.profile-sub{color:#8198b8;font-size:9px;margin-top:3px}
 .sidebar-backdrop{
 display:none;position:fixed;inset:59px 0 0;
 background:#0009;z-index:19;
@@ -144,16 +154,16 @@ max-width:1500px;margin:0 auto;padding:25px 28px;
 .tab{display:none}
 .tab.active{display:block;animation:fade .2s ease}
 @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-
 .page-head{
 display:flex;align-items:center;justify-content:space-between;
 gap:12px;margin-bottom:18px;
 }
 .page-head h2{font-size:15px;font-weight:500;margin:0;letter-spacing:.2px}
-.page-head p{font-size:10px;color:#777;margin:6px 0 0}
+.page-head p{font-size:10px;color:#8198b8;margin:6px 0 0}
 .panel{
-background:#101010;border:1px solid #292929;
+background:#0b1629;border:1px solid var(--line);
 border-radius:11px;padding:16px;
+box-shadow:0 8px 30px #0003;
 }
 .chat-layout{
 height:calc(100dvh - 145px);min-height:420px;
@@ -161,15 +171,16 @@ display:flex;flex-direction:column;
 }
 .chat-top{
 display:flex;align-items:center;gap:10px;
-padding-bottom:12px;border-bottom:1px solid #282828;
+padding-bottom:12px;border-bottom:1px solid var(--line);
 }
 .avatar{
 width:30px;height:30px;display:grid;place-items:center;
-border-radius:9px;border:1px solid #555;
-background:#191919;font-size:12px;
+border-radius:9px;border:1px solid var(--blue);
+background:#102747;font-size:12px;
+color:#65c1ff;box-shadow:0 0 18px #087bff35;
 }
 .chat-top strong{font-size:11px;font-weight:500}
-.chat-top small{display:block;color:#888;font-size:9px;margin-top:4px}
+.chat-top small{display:block;color:#42dba5;font-size:9px;margin-top:4px}
 #messages{
 flex:1;overflow-y:auto;padding:19px 3px;
 display:flex;flex-direction:column;gap:14px;
@@ -178,32 +189,45 @@ scroll-behavior:smooth;
 .message{
 max-width:78%;padding:11px 13px;
 border-radius:9px;font-size:11px;
-line-height:1.8;white-space:pre-wrap;
-overflow-wrap:anywhere;
+line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;
 }
 .message.ai{
-align-self:flex-start;background:#171717;
-border:1px solid #303030;border-bottom-left-radius:2px;
+align-self:flex-start;background:#0e2039;
+border:1px solid #1d4975;border-bottom-left-radius:2px;
 }
 .message.user{
-align-self:flex-end;background:#292929;
-border:1px solid #3a3a3a;border-bottom-right-radius:2px;
+align-self:flex-end;background:#10365e;
+border:1px solid #176fc0;border-bottom-right-radius:2px;
 }
 .message-label{
-font-size:8px;color:#999;
+font-size:8px;color:#83b9e9;
 margin-bottom:5px;letter-spacing:1.2px;
+}
+.message-content{user-select:text;cursor:text}
+.message-actions{
+display:flex;gap:6px;flex-wrap:wrap;
+margin-top:9px;padding-top:7px;
+border-top:1px solid #1b3559;
+}
+.message-actions button{
+background:#0b1c33;border:1px solid #23466f;
+color:#83caff;border-radius:5px;
+padding:5px 8px;font-size:9px;
+}
+.message-actions button:hover{
+border-color:var(--blue);background:#12345a;
 }
 .chat-compose{
 display:flex;gap:8px;padding-top:12px;
-border-top:1px solid #292929;align-items:flex-end;
+border-top:1px solid var(--line);align-items:flex-end;
 }
 .chat-compose textarea{
 flex:1;resize:none;min-height:43px;max-height:120px;
-padding:12px;background:#151515;
-border-color:#303030;border-radius:9px;
+padding:12px;background:#081326;
+border-color:#1b3559;border-radius:9px;
 }
 .chat-compose button{min-width:65px;height:42px}
-.hint{text-align:center;color:#666;font-size:9px;margin-top:9px}
+.hint{text-align:center;color:#7188a8;font-size:9px;margin-top:9px}
 
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .stat-card{padding:16px}
@@ -215,63 +239,59 @@ border-color:#303030;border-radius:9px;
 .list{display:flex;flex-direction:column;gap:8px}
 .list-row{
 display:flex;align-items:center;justify-content:space-between;
-gap:10px;padding:11px;background:#0b0b0b;
-border:1px solid #292929;border-radius:8px;font-size:10px;
+gap:10px;padding:11px;background:#081326;
+border:1px solid var(--line);border-radius:8px;font-size:10px;
 }
 .list-row span{overflow-wrap:anywhere}
 .row-actions{display:flex;gap:6px;flex-shrink:0}
 .row-actions button{font-size:9px;padding:7px}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
-.editor{
-min-height:270px;resize:vertical;
-font:11px/1.7 monospace;
-}
+.editor{min-height:270px;resize:vertical;font:11px/1.7 monospace}
 .output{
 min-height:90px;max-height:300px;overflow:auto;
-padding:13px;border-radius:9px;background:#080808;
-border:1px solid #292929;color:#ccc;
+padding:13px;border-radius:9px;background:#050d1b;
+border:1px solid var(--line);color:#cce8ff;
 white-space:pre-wrap;font:11px/1.6 monospace;
 }
 .path{font:10px monospace;color:#aaa;margin:12px 0}
 .notice{
-padding:12px;background:#141414;
-border:1px solid #303030;border-radius:9px;
-font-size:10px;line-height:1.7;color:#999;
+padding:12px;background:#0d1b30;
+border:1px solid var(--line);border-radius:9px;
+font-size:10px;line-height:1.7;color:#9bb0ca;
 }
 .history-item{
-padding:12px;background:#101010;
-border:1px solid #292929;border-radius:8px;
+padding:12px;background:#0d1b30;
+border:1px solid var(--line);border-radius:8px;
 margin-bottom:8px;cursor:pointer;
 }
-.history-item:hover{border-color:#666}
-.history-item .history-role{font-size:8px;color:#888;letter-spacing:1px}
+.history-item:hover{border-color:var(--blue);box-shadow:0 0 18px #087bff20}
+.history-item .history-role{font-size:8px;color:#83b9e9;letter-spacing:1px}
 .history-item .history-text{
 font-size:10px;color:#ccc;margin-top:6px;
 overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .setting-row{
 display:flex;align-items:center;justify-content:space-between;
-gap:12px;padding:13px 0;border-bottom:1px solid #292929;
+gap:12px;padding:13px 0;border-bottom:1px solid var(--line);
 }
 .setting-row:last-child{border-bottom:0}
 .setting-row strong{font-size:10px;font-weight:500}
-.setting-row p{font-size:9px;color:#777;margin:4px 0 0}
+.setting-row p{font-size:9px;color:#8198b8;margin:4px 0 0}
 .tool-card{
-padding:15px;background:#151515;
-border:1px solid #303030;border-radius:9px;
+padding:15px;background:#0d1b30;
+border:1px solid var(--line);border-radius:9px;
 }
 .tool-card h3{font-size:11px;font-weight:500;margin:0 0 6px}
-.tool-card p{font-size:9px;color:#888;line-height:1.6}
+.tool-card p{font-size:9px;color:#9bb0ca;line-height:1.6}
 .tool-card button{margin-top:7px}
-footer{text-align:center;color:#555;font-size:9px;padding:18px}
+footer{text-align:center;color:#7188a8;font-size:9px;padding:18px}
 
 @media(max-width:760px){
 .topbar{height:55px;padding:0 12px}
 .workspace{display:block;min-height:calc(100dvh - 55px)}
 .sidebar{
-position:fixed;top:55px;bottom:0;left:0;
-z-index:25;width:265px;max-width:82vw;
-transform:translateX(-105%);
+position:fixed;top:55px;bottom:0;left:0;z-index:25;
+width:265px;max-width:82vw;transform:translateX(-105%);
 box-shadow:15px 0 50px #0008;
 }
 .sidebar.open{transform:translateX(0)}
@@ -308,85 +328,45 @@ box-shadow:15px 0 50px #0008;
 </section>
 
 <div id="app">
-
 <header class="topbar">
-<button class="menu-toggle" id="menuToggle" onclick="toggleMenu()" aria-label="Open menu">☰</button>
-<div class="top-brand">
-<div class="mini-mark">N</div>
-N O V A
-</div>
-<div class="top-right">
-<span class="status"><span class="status-dot">●</span> ONLINE</span>
-</div>
+<button class="menu-toggle" onclick="toggleMenu()" aria-label="Open menu">☰</button>
+<div class="top-brand"><div class="mini-mark">N</div>N O V A</div>
+<div class="top-right"><span class="status"><span class="status-dot">●</span> ONLINE</span></div>
 </header>
 
 <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleMenu(false)"></div>
 
 <div class="workspace">
-
 <aside class="sidebar" id="sidebar">
 <div class="sidebar-heading">PERSONAL WORKSPACE</div>
-
-<button class="nav-btn active" onclick="newChat()">
-<span class="nav-icon">＋</span>New Chat
-</button>
-
-<button class="nav-btn" onclick="showTab('memory')">
-<span class="nav-icon">◇</span>Memory
-</button>
-
-<button class="nav-btn" onclick="showTab('history')">
-<span class="nav-icon">◷</span>Chat History
-</button>
-
+<button class="nav-btn active" onclick="newChat()"><span class="nav-icon">＋</span>New Chat</button>
+<button class="nav-btn" onclick="showTab('memory')"><span class="nav-icon">◇</span>Memory</button>
+<button class="nav-btn" onclick="showTab('history')"><span class="nav-icon">◷</span>Chat History</button>
 <div class="sidebar-heading">WORKSPACE TOOLS</div>
-
-<button class="nav-btn" onclick="showTab('tools')">
-<span class="nav-icon">⌘</span>Tools
-</button>
-
-<button class="nav-btn" onclick="showTab('settings')">
-<span class="nav-icon">⚙</span>Settings
-</button>
-
+<button class="nav-btn" onclick="showTab('tools')"><span class="nav-icon">⌘</span>Tools</button>
+<button class="nav-btn" onclick="showTab('settings')"><span class="nav-icon">⚙</span>Settings</button>
 <div class="sidebar-bottom">
-N O V A<br>
-PERSONAL AI SYSTEM<br>
-PRIVATE · PERSONAL · SECURE
+N O V A<br>PERSONAL AI SYSTEM<br>PRIVATE · PERSONAL · SECURE
 <div class="profile-row">
 <div class="profile-icon">M</div>
-<div>
-<div class="profile-name">Master</div>
-<div class="profile-sub">Creator account</div>
-</div>
+<div><div class="profile-name">Master</div><div class="profile-sub">Creator account</div></div>
 </div>
 </div>
 </aside>
 
 <main class="main">
 
-<!-- CHAT -->
-
 <section id="chat" class="tab active">
 <div class="page-head">
-<div>
-<h2>Good afternoon, Master.</h2>
-<p>Your private space is ready. What shall we work on today?</p>
-</div>
+<div><h2>Good afternoon, Master.</h2><p>Your private space is ready. What shall we work on today?</p></div>
 <button class="secondary" onclick="newChat()">＋ New</button>
 </div>
-
 <div class="panel chat-layout">
 <div class="chat-top">
 <div class="avatar">N</div>
-<div>
-<strong>NOVA</strong>
-<small>● Ready to assist you</small>
+<div><strong>NOVA</strong><small>● Ready to assist you</small></div>
 </div>
-</div>
-
 <div id="messages"></div>
-
 <div class="chat-compose">
 <textarea id="chatInput" rows="1" placeholder="Message NOVA..." onkeydown="handleChatKey(event)"></textarea>
 <button class="primary" id="sendButton" onclick="sendMessage()">Send ↑</button>
@@ -395,16 +375,8 @@ PRIVATE · PERSONAL · SECURE
 </div>
 </section>
 
-<!-- MEMORY -->
-
 <section id="memory" class="tab">
-<div class="page-head">
-<div>
-<h2>Memory</h2>
-<p>Your locally saved personal notes.</p>
-</div>
-</div>
-
+<div class="page-head"><div><h2>Memory</h2><p>Your locally saved personal notes.</p></div></div>
 <div class="panel">
 <h3 class="section-title">Save a new memory</h3>
 <div class="memory-compose">
@@ -417,37 +389,19 @@ PRIVATE · PERSONAL · SECURE
 </div>
 <div id="memoryList" class="list"></div>
 </div>
-
-<p class="notice" style="margin-top:12px">
-Memories are stored locally in this browser. They are not automatically sent to Gemini as chat context.
-</p>
+<p class="notice" style="margin-top:12px">Memories are stored locally in this browser. They are not automatically sent to Gemini as chat context.</p>
 </section>
-
-<!-- HISTORY -->
 
 <section id="history" class="tab">
 <div class="page-head">
-<div>
-<h2>Chat History</h2>
-<p>Your saved conversations on this device.</p>
-</div>
+<div><h2>Chat History</h2><p>Your saved messages on this device.</p></div>
 <button class="secondary danger" onclick="clearChat()">Clear history</button>
 </div>
-<div class="panel">
-<div id="historyList"></div>
-</div>
+<div class="panel"><div id="historyList"></div></div>
 </section>
 
-<!-- TOOLS -->
-
 <section id="tools" class="tab">
-<div class="page-head">
-<div>
-<h2>Tools</h2>
-<p>Your personal development workspace.</p>
-</div>
-</div>
-
+<div class="page-head"><div><h2>Tools</h2><p>Your personal development workspace.</p></div></div>
 <div class="grid">
 <div class="tool-card">
 <h3>⌘ Developer Studio</h3>
@@ -462,10 +416,7 @@ Memories are stored locally in this browser. They are not automatically sent to 
 </div>
 
 <div id="studio" style="display:none;margin-top:15px">
-<div class="page-head">
-<div><h2>Developer Studio</h2><p>Python development environment.</p></div>
-<button class="secondary" onclick="showTool('tools')">← Back</button>
-</div>
+<div class="page-head"><div><h2>Developer Studio</h2><p>Python development environment.</p></div><button class="secondary" onclick="showTool('tools')">← Back</button></div>
 <div class="panel">
 <input id="fileName" value="main.py" placeholder="File name">
 <div class="toolbar">
@@ -483,10 +434,7 @@ print("NOVA Developer Studio is ready.")</textarea>
 </div>
 
 <div id="files" style="display:none;margin-top:15px">
-<div class="page-head">
-<div><h2>File Manager</h2><p>Manage local project files.</p></div>
-<button class="secondary" onclick="showTool('tools')">← Back</button>
-</div>
+<div class="page-head"><div><h2>File Manager</h2><p>Manage local project files.</p></div><button class="secondary" onclick="showTool('tools')">← Back</button></div>
 <div class="panel">
 <input id="projectName" placeholder="New file or folder name">
 <div class="toolbar">
@@ -501,71 +449,22 @@ print("NOVA Developer Studio is ready.")</textarea>
 </div>
 </section>
 
-<!-- SETTINGS -->
-
 <section id="settings" class="tab">
-<div class="page-head">
-<div>
-<h2>Settings</h2>
-<p>Manage your personal NOVA workspace.</p>
-</div>
-</div>
-
+<div class="page-head"><div><h2>Settings</h2><p>Manage your personal NOVA workspace.</p></div></div>
 <div class="panel">
 <h3 class="section-title">Workspace</h3>
-
-<div class="setting-row">
-<div>
-<strong>Application</strong>
-<p>NOVA Personal AI</p>
+<div class="setting-row"><div><strong>Application</strong><p>NOVA Personal AI</p></div><span class="muted">v2.1</span></div>
+<div class="setting-row"><div><strong>AI Provider</strong><p>Google Gemini API</p></div><span class="muted">Connected via backend</span></div>
+<div class="setting-row"><div><strong>Chat storage</strong><p>Browser local storage</p></div><span class="muted">Local</span></div>
+<div class="setting-row"><div><strong>Backend status</strong><p id="settingsBackend">Checking...</p></div><button class="secondary" onclick="checkHealth()">Refresh</button></div>
+<div class="setting-row"><div><strong>Python runtime</strong><p id="settingsPython">Not loaded</p></div></div>
+<div class="toolbar" style="margin-top:18px"><button class="secondary danger" onclick="logout()">Log out</button></div>
 </div>
-<span class="muted">v2.0</span>
-</div>
-
-<div class="setting-row">
-<div>
-<strong>AI Provider</strong>
-<p>Google Gemini API</p>
-</div>
-<span class="muted">Connected via backend</span>
-</div>
-
-<div class="setting-row">
-<div>
-<strong>Chat storage</strong>
-<p>Browser local storage</p>
-</div>
-<span class="muted">Local</span>
-</div>
-
-<div class="setting-row">
-<div>
-<strong>Backend status</strong>
-<p id="settingsBackend">Checking...</p>
-</div>
-<button class="secondary" onclick="checkHealth()">Refresh</button>
-</div>
-
-<div class="setting-row">
-<div>
-<strong>Python runtime</strong>
-<p id="settingsPython">Not loaded</p>
-</div>
-</div>
-
-<div class="toolbar" style="margin-top:18px">
-<button class="secondary danger" onclick="logout()">Log out</button>
-</div>
-</div>
-
-<div class="notice" style="margin-top:12px">
-NOVA is your private personal AI workspace. Local chat and memory data remain in this browser. This interface does not add server-side account authentication or encryption.
-</div>
+<div class="notice" style="margin-top:12px">NOVA is your private personal AI workspace. Local chat and memory data remain in this browser. This interface does not add server-side account authentication or encryption.</div>
 </section>
 
 </main>
 </div>
-
 <footer>N O V A · YOUR PRIVATE WORLD</footer>
 </div>
 
@@ -602,12 +501,8 @@ if(action.includes("'"+name+"'"))x.classList.add("active");
 
 if(name==="memory")renderMemory();
 if(name==="history")renderHistory();
-if(name==="tools"){
-showTool("tools");
-renderFiles();
-}
+if(name==="tools"){showTool("tools");renderFiles()}
 if(name==="settings")updateSettings();
-
 toggleMenu(false);
 }
 
@@ -615,21 +510,13 @@ function showTool(name){
 $("studio").style.display=name==="studio"?"block":"none";
 $("files").style.display=name==="files"?"block":"none";
 if(name==="files")renderFiles();
-if(name==="tools"){
-$("studio").style.display="none";
-$("files").style.display="none";
-}
 }
 
 async function login(){
 const password=$("loginPassword").value.trim();
-if(!password){
-$("loginStatus").textContent="Enter your password.";
-return;
-}
+if(!password){$("loginStatus").textContent="Enter your password.";return}
 $("loginButton").disabled=true;
 $("loginStatus").textContent="Connecting to NOVA...";
-
 try{
 const res=await fetch(API+"/login",{
 method:"POST",
@@ -638,17 +525,12 @@ body:JSON.stringify({password})
 });
 const data=await res.json();
 if(!res.ok)throw Error(data.detail||data.message||"Login failed");
-
 token=data.access_token||data.accessToken||data.token;
 if(!token)throw Error("Backend did not return an access token.");
-
 sessionStorage.setItem("nova_token",token);
 openApp();
-}catch(e){
-$("loginStatus").textContent=e.message;
-}finally{
-$("loginButton").disabled=false;
-}
+}catch(e){$("loginStatus").textContent=e.message}
+finally{$("loginButton").disabled=false}
 }
 
 function openApp(){
@@ -673,43 +555,91 @@ $("loginPassword").addEventListener("keydown",e=>{
 if(e.key==="Enter")login();
 });
 
-function addMessage(role,text){
+function addMessage(role,text,id=null){
 const wrap=document.createElement("div");
 wrap.className="message "+role;
+if(id)wrap.dataset.messageId=id;
 
 const label=document.createElement("div");
 label.className="message-label";
 label.textContent=role==="user"?"YOU":"NOVA";
 
 const content=document.createElement("div");
+content.className="message-content";
 content.textContent=text;
 
-wrap.append(label,content);
+const actions=document.createElement("div");
+actions.className="message-actions";
+
+const copy=document.createElement("button");
+copy.textContent="Copy";
+copy.onclick=async()=>{
+try{
+await navigator.clipboard.writeText(text);
+copy.textContent="Copied ✓";
+setTimeout(()=>copy.textContent="Copy",1200);
+}catch(e){
+const area=document.createElement("textarea");
+area.value=text;
+document.body.appendChild(area);
+area.select();
+document.execCommand("copy");
+area.remove();
+copy.textContent="Copied ✓";
+setTimeout(()=>copy.textContent="Copy",1200);
+}
+};
+
+const select=document.createElement("button");
+select.textContent="Select all";
+select.onclick=()=>{
+const range=document.createRange();
+range.selectNodeContents(content);
+const selection=window.getSelection();
+selection.removeAllRanges();
+selection.addRange(range);
+};
+
+const del=document.createElement("button");
+del.textContent="Delete this message";
+del.onclick=()=>{
+if(!confirm("Delete this message?"))return;
+const messageId=wrap.dataset.messageId;
+if(messageId){
+const history=getChatHistory().filter(m=>m.id!==messageId);
+localStorage.setItem("nova_chat_history",JSON.stringify(history));
+}
+wrap.remove();
+renderHistory();
+};
+
+actions.append(copy,select,del);
+wrap.append(label,content,actions);
 $("messages").append(wrap);
 $("messages").scrollTop=$("messages").scrollHeight;
 }
 
 function getChatHistory(){
-try{
-return JSON.parse(localStorage.getItem("nova_chat_history")||"[]");
-}catch(e){return []}
+try{return JSON.parse(localStorage.getItem("nova_chat_history")||"[]")}
+catch(e){return []}
 }
 
 function loadChatHistory(){
 $("messages").innerHTML="";
 const history=getChatHistory();
-
 if(!history.length){
 addMessage("ai","Hello, Master. I'm NOVA. Your personal workspace is ready. What shall we work on today?");
 return;
 }
-history.forEach(m=>addMessage(m.role,m.text));
+history.forEach(m=>addMessage(m.role,m.text,m.id||null));
 }
 
 function saveChatHistory(role,text){
 const history=getChatHistory();
-history.push({role,text,date:new Date().toISOString()});
+const id=Date.now().toString()+"-"+Math.random().toString(36).slice(2,9);
+history.push({id,role,text,date:new Date().toISOString()});
 localStorage.setItem("nova_chat_history",JSON.stringify(history.slice(-200)));
+return id;
 }
 
 function handleChatKey(e){
@@ -723,14 +653,12 @@ async function sendMessage(){
 const input=$("chatInput");
 const message=input.value.trim();
 if(!message||!token)return;
-
 input.value="";
-addMessage("user",message);
-saveChatHistory("user",message);
+const userId=saveChatHistory("user",message);
+addMessage("user",message,userId);
 
 $("sendButton").disabled=true;
 $("sendButton").textContent="...";
-
 try{
 const res=await fetch(API+"/chat",{
 method:"POST",
@@ -740,16 +668,16 @@ headers:{
 },
 body:JSON.stringify({message})
 });
-
 const data=await res.json();
 if(!res.ok)throw Error(data.detail||data.message||"Chat request failed");
-
 const answer=data.response??data.reply??data.answer??data.message??"NOVA returned an empty response.";
-addMessage("ai",String(answer));
-saveChatHistory("ai",String(answer));
-
+const answerText=String(answer);
+const aiId=saveChatHistory("ai",answerText);
+addMessage("ai",answerText,aiId);
 }catch(e){
-addMessage("ai","Connection error: "+e.message);
+const errorText="Connection error: "+e.message;
+const errorId=saveChatHistory("ai",errorText);
+addMessage("ai",errorText,errorId);
 }finally{
 $("sendButton").disabled=false;
 $("sendButton").textContent="Send ↑";
@@ -757,9 +685,7 @@ $("sendButton").textContent="Send ↑";
 }
 
 function newChat(){
-if(getChatHistory().length&&!confirm("Start a new chat? Your saved history will remain available.")){
-return;
-}
+if(getChatHistory().length&&!confirm("Start a new chat? This clears the current saved message history."))return;
 localStorage.removeItem("nova_chat_history");
 $("messages").innerHTML="";
 addMessage("ai","Hello, Master. A fresh conversation is ready. What would you like to do?");
@@ -777,24 +703,16 @@ function renderHistory(){
 const history=getChatHistory().slice().reverse();
 const container=$("historyList");
 container.innerHTML="";
-
-if(!history.length){
-container.textContent="No saved conversations yet.";
-return;
-}
-
+if(!history.length){container.textContent="No saved messages yet.";return}
 history.forEach(m=>{
 const item=document.createElement("div");
 item.className="history-item";
-
 const role=document.createElement("div");
 role.className="history-role";
 role.textContent=m.role==="user"?"YOU":"NOVA";
-
 const content=document.createElement("div");
 content.className="history-text";
 content.textContent=m.text;
-
 item.append(role,content);
 item.onclick=()=>{
 showTab("chat");
@@ -807,16 +725,14 @@ container.append(item);
 /* MEMORY */
 
 function getMemories(){
-try{
-return JSON.parse(localStorage.getItem("nova_memories")||"[]");
-}catch(e){return []}
+try{return JSON.parse(localStorage.getItem("nova_memories")||"[]")}
+catch(e){return []}
 }
 
 function addMemory(){
 const input=$("memoryInput");
 const value=input.value.trim();
 if(!value)return;
-
 const list=getMemories();
 list.push({text:value,date:new Date().toISOString()});
 localStorage.setItem("nova_memories",JSON.stringify(list));
@@ -827,30 +743,21 @@ renderMemory();
 function renderMemory(){
 const list=getMemories();
 $("memoryList").innerHTML="";
-
-if(!list.length){
-$("memoryList").textContent="No saved memories yet.";
-return;
-}
-
+if(!list.length){$("memoryList").textContent="No saved memories yet.";return}
 list.forEach((m,i)=>{
 const row=document.createElement("div");
 row.className="list-row";
-
 const text=document.createElement("span");
 text.textContent=m.text;
-
 const del=document.createElement("button");
 del.className="secondary danger";
 del.textContent="Delete";
-
 del.onclick=()=>{
 const a=getMemories();
 a.splice(i,1);
 localStorage.setItem("nova_memories",JSON.stringify(a));
 renderMemory();
 };
-
 row.append(text,del);
 $("memoryList").append(row);
 });
@@ -865,11 +772,8 @@ renderMemory();
 function downloadBlob(blob,name){
 const url=URL.createObjectURL(blob);
 const a=document.createElement("a");
-a.href=url;
-a.download=name;
-document.body.append(a);
-a.click();
-a.remove();
+a.href=url;a.download=name;
+document.body.append(a);a.click();a.remove();
 setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
@@ -888,39 +792,28 @@ $("studioStatus").textContent="Code saved in this browser.";
 }
 
 function downloadCode(){
-downloadBlob(
-new Blob([$("codeEditor").value],{type:"text/plain"}),
-$("fileName").value||"main.py"
-);
+downloadBlob(new Blob([$("codeEditor").value],{type:"text/plain"}),$("fileName").value||"main.py");
 }
 
 async function runPython(){
 $("runButton").disabled=true;
 $("runnerStatus").textContent="Loading Python runtime...";
 $("runOutput").textContent="";
-
 try{
 if(!pyodide){
 pyodide=await loadPyodide();
-$("pythonState")&&($("pythonState").textContent="Ready");
 $("settingsPython").textContent="Ready";
 }
-
 let output="";
 pyodide.setStdout({batched:s=>output+=s+"\n"});
 pyodide.setStderr({batched:s=>output+=s+"\n"});
-
 await pyodide.runPythonAsync($("codeEditor").value);
-
 $("runOutput").textContent=output||"Executed successfully. No output.";
 $("runnerStatus").textContent="Python runtime ready.";
-
 }catch(e){
 $("runOutput").textContent=String(e);
 $("runnerStatus").textContent="Execution error.";
-}finally{
-$("runButton").disabled=false;
-}
+}finally{$("runButton").disabled=false}
 }
 
 /* FILE MANAGER */
@@ -932,7 +825,6 @@ localStorage.setItem("nova_project_files",JSON.stringify(projectFiles));
 function renderFiles(){
 $("folderPath").textContent=currentFolder;
 $("projectFiles").innerHTML="";
-
 if(currentFolder!=="/"){
 const up=document.createElement("button");
 up.className="secondary";
@@ -940,38 +832,28 @@ up.textContent="← Parent folder";
 up.onclick=goUp;
 $("projectFiles").append(up);
 }
-
 const entries=Object.keys(projectFiles).filter(path=>{
 const parent=path.substring(0,path.lastIndexOf("/"))||"/";
 return parent===currentFolder;
 });
-
 if(!entries.length){
 const empty=document.createElement("div");
 empty.className="muted";
 empty.textContent="This folder is empty.";
 $("projectFiles").append(empty);
 }
-
 entries.forEach(path=>{
 const item=projectFiles[path];
 const row=document.createElement("div");
 row.className="list-row";
-
 const name=document.createElement("span");
 name.textContent=(item.type==="folder"?"📁 ":"📄 ")+path.split("/").pop();
 name.style.cursor=item.type==="folder"?"pointer":"default";
-
 name.onclick=()=>{
-if(item.type==="folder"){
-currentFolder=path;
-renderFiles();
-}
+if(item.type==="folder"){currentFolder=path;renderFiles()}
 };
-
 const actions=document.createElement("div");
 actions.className="row-actions";
-
 if(item.type==="file"){
 const open=document.createElement("button");
 open.className="secondary";
@@ -983,11 +865,9 @@ showTool("studio");
 };
 actions.append(open);
 }
-
 const del=document.createElement("button");
 del.className="secondary danger";
 del.textContent="Delete";
-
 del.onclick=()=>{
 if(confirm("Delete "+path+"?")){
 delete projectFiles[path];
@@ -995,7 +875,6 @@ persistFiles();
 renderFiles();
 }
 };
-
 actions.append(del);
 row.append(name,actions);
 $("projectFiles").append(row);
@@ -1005,10 +884,8 @@ $("projectFiles").append(row);
 function newFolder(){
 const name=$("projectName").value.trim();
 if(!name)return;
-
 const path=(currentFolder==="/"?"":currentFolder)+"/"+name;
 if(projectFiles[path])return alert("Name already exists.");
-
 projectFiles[path]={type:"folder"};
 $("projectName").value="";
 persistFiles();
@@ -1018,10 +895,8 @@ renderFiles();
 function newProjectFile(){
 const name=$("projectName").value.trim();
 if(!name)return;
-
 const path=(currentFolder==="/"?"":currentFolder)+"/"+name;
 if(projectFiles[path])return alert("Name already exists.");
-
 projectFiles[path]={type:"file",content:""};
 $("projectName").value="";
 persistFiles();
@@ -1036,15 +911,10 @@ renderFiles();
 
 async function exportProject(){
 if(!window.JSZip)return alert("ZIP library unavailable. Check your internet connection.");
-
 const zip=new JSZip();
-
 Object.entries(projectFiles).forEach(([path,item])=>{
-if(item.type==="file"){
-zip.file(path.replace(/^\//,""),item.content||"");
-}
+if(item.type==="file")zip.file(path.replace(/^\//,""),item.content||"");
 });
-
 const blob=await zip.generateAsync({type:"blob"});
 downloadBlob(blob,"nova-project.zip");
 }
@@ -1055,11 +925,8 @@ async function checkHealth(){
 try{
 const res=await fetch(API+"/health");
 if(!res.ok)throw Error("Backend unavailable");
-
 $("settingsBackend").textContent="Online";
-}catch(e){
-$("settingsBackend").textContent="Offline";
-}
+}catch(e){$("settingsBackend").textContent="Offline"}
 }
 
 function updateSettings(){
