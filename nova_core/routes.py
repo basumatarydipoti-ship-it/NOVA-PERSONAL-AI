@@ -1,4 +1,3 @@
-
 import base64
 import hmac
 import json
@@ -22,6 +21,7 @@ from sqlalchemy import (
     Integer,
     select,
     desc,
+    func,
 )
 from sqlalchemy.orm import (
     DeclarativeBase,
@@ -372,13 +372,25 @@ def get_saved_memories(db: Session):
 
     records = list(reversed(records))
 
+    print(
+        f"NOVA MEMORY RETRIEVAL: "
+        f"Loaded {len(records)} database records."
+    )
+
     if not records:
         return "No saved memories yet."
 
-    return "\n".join(
+    memories = "\n".join(
         f"- [{item.category}] {item.content}"
         for item in records
     )
+
+    print(
+        f"NOVA MEMORY RETRIEVAL: "
+        f"{len(memories)} characters loaded."
+    )
+
+    return memories
 
 
 # ==========================================
@@ -632,7 +644,7 @@ def chat(
             detail="Gemini API key is missing."
         )
 
-    # Save the user's message.
+    # Archive the user's message first.
     try:
         db.add(
             Message(
@@ -643,6 +655,7 @@ def chat(
 
         db.commit()
 
+        # Retrieve conversation and permanent memories.
         history = get_conversation_history(db)
         memories = get_saved_memories(db)
 
@@ -659,6 +672,16 @@ def chat(
     system_instruction = (
         NOVA_PERSONALITY
         + "\n\n"
+        + "DATABASE MEMORY INSTRUCTIONS:\n"
+        + "The following memories were retrieved directly "
+        + "from NOVA's permanent PostgreSQL database.\n"
+        + "They are available even when a new conversation starts.\n"
+        + "Treat these records as saved historical facts.\n"
+        + "When Master asks what you remember, use these records "
+        + "to answer accurately.\n"
+        + "Do not claim that memory is empty when records are "
+        + "provided below.\n"
+        + "Do not invent memories that are not present.\n\n"
         + "LONG-TERM SAVED MEMORIES:\n"
         + memories
         + "\n\n"
@@ -688,6 +711,7 @@ def chat(
                         "Gemini returned an empty response."
                     )
 
+                # Archive NOVA's reply.
                 db.add(
                     Message(
                         role="assistant",
@@ -697,7 +721,9 @@ def chat(
 
                 db.commit()
 
-                # Memory extraction failures never break chat.
+                # Automatically extract important memories.
+                # Retry temporary Gemini failures.
+                # Extraction failures never break chat.
                 extract_and_save_memories(
                     client,
                     db,
