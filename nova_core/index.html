@@ -8,6 +8,7 @@
 <link rel="manifest" href="./manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
 <style>
 :root{
 color-scheme:dark;
@@ -91,7 +92,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 #chatInput{flex:1;min-width:0;resize:none;max-height:150px;min-height:28px;background:transparent;border:0;outline:0;color:var(--text);font-size:13px;line-height:1.6;padding:4px 2px}
 #chatInput::placeholder{color:#7189a6}
 .send-btn{flex:0 0 39px;width:39px;height:39px;border:0;border-radius:13px;color:white;background:linear-gradient(135deg,#1675ed,#12bde8);font-size:17px;box-shadow:0 0 16px #168bff33}
-.composer-note{text-align:center;color:#7189a6;font-size:9px;padding-top:8px}
+.composer-note{text-align:center;color:#7189a6;font-size:9px;padding-top:8px;min-height:22px}
 .content-scroll{overflow:auto;flex:1;padding:25px;width:100%}
 .page-head{max-width:900px;margin:0 auto 22px;width:100%}
 .page-head h2{font-size:21px;margin:0 0 7px}
@@ -153,6 +154,7 @@ textarea.field{min-height:100px;resize:vertical;line-height:1.6}
 }
 </style>
 </head>
+
 <body>
 <div id="app">
 <aside class="sidebar" id="sidebar">
@@ -167,60 +169,154 @@ textarea.field{min-height:100px;resize:vertical;line-height:1.6}
 </nav>
 <div class="sidebar-bottom"><div class="side-label">PERSONAL SPACE</div><div class="profile"><div class="avatar">M</div><div><div class="profile-name">Master</div><div class="profile-status">● Private workspace</div></div></div></div>
 </aside>
+
 <div class="overlay" id="overlay"></div>
+
 <main class="main">
 <header class="topbar">
-<div class="top-left"><button class="icon-btn mobile-only" id="menuBtn">☰</button><div><div class="top-title" id="pageTitle">Chat</div><div class="top-sub" id="pageSubtitle">Your personal AI companion</div></div></div>
-<div class="top-actions"><span class="status-pill" id="connectionStatus">● CONNECTING</span><button class="icon-btn" id="newChatBtn">＋</button></div>
+<div class="top-left">
+<button class="icon-btn mobile-only" id="menuBtn">☰</button>
+<div><div class="top-title" id="pageTitle">Chat</div><div class="top-sub" id="pageSubtitle">Your personal AI companion</div></div>
+</div>
+<div class="top-actions">
+<span class="status-pill" id="connectionStatus">● CONNECTING</span>
+<button class="icon-btn" id="newChatBtn">＋</button>
+</div>
 </header>
+
 <section class="view active" id="view-chat">
 <div class="chat-wrap">
 <div class="messages" id="messages">
-<div class="welcome"><div class="orb">✦</div><h1>Welcome back, <span class="gradient">Master.</span></h1><p>I'm NOVA, your personal AI assistant. What shall we work on today?</p><div class="suggestions">
+<div class="welcome">
+<div class="orb">✦</div>
+<h1>Welcome back, <span class="gradient">Master.</span></h1>
+<p>I'm NOVA, your personal AI assistant. What shall we work on today?</p>
+<div class="suggestions">
 <button class="suggestion" data-prompt="Help me plan my day.">Plan my day</button>
 <button class="suggestion" data-prompt="Give me ideas for content creation.">Content ideas</button>
 <button class="suggestion" data-prompt="Help me think through a business idea.">Business thinking</button>
 <button class="suggestion" data-prompt="Explain something I'm trying to learn.">Teach me something</button>
-</div></div>
 </div>
-<div class="composer-area"><div class="composer"><textarea id="chatInput" rows="1" placeholder="Message NOVA..." maxlength="12000"></textarea><button class="send-btn" id="sendBtn">➤</button></div><div class="composer-note" id="composerNote">NOVA can make mistakes. Check important information.</div></div>
+</div>
+</div>
+<div class="composer-area">
+<div class="composer">
+<textarea id="chatInput" rows="1" placeholder="Message NOVA..." maxlength="12000"></textarea>
+<button class="send-btn" id="sendBtn">➤</button>
+</div>
+<div class="composer-note" id="composerNote">NOVA can make mistakes. Check important information.</div>
+</div>
 </div>
 </section>
-<section class="view" id="view-memory"><div class="content-scroll">
+
+<section class="view" id="view-memory">
+<div class="content-scroll">
 <div class="page-head"><h2>Memory</h2><p>Your personal notes saved in this browser.</p></div>
-<div class="panel"><div class="panel-title">Add a memory</div><textarea class="field" id="memoryInput" placeholder="Write something you want NOVA to keep..." rows="3"></textarea><div class="btn-row"><button class="btn primary" id="saveMemoryBtn">Save memory</button></div></div>
+<div class="panel">
+<div class="panel-title">Add a memory</div>
+<textarea class="field" id="memoryInput" placeholder="Write something you want NOVA to keep..." rows="3"></textarea>
+<div class="btn-row"><button class="btn primary" id="saveMemoryBtn">Save memory</button></div>
+</div>
 <div class="panel"><div class="panel-title">Saved memories</div><div class="memory-list" id="memoryList"></div></div>
-</div></section>
-<section class="view" id="view-history"><div class="content-scroll"><div class="page-head"><h2>Chat history</h2><p>Your saved conversations on this device.</p></div><div class="panel"><div class="history-list" id="historyList"></div></div></div></section>
-<section class="view" id="view-tools"><div class="content-scroll">
+</div>
+</section>
+
+<section class="view" id="view-history">
+<div class="content-scroll">
+<div class="page-head"><h2>Chat history</h2><p>Your saved conversations on this device.</p></div>
+<div class="panel"><div class="history-list" id="historyList"></div></div>
+</div>
+</section>
+
+<section class="view" id="view-tools">
+<div class="content-scroll">
 <div class="page-head"><h2>Tools</h2><p>Your personal workspace for coding and files.</p></div>
 <div class="tool-grid">
 <button class="tool-card" data-tool="studio"><div class="tool-icon">⌘</div><strong>Developer Studio</strong><span>Write and run Python code in your browser.</span></button>
 <button class="tool-card" data-tool="files"><div class="tool-icon">▤</div><strong>File Manager</strong><span>Keep project files and export them as a ZIP.</span></button>
 </div>
-<div id="studioPanel" style="display:none;margin-top:18px"><div class="panel"><div class="panel-title">Developer Studio · Python</div><textarea class="field" id="studioEditor" spellcheck="false">print("Hello, Master. NOVA Studio is ready.")</textarea><div class="btn-row"><button class="btn primary" id="runCodeBtn">▶ Run code</button><button class="btn" id="clearCodeBtn">Clear output</button><span id="pyStatus" class="item-meta">Python runtime loads when you run code.</span></div><div class="output" id="codeOutput">Output will appear here.</div></div></div>
+
+<div id="studioPanel" style="display:none;margin-top:18px">
+<div class="panel">
+<div class="panel-title">Developer Studio · Python</div>
+<textarea class="field" id="studioEditor" spellcheck="false">print("Hello, Master. NOVA Studio is ready.")</textarea>
+<div class="btn-row">
+<button class="btn primary" id="runCodeBtn">▶ Run code</button>
+<button class="btn" id="clearCodeBtn">Clear output</button>
+<span id="pyStatus" class="item-meta">Python runtime loads when you run code.</span>
+</div>
+<div class="output" id="codeOutput">Output will appear here.</div>
+</div>
+</div>
+
 <div id="filesPanel" style="display:none;margin-top:18px">
-<div class="panel"><div class="panel-title">File Manager</div><input class="field" id="fileNameInput" placeholder="File name, e.g. notes.txt"><textarea class="field" id="fileContentInput" rows="5" style="margin-top:9px" placeholder="File content..."></textarea><div class="btn-row"><button class="btn primary" id="saveFileBtn">Save file</button><label class="btn" for="uploadFiles">Upload files</label><input class="file-input" id="uploadFiles" type="file" multiple><button class="btn" id="exportFilesBtn">Export ZIP</button></div></div>
+<div class="panel">
+<div class="panel-title">File Manager</div>
+<input class="field" id="fileNameInput" placeholder="File name, e.g. notes.txt">
+<textarea class="field" id="fileContentInput" rows="5" style="margin-top:9px" placeholder="File content..."></textarea>
+<div class="btn-row">
+<button class="btn primary" id="saveFileBtn">Save file</button>
+<label class="btn" for="uploadFiles">Upload files</label>
+<input class="file-input" id="uploadFiles" type="file" multiple>
+<button class="btn" id="exportFilesBtn">Export ZIP</button>
+</div>
+</div>
 <div class="panel"><div class="panel-title">Your files</div><div id="fileList"></div></div>
 </div>
-</div></section>
-<section class="view" id="view-settings"><div class="content-scroll">
+</div>
+</section>
+
+<section class="view" id="view-settings">
+<div class="content-scroll">
 <div class="page-head"><h2>Settings</h2><p>Manage your NOVA connection and local workspace.</p></div>
-<div class="panel"><div class="panel-title">Backend connection</div><div class="item-text">API endpoint</div><div class="item-meta" style="margin:7px 0 13px;word-break:break-all">https://nova-personal-ai-10.onrender.com</div><div class="btn-row"><button class="btn primary" id="healthBtn">Check connection</button><span id="healthResult" class="item-meta"></span></div></div>
-<div class="panel"><div class="panel-title">Workspace</div><div class="item-text">Your chats, memories and project files are stored in this browser's local storage. Your login token is not saved.</div><div class="btn-row"><button class="btn danger" id="logoutBtn">Log out</button></div></div>
-<div class="panel"><div class="panel-title">About NOVA</div><div class="item-text">NOVA · Personal AI workspace</div><div class="item-meta">Frontend interface · Private personal project</div></div>
-</div></section>
+<div class="panel">
+<div class="panel-title">Backend connection</div>
+<div class="item-text">API endpoint</div>
+<div class="item-meta" style="margin:7px 0 13px;word-break:break-all">https://nova-personal-ai-10.onrender.com</div>
+<div class="btn-row"><button class="btn primary" id="healthBtn">Check connection</button><span id="healthResult" class="item-meta"></span></div>
+</div>
+<div class="panel">
+<div class="panel-title">Workspace</div>
+<div class="item-text">Your chats, memories and project files are stored in this browser's local storage. Your login token is not saved.</div>
+<div class="btn-row"><button class="btn danger" id="logoutBtn">Log out</button></div>
+</div>
+<div class="panel">
+<div class="panel-title">About NOVA</div>
+<div class="item-text">NOVA · Personal AI workspace</div>
+<div class="item-meta">Frontend interface · Private personal project</div>
+</div>
+</div>
+</section>
 </main>
 </div>
+
 <div class="login-screen" id="loginScreen">
-<div class="login-card"><div class="login-logo"><div class="orb">✦</div><h1>NOVA</h1><p>PERSONAL AI SYSTEM</p></div><label for="passwordInput">ACCESS PASSWORD</label><input class="field" id="passwordInput" type="password" placeholder="Enter your password" autocomplete="current-password"><button class="btn primary" id="loginBtn">Unlock NOVA</button><div class="login-error" id="loginError"></div></div>
+<div class="login-card">
+<div class="login-logo">
+<div class="orb">✦</div>
+<h1>NOVA</h1>
+<p>PERSONAL AI SYSTEM</p>
 </div>
+<label for="passwordInput">ACCESS PASSWORD</label>
+<input class="field" id="passwordInput" type="password" placeholder="Enter your password" autocomplete="current-password">
+<button class="btn primary" id="loginBtn">Unlock NOVA</button>
+<div class="login-error" id="loginError"></div>
+</div>
+</div>
+
 <div class="toast" id="toast"></div>
+
 <script>
 "use strict";
 
 const API_BASE="https://nova-personal-ai-10.onrender.com";
-const KEYS={memories:"nova_memories",chats:"nova_chats",active:"nova_activeChat",draft:"nova_codeDraft",files:"nova_projectFiles"};
+const KEYS={
+memories:"nova_memories",
+chats:"nova_chats",
+active:"nova_activeChat",
+draft:"nova_codeDraft",
+files:"nova_projectFiles"
+};
 
 const NOVA_PERSONALITY=`
 You are NOVA, a female personal AI assistant. Use she/her pronouns.
@@ -263,36 +359,59 @@ let sending=false;
 let pyodideInstance=null;
 
 function readStore(key,fallback){
-try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}
+try{return JSON.parse(localStorage.getItem(key))??fallback}
+catch{return fallback}
 }
-function saveStore(key,value){localStorage.setItem(key,JSON.stringify(value))}
-function makeId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+
+function saveStore(key,value){
+localStorage.setItem(key,JSON.stringify(value));
+}
+
+function makeId(){
+return Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+}
+
 function toast(message){
 const el=document.getElementById("toast");
-el.textContent=message;el.classList.add("show");
+el.textContent=message;
+el.classList.add("show");
 clearTimeout(toast.timer);
 toast.timer=setTimeout(()=>el.classList.remove("show"),3000);
 }
+
 function setConnection(text,good=false){
 const el=document.getElementById("connectionStatus");
 el.textContent="● "+text;
 el.style.color=good?"#8cc9ff":"#ff9baa";
 el.style.borderColor=good?"#2388ff55":"#ff647c55";
 }
-function getActiveChat(){return chats.find(c=>c.id===activeChatId)}
+
+function getActiveChat(){
+return chats.find(c=>c.id===activeChatId);
+}
+
 function createChat(){
 const chat={id:makeId(),title:"New conversation",updated:Date.now(),messages:[]};
-chats.unshift(chat);activeChatId=chat.id;saveStore(KEYS.chats,chats);
+chats.unshift(chat);
+activeChatId=chat.id;
+saveStore(KEYS.chats,chats);
 localStorage.setItem(KEYS.active,activeChatId);
-renderMessages();renderHistory();return chat;
+renderMessages();
+renderHistory();
+return chat;
 }
-function ensureChat(){return getActiveChat()||createChat()}
+
+function ensureChat(){
+return getActiveChat()||createChat();
+}
+
 function updateChatStore(){
 saveStore(KEYS.chats,chats);
 localStorage.setItem(KEYS.active,activeChatId);
 }
 
 /* NAVIGATION */
+
 const viewNames={
 chat:["Chat","Your personal AI companion"],
 memory:["Memory","Your saved personal notes"],
@@ -300,6 +419,7 @@ history:["History","Your conversations"],
 tools:["Tools","Your personal workspace"],
 settings:["Settings","Manage your NOVA system"]
 };
+
 function showView(name){
 document.querySelectorAll(".view").forEach(el=>el.classList.remove("active"));
 document.getElementById("view-"+name).classList.add("active");
@@ -311,34 +431,65 @@ if(name==="memory")renderMemories();
 if(name==="history")renderHistory();
 if(name==="tools")renderFiles();
 }
-document.querySelectorAll(".nav-btn").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
+
+document.querySelectorAll(".nav-btn").forEach(b=>{
+b.addEventListener("click",()=>showView(b.dataset.view));
+});
+
 document.getElementById("menuBtn").addEventListener("click",()=>{
 document.getElementById("sidebar").classList.add("open");
 document.getElementById("overlay").classList.add("show");
 });
+
 function closeSidebar(){
 document.getElementById("sidebar").classList.remove("open");
 document.getElementById("overlay").classList.remove("show");
 }
+
 document.getElementById("overlay").addEventListener("click",closeSidebar);
 
-/* API */
+/* API — improved timeout and error handling */
+
 async function api(path,options={}){
 const controller=new AbortController();
-const timeout=setTimeout(()=>controller.abort(),120000);
-const headers={"Content-Type":"application/json",...(options.headers||{})};
+const timeout=setTimeout(()=>controller.abort(),60000);
+
+const headers={
+"Content-Type":"application/json",
+...(options.headers||{})
+};
+
 if(token)headers.Authorization="Bearer "+token;
+
 try{
-const response=await fetch(API_BASE+path,{...options,headers,signal:controller.signal});
+const response=await fetch(API_BASE+path,{
+...options,
+headers,
+signal:controller.signal
+});
+
+const raw=await response.text();
 let data={};
-try{data=await response.json()}catch{}
-if(!response.ok){
-throw new Error(data.detail||data.message||"Request failed ("+response.status+")");
+
+try{
+data=raw?JSON.parse(raw):{};
+}catch{
+data={detail:raw||"The server returned an unreadable response."};
 }
+
+if(!response.ok){
+throw new Error(data.detail||data.message||"Request failed (HTTP "+response.status+")");
+}
+
 return data;
+
 }catch(err){
-if(err.name==="AbortError")throw new Error("The request timed out after 120 seconds. Check the backend logs.");
-if(err instanceof TypeError)throw new Error("Network or connection error: "+err.message);
+if(err.name==="AbortError"){
+throw new Error("NOVA's server took too long to respond. The request timed out after 60 seconds.");
+}
+if(err instanceof TypeError){
+throw new Error("Network connection failed. Check your internet connection and backend status.");
+}
 throw err;
 }finally{
 clearTimeout(timeout);
@@ -346,109 +497,194 @@ clearTimeout(timeout);
 }
 
 /* LOGIN */
+
 function showLogin(show){
 document.getElementById("loginScreen").style.display=show?"flex":"none";
 document.getElementById("app").style.display=show?"none":"flex";
 }
+
 async function login(){
 const password=document.getElementById("passwordInput").value;
 const error=document.getElementById("loginError");
-if(!password){error.textContent="Enter your password.";return}
+
+if(!password){
+error.textContent="Enter your password.";
+return;
+}
+
 const button=document.getElementById("loginBtn");
-button.disabled=true;button.textContent="Connecting...";error.textContent="";
+button.disabled=true;
+button.textContent="Connecting...";
+error.textContent="";
+
 try{
-const data=await api("/login",{method:"POST",body:JSON.stringify({password})});
-if(!data.access_token)throw new Error("The server did not return an access token.");
+const data=await api("/login",{
+method:"POST",
+body:JSON.stringify({password})
+});
+
+if(!data.access_token){
+throw new Error("The server did not return an access token.");
+}
+
 token=data.access_token;
 showLogin(false);
 setConnection("CONNECTED",true);
 initializeWorkspace();
 document.getElementById("passwordInput").value="";
 toast("Welcome back, Master.");
-}catch(err){error.textContent=err.message||"Login failed."}
-finally{button.disabled=false;button.textContent="Unlock NOVA"}
+
+}catch(err){
+error.textContent=err.message||"Login failed.";
+}finally{
+button.disabled=false;
+button.textContent="Unlock NOVA";
 }
+}
+
 document.getElementById("loginBtn").addEventListener("click",login);
+
 document.getElementById("passwordInput").addEventListener("keydown",e=>{
 if(e.key==="Enter")login();
 });
 
 /* HEALTH CHECK */
+
 async function checkHealth(){
 const result=document.getElementById("healthResult");
 result.textContent="Checking...";
+
 const controller=new AbortController();
 const timer=setTimeout(()=>controller.abort(),15000);
+
 try{
 const response=await fetch(API_BASE+"/health",{signal:controller.signal});
 if(!response.ok)throw new Error("HTTP "+response.status);
+
 result.textContent="● Backend online";
 result.style.color="#8cc9ff";
 setConnection("CONNECTED",true);
+
 }catch(err){
 result.textContent="● Connection failed";
 result.style.color="#ff9baa";
 setConnection("OFFLINE",false);
-}finally{clearTimeout(timer)}
+
+}finally{
+clearTimeout(timer);
 }
+}
+
 document.getElementById("healthBtn").addEventListener("click",checkHealth);
 
-/* CHAT */
+/* CHAT DISPLAY */
+
 function renderMessages(){
 const area=document.getElementById("messages");
 area.innerHTML="";
+
 const chat=getActiveChat();
+
 if(!chat||!chat.messages.length){
-area.innerHTML=`<div class="welcome"><div class="orb">✦</div><h1>Welcome back, <span class="gradient">Master.</span></h1><p>I'm NOVA, your personal AI assistant. What shall we work on today?</p><div class="suggestions"><button class="suggestion" data-prompt="Help me plan my day.">Plan my day</button><button class="suggestion" data-prompt="Give me ideas for content creation.">Content ideas</button><button class="suggestion" data-prompt="Help me think through a business idea.">Business thinking</button><button class="suggestion" data-prompt="Explain something I'm trying to learn.">Teach me something</button></div></div>`;
-area.querySelectorAll("[data-prompt]").forEach(b=>b.addEventListener("click",()=>{
-document.getElementById("chatInput").value=b.dataset.prompt;sendMessage();
-}));
+area.innerHTML=`
+<div class="welcome">
+<div class="orb">✦</div>
+<h1>Welcome back, <span class="gradient">Master.</span></h1>
+<p>I'm NOVA, your personal AI assistant. What shall we work on today?</p>
+<div class="suggestions">
+<button class="suggestion" data-prompt="Help me plan my day.">Plan my day</button>
+<button class="suggestion" data-prompt="Give me ideas for content creation.">Content ideas</button>
+<button class="suggestion" data-prompt="Help me think through a business idea.">Business thinking</button>
+<button class="suggestion" data-prompt="Explain something I'm trying to learn.">Teach me something</button>
+</div>
+</div>`;
+
+area.querySelectorAll("[data-prompt]").forEach(b=>{
+b.addEventListener("click",()=>{
+document.getElementById("chatInput").value=b.dataset.prompt;
+sendMessage();
+});
+});
 return;
 }
+
 chat.messages.forEach(m=>addMessageElement(m,false));
 area.scrollTop=area.scrollHeight;
 }
+
 function addMessageElement(message,scroll=true){
 const area=document.getElementById("messages");
 area.querySelector(".welcome")?.remove();
+
 const row=document.createElement("div");
 row.className="message "+(message.role==="user"?"user":"assistant");
+
 const avatar=document.createElement("div");
 avatar.className="msg-avatar";
 avatar.textContent=message.role==="user"?"M":"N";
+
 const body=document.createElement("div");
 body.className="msg-body";
+
 const name=document.createElement("div");
 name.className="msg-name";
 name.textContent=message.role==="user"?"Master":"NOVA";
+
 const bubble=document.createElement("div");
 bubble.className="bubble";
 bubble.textContent=message.content;
+
 body.append(name,bubble);
+
 if(message.role!=="user"){
 const tools=document.createElement("div");
 tools.className="msg-tools";
+
 const copy=document.createElement("button");
 copy.textContent="Copy";
 copy.addEventListener("click",()=>copyText(message.content));
-tools.append(copy);body.append(tools);
+
+tools.append(copy);
+body.append(tools);
 }
+
 row.append(avatar,body);
 area.append(row);
+
 if(scroll)area.scrollTop=area.scrollHeight;
 }
+
 function showTyping(){
 const area=document.getElementById("messages");
+
+document.getElementById("typingMessage")?.remove();
+
 const row=document.createElement("div");
 row.className="message assistant";
 row.id="typingMessage";
-row.innerHTML='<div class="msg-avatar">N</div><div class="msg-body"><div class="msg-name">NOVA</div><div class="bubble typing"><span></span><span></span><span></span></div></div>';
+
+row.innerHTML=`
+<div class="msg-avatar">N</div>
+<div class="msg-body">
+<div class="msg-name">NOVA</div>
+<div class="bubble typing"><span></span><span></span><span></span></div>
+</div>`;
+
 area.append(row);
 area.scrollTop=area.scrollHeight;
 }
+
 function buildEnhancedMessage(message,chat){
-const recent=(chat.messages||[]).slice(-12).map(m=>(m.role==="user"?"Master":"NOVA")+": "+String(m.content).slice(0,2500)).join("\n");
-const saved=memories.slice(0,20).map(m=>"- "+String(m.text).slice(0,500)).join("\n");
+const recent=(chat.messages||[])
+.slice(-12)
+.map(m=>(m.role==="user"?"Master":"NOVA")+": "+String(m.content).slice(0,2500))
+.join("\n");
+
+const saved=memories
+.slice(0,20)
+.map(m=>"- "+String(m.text).slice(0,500))
+.join("\n");
+
 return `${NOVA_PERSONALITY}
 
 RELEVANT SAVED MEMORIES:
@@ -462,303 +698,578 @@ ${message}
 
 Respond directly to the new message. Use the supplied context only when relevant. Do not repeat the entire context.`;
 }
+
+/* CHAT — complete protected send process */
+
 async function sendMessage(){
 if(sending)return;
-const input=document.getElementById("chatInput");
-const message=input.value.trim();
-if(!message)return;
-if(!token){showLogin(true);return}
 
-sending=true;
+const input=document.getElementById("chatInput");
 const sendButton=document.getElementById("sendBtn");
 const note=document.getElementById("composerNote");
+
+const message=input.value.trim();
+
+if(!message)return;
+
+if(!token){
+showLogin(true);
+return;
+}
+
+sending=true;
 sendButton.disabled=true;
-input.value="";
-input.style.height="auto";
-note.textContent="Connecting to NOVA...";
-const chat=ensureChat();
-const enhancedMessage=buildEnhancedMessage(message,chat);
-const userMessage={id:makeId(),role:"user",content:message,time:Date.now()};
-chat.messages.push(userMessage);
-if(chat.messages.length===1)chat.title=message.slice(0,42)+(message.length>42?"…":"");
-chat.updated=Date.now();
-updateChatStore();
-addMessageElement(userMessage);
-showTyping();
-renderHistory();
+note.textContent="Preparing your message...";
+
+let chat=null;
+let userMessage=null;
+let typingShown=false;
 
 try{
+
+/* Everything is now inside try/catch. */
+chat=ensureChat();
+
+const enhancedMessage=buildEnhancedMessage(message,chat);
+
+userMessage={
+id:makeId(),
+role:"user",
+content:message,
+time:Date.now()
+};
+
+chat.messages.push(userMessage);
+
+if(chat.messages.length===1){
+chat.title=message.slice(0,42)+(message.length>42?"…":"");
+}
+
+chat.updated=Date.now();
+
+/* Save and display the user's message. */
+updateChatStore();
+input.value="";
+input.style.height="auto";
+addMessageElement(userMessage);
+renderHistory();
+
+/* Show typing indicator only after preparation succeeds. */
+showTyping();
+typingShown=true;
+
 note.textContent="NOVA is thinking...";
 setConnection("THINKING",true);
+
+/* Actual backend request. */
 const data=await api("/chat",{
 method:"POST",
 body:JSON.stringify({message:enhancedMessage})
 });
+
 const reply=data.reply??data.response??data.message;
+
 if(typeof reply!=="string"||!reply.trim()){
-throw new Error("The AI server returned an empty response.");
+throw new Error("The AI server returned an empty response. Check the backend chat route.");
 }
-const assistantMessage={id:makeId(),role:"assistant",content:reply,time:Date.now()};
+
+const assistantMessage={
+id:makeId(),
+role:"assistant",
+content:reply,
+time:Date.now()
+};
+
 chat.messages.push(assistantMessage);
 chat.updated=Date.now();
+
 updateChatStore();
+
 document.getElementById("typingMessage")?.remove();
+typingShown=false;
+
 addMessageElement(assistantMessage);
 renderHistory();
+
 setConnection("CONNECTED",true);
 note.textContent="NOVA can make mistakes. Check important information.";
+
 }catch(err){
+
+/* Remove typing even if an unexpected error occurs. */
 document.getElementById("typingMessage")?.remove();
-const errorText=err.message||"Unknown error";
+typingShown=false;
+
+const errorText=err?.message||String(err)||"Unknown error";
+
+console.error("NOVA chat error:",err);
+
 const errorMessage={
 id:makeId(),
 role:"assistant",
 content:"I couldn't complete that request.\n\nError: "+errorText,
 time:Date.now()
 };
+
+/* Keep the error visible in the conversation. */
+try{
+if(chat){
 chat.messages.push(errorMessage);
+chat.updated=Date.now();
 updateChatStore();
+}
+}catch(storageError){
+console.error("Could not save chat error:",storageError);
+}
+
 addMessageElement(errorMessage);
-note.textContent="The last request failed. You can try again.";
+
+note.textContent="Request failed. Check the error above and try again.";
 setConnection("ERROR",false);
+
 if(/401|403|token|unauthor/i.test(errorText)){
 token="";
 showLogin(true);
 document.getElementById("passwordInput").value="";
 document.getElementById("loginError").textContent="Your session expired. Please log in again.";
 }
+
 }finally{
+
+/* Always restore the interface. */
+document.getElementById("typingMessage")?.remove();
+
 sending=false;
 sendButton.disabled=false;
+
+if(!note.textContent||note.textContent==="Preparing your message..."){
+note.textContent="NOVA can make mistakes. Check important information.";
+}
+
 input.focus();
 }
 }
+
 document.getElementById("sendBtn").addEventListener("click",sendMessage);
+
 const chatInput=document.getElementById("chatInput");
+
 chatInput.addEventListener("input",()=>{
 chatInput.style.height="auto";
 chatInput.style.height=Math.min(chatInput.scrollHeight,150)+"px";
 });
+
 chatInput.addEventListener("keydown",e=>{
-if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage()}
+if(e.key==="Enter"&&!e.shiftKey){
+e.preventDefault();
+sendMessage();
+}
 });
+
 function copyText(text){
 if(navigator.clipboard?.writeText){
-navigator.clipboard.writeText(text).then(()=>toast("Copied.")).catch(()=>toast("Copy failed."));
+navigator.clipboard.writeText(text)
+.then(()=>toast("Copied."))
+.catch(()=>toast("Copy failed."));
 }else{
 const a=document.createElement("textarea");
-a.value=text;document.body.append(a);a.select();
-document.execCommand("copy");a.remove();toast("Copied.");
+a.value=text;
+document.body.append(a);
+a.select();
+document.execCommand("copy");
+a.remove();
+toast("Copied.");
 }
 }
+
 document.getElementById("newChatBtn").addEventListener("click",()=>{
-createChat();showView("chat");chatInput.focus();toast("New conversation started.");
+createChat();
+showView("chat");
+chatInput.focus();
+toast("New conversation started.");
 });
 
 /* CHAT HISTORY */
+
 function renderHistory(){
 const list=document.getElementById("historyList");
-if(!chats.length){list.innerHTML='<div class="empty-note">No conversations saved yet.</div>';return}
+
+if(!chats.length){
+list.innerHTML='<div class="empty-note">No conversations saved yet.</div>';
+return;
+}
+
 list.innerHTML="";
+
 chats.slice().sort((a,b)=>b.updated-a.updated).forEach(chat=>{
 const item=document.createElement("div");
 item.className="history-item";
+
 const info=document.createElement("div");
-info.style.flex="1";info.style.minWidth="0";info.style.cursor="pointer";
+info.style.flex="1";
+info.style.minWidth="0";
+info.style.cursor="pointer";
+
 const title=document.createElement("div");
-title.className="item-text";title.textContent=chat.title||"New conversation";
+title.className="item-text";
+title.textContent=chat.title||"New conversation";
+
 const meta=document.createElement("div");
 meta.className="item-meta";
 meta.textContent=new Date(chat.updated).toLocaleString()+" · "+chat.messages.length+" messages";
+
 info.append(title,meta);
+
 info.addEventListener("click",()=>{
-activeChatId=chat.id;updateChatStore();renderMessages();showView("chat");
+activeChatId=chat.id;
+updateChatStore();
+renderMessages();
+showView("chat");
 });
+
 const del=document.createElement("button");
-del.className="btn danger";del.textContent="Delete";
+del.className="btn danger";
+del.textContent="Delete";
+
 del.addEventListener("click",()=>{
 if(!confirm("Delete this conversation?"))return;
+
 chats=chats.filter(c=>c.id!==chat.id);
-if(activeChatId===chat.id)activeChatId=chats[0]?.id||"";
-updateChatStore();renderHistory();renderMessages();
+
+if(activeChatId===chat.id){
+activeChatId=chats[0]?.id||"";
+}
+
+updateChatStore();
+renderHistory();
+renderMessages();
 });
-item.append(info,del);list.append(item);
+
+item.append(info,del);
+list.append(item);
 });
 }
 
 /* MEMORY */
+
 function renderMemories(){
 const list=document.getElementById("memoryList");
 list.innerHTML="";
+
 if(!memories.length){
 list.innerHTML='<div class="empty-note">No memories saved yet. Add your first one above.</div>';
 return;
 }
+
 memories.forEach(memory=>{
 const item=document.createElement("div");
 item.className="memory-item";
+
 const text=document.createElement("div");
-text.className="item-text";text.style.flex="1";text.textContent=memory.text;
+text.className="item-text";
+text.style.flex="1";
+text.textContent=memory.text;
+
 const del=document.createElement("button");
-del.className="btn danger";del.textContent="Delete";
+del.className="btn danger";
+del.textContent="Delete";
+
 del.addEventListener("click",()=>{
 memories=memories.filter(m=>m.id!==memory.id);
-saveStore(KEYS.memories,memories);renderMemories();
+saveStore(KEYS.memories,memories);
+renderMemories();
 });
-item.append(text,del);list.append(item);
+
+item.append(text,del);
+list.append(item);
 });
 }
+
 document.getElementById("saveMemoryBtn").addEventListener("click",()=>{
 const input=document.getElementById("memoryInput");
 const text=input.value.trim();
+
 if(!text)return;
-memories.unshift({id:makeId(),text,created:Date.now()});
+
+memories.unshift({
+id:makeId(),
+text,
+created:Date.now()
+});
+
 saveStore(KEYS.memories,memories);
-input.value="";renderMemories();toast("Memory saved on this device.");
+input.value="";
+renderMemories();
+toast("Memory saved on this device.");
 });
 
 /* DEVELOPER STUDIO */
-document.querySelectorAll("[data-tool]").forEach(button=>button.addEventListener("click",()=>{
+
+document.querySelectorAll("[data-tool]").forEach(button=>{
+button.addEventListener("click",()=>{
 const studio=button.dataset.tool==="studio";
+
 document.getElementById("studioPanel").style.display=studio?"block":"none";
 document.getElementById("filesPanel").style.display=studio?"none":"block";
-}));
+});
+});
+
 const studioEditor=document.getElementById("studioEditor");
+
 studioEditor.value=localStorage.getItem(KEYS.draft)||studioEditor.value;
-studioEditor.addEventListener("input",()=>localStorage.setItem(KEYS.draft,studioEditor.value));
+
+studioEditor.addEventListener("input",()=>{
+localStorage.setItem(KEYS.draft,studioEditor.value);
+});
+
 document.getElementById("clearCodeBtn").addEventListener("click",()=>{
 document.getElementById("codeOutput").textContent="";
 });
+
 document.getElementById("runCodeBtn").addEventListener("click",async()=>{
 const output=document.getElementById("codeOutput");
 const status=document.getElementById("pyStatus");
 const button=document.getElementById("runCodeBtn");
-button.disabled=true;output.textContent="Starting Python runtime...";
+
+button.disabled=true;
+output.textContent="Starting Python runtime...";
+
 try{
 if(!pyodideInstance){
 status.textContent="Loading Python...";
-if(!window.loadPyodide)await loadScript("https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js");
+
+if(!window.loadPyodide){
+await loadScript("https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js");
+}
+
 pyodideInstance=await loadPyodide();
 }
+
 let printed="";
+
 pyodideInstance.setStdout({batched:t=>printed+=t+"\n"});
 pyodideInstance.setStderr({batched:t=>printed+=t+"\n"});
+
 await pyodideInstance.runPythonAsync(studioEditor.value);
+
 output.textContent=printed||"Code executed successfully (no output).";
 status.textContent="Python ready";
+
 }catch(err){
-output.textContent=String(err);status.textContent="Execution error";
-}finally{button.disabled=false}
+output.textContent=String(err);
+status.textContent="Execution error";
+
+}finally{
+button.disabled=false;
+}
 });
+
 function loadScript(src){
 return new Promise((resolve,reject)=>{
 const s=document.createElement("script");
-s.src=src;s.onload=resolve;
+s.src=src;
+s.onload=resolve;
 s.onerror=()=>reject(new Error("Could not load script: "+src));
 document.head.append(s);
 });
 }
 
 /* FILE MANAGER */
+
 function renderFiles(){
 const list=document.getElementById("fileList");
 list.innerHTML="";
+
 if(!projectFiles.length){
 list.innerHTML='<div class="empty-note">No project files yet.</div>';
 return;
 }
+
 projectFiles.forEach(file=>{
 const item=document.createElement("div");
 item.className="file-item";
+
 const info=document.createElement("div");
-info.style.flex="1";info.style.minWidth="0";
+info.style.flex="1";
+info.style.minWidth="0";
+
 const name=document.createElement("div");
-name.className="item-text";name.textContent=file.name;
+name.className="item-text";
+name.textContent=file.name;
+
 const meta=document.createElement("div");
-meta.className="item-meta";meta.textContent=file.content.length+" characters";
+meta.className="item-meta";
+meta.textContent=file.content.length+" characters";
+
 info.append(name,meta);
+
 const actions=document.createElement("div");
-actions.style.display="flex";actions.style.gap="6px";
+actions.style.display="flex";
+actions.style.gap="6px";
+
 const edit=document.createElement("button");
-edit.className="btn";edit.textContent="Edit";
+edit.className="btn";
+edit.textContent="Edit";
+
 edit.addEventListener("click",()=>{
 document.getElementById("fileNameInput").value=file.name;
 document.getElementById("fileContentInput").value=file.content;
 document.getElementById("fileNameInput").scrollIntoView({behavior:"smooth",block:"center"});
 });
+
 const del=document.createElement("button");
-del.className="btn danger";del.textContent="×";
+del.className="btn danger";
+del.textContent="×";
+
 del.addEventListener("click",()=>{
 projectFiles=projectFiles.filter(f=>f.id!==file.id);
-saveStore(KEYS.files,projectFiles);renderFiles();
+saveStore(KEYS.files,projectFiles);
+renderFiles();
 });
-actions.append(edit,del);item.append(info,actions);list.append(item);
+
+actions.append(edit,del);
+item.append(info,actions);
+list.append(item);
 });
 }
+
 document.getElementById("saveFileBtn").addEventListener("click",()=>{
 const ni=document.getElementById("fileNameInput");
 const ci=document.getElementById("fileContentInput");
 const name=ni.value.trim();
-if(!name){toast("Enter a file name.");return}
+
+if(!name){
+toast("Enter a file name.");
+return;
+}
+
 const existing=projectFiles.find(f=>f.name===name);
-if(existing)existing.content=ci.value;
-else projectFiles.push({id:makeId(),name,content:ci.value});
-saveStore(KEYS.files,projectFiles);
-ni.value="";ci.value="";renderFiles();toast("File saved.");
+
+if(existing){
+existing.content=ci.value;
+}else{
+projectFiles.push({
+id:makeId(),
+name,
+content:ci.value
 });
+}
+
+saveStore(KEYS.files,projectFiles);
+ni.value="";
+ci.value="";
+renderFiles();
+toast("File saved.");
+});
+
 document.getElementById("uploadFiles").addEventListener("change",async event=>{
 for(const file of event.target.files){
 const content=await file.text();
-projectFiles.push({id:makeId(),name:file.name,content});
-}
-saveStore(KEYS.files,projectFiles);
-renderFiles();event.target.value="";toast("Files added.");
+projectFiles.push({
+id:makeId(),
+name:file.name,
+content
 });
+}
+
+saveStore(KEYS.files,projectFiles);
+renderFiles();
+event.target.value="";
+toast("Files added.");
+});
+
 document.getElementById("exportFilesBtn").addEventListener("click",async()=>{
-if(!projectFiles.length){toast("There are no files to export.");return}
+if(!projectFiles.length){
+toast("There are no files to export.");
+return;
+}
+
 try{
-if(!window.JSZip)await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js");
+if(!window.JSZip){
+await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js");
+}
+
 const zip=new JSZip();
-projectFiles.forEach(file=>zip.file(file.name,file.content));
+
+projectFiles.forEach(file=>{
+zip.file(file.name,file.content);
+});
+
 const blob=await zip.generateAsync({type:"blob"});
 const url=URL.createObjectURL(blob);
 const a=document.createElement("a");
-a.href=url;a.download="nova-project-files.zip";a.click();
-URL.revokeObjectURL(url);toast("ZIP export created.");
-}catch(err){toast("ZIP export failed: "+err.message)}
+
+a.href=url;
+a.download="nova-project-files.zip";
+a.click();
+
+URL.revokeObjectURL(url);
+toast("ZIP export created.");
+
+}catch(err){
+toast("ZIP export failed: "+err.message);
+}
 });
 
 /* LOGOUT */
+
 document.getElementById("logoutBtn").addEventListener("click",()=>{
 if(!confirm("Log out of NOVA on this device? Your local chats and memories will stay saved."))return;
-token="";showLogin(true);
+
+token="";
+showLogin(true);
 document.getElementById("passwordInput").value="";
 document.getElementById("loginError").textContent="";
 });
 
 /* STARTUP */
+
 function initializeWorkspace(){
 chats=readStore(KEYS.chats,[]);
 memories=readStore(KEYS.memories,[]);
 projectFiles=readStore(KEYS.files,[]);
+
 if(!activeChatId||!chats.some(c=>c.id===activeChatId)){
-if(chats.length)activeChatId=chats[0].id;
-else createChat();
+if(chats.length){
+activeChatId=chats[0].id;
+}else{
+createChat();
 }
+}
+
 updateChatStore();
-renderMessages();renderHistory();renderMemories();renderFiles();checkHealth();
+renderMessages();
+renderHistory();
+renderMemories();
+renderFiles();
+checkHealth();
 }
 
 /* Remove old service workers to avoid stale frontend versions. */
+
 if("serviceWorker"in navigator){
-navigator.serviceWorker.getRegistrations().then(registrations=>{
+navigator.serviceWorker.getRegistrations()
+.then(registrations=>{
 registrations.forEach(registration=>registration.unregister());
-}).catch(()=>{});
+})
+.catch(err=>console.warn("Service worker cleanup:",err));
 }
 
+/* Global error reporting */
+
+window.addEventListener("error",event=>{
+console.error("NOVA frontend error:",event.error||event.message);
+});
+
+window.addEventListener("unhandledrejection",event=>{
+console.error("NOVA asynchronous error:",event.reason);
+});
+
 /* Require login after a fresh page load. */
+
 token="";
 showLogin(true);
+
 </script>
 </body>
 </html>
