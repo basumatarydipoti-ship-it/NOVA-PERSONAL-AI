@@ -3,3 +3,7 @@ uvicorn[standard]
 google-genai
 sqlalchemy
 psycopg[binary]
+google-api-python-client
+google-auth
+google-auth-oauthlib
+cryptography
