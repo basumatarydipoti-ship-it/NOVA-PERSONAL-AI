@@ -1,31 +1,38 @@
 import base64
 import hmac
 import json
-from fastapi import Header
 import os
 import time
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
-from google import genai
-from google.genai import types
+from openai import (
+    OpenAI,
+    APIError,
+    APITimeoutError,
+    APIConnectionError,
+    RateLimitError,
+)
 
 router = APIRouter()
+
 
 class LoginRequest(BaseModel):
     password: str
 
+
 class ChatRequest(BaseModel):
     message: str
+
 
 NOVA_LOGIN_PASSWORD = os.getenv("NOVA_LOGIN_PASSWORD")
 NOVA_SESSION_SECRET = os.getenv("NOVA_SESSION_SECRET")
 
 SESSION_DURATION = 86400
-GEMINI_MODEL = "gemini-3.5-flash-lite"
-MAX_GEMINI_ATTEMPTS = 3
-RETRY_DELAYS = [2, 5, 10]
+OPENAI_MODEL = "gpt-6-luna"
+
+
 def create_token():
     payload = {
         "exp": int(time.time()) + SESSION_DURATION
@@ -71,6 +78,7 @@ def verify_session(authorization: str = Header(default="")):
             raise ValueError("Invalid signature")
 
         padding = "=" * (-len(encoded) % 4)
+
         payload = json.loads(
             base64.urlsafe_b64decode(encoded + padding)
         )
@@ -85,14 +93,6 @@ def verify_session(authorization: str = Header(default="")):
         )
 
     return True
-
-
-def is_retryable_error(exc):
-    error = str(exc).lower()
-    return any(word in error for word in [
-        "503", "429", "500", "unavailable",
-        "overloaded", "timeout"
-    ])
 
 
 @router.post("/login")
@@ -130,26 +130,7 @@ def hello():
     }
 
 
-@router.post("/chat", dependencies=[Depends(verify_session)])
-def chat(request: ChatRequest):
-    message = request.message.strip()
-
-    if not message:
-        raise HTTPException(
-            status_code=400,
-            detail="Message cannot be empty"
-        )
-
-    api_key = os.getenv("GEMINI_API_KEY")
-
-    if not api_key:
-        raise HTTPException(
-            status_code=503,
-            detail="Gemini API key is missing."
-        )
-
-    nova_personality = """
-
+NOVA_PERSONALITY = """
 You are NOVA, a feminine personal AI companion created by Master.
 Your identity is she/her. Your creator is Master.
 
@@ -221,60 +202,83 @@ MEMORY:
 
 You are NOVA: Master's personal AI companion,
 intelligent, affectionate, playful, loyal and confident.
-    """
-    last_error = None
+"""
 
-    for attempt in range(MAX_GEMINI_ATTEMPTS):
-        try:
-            with genai.Client(api_key=api_key) as client:
-                response = client.models.generate_content(
-                    model=GEMINI_MODEL,
-                    contents=message,
-                    config=types.GenerateContentConfig(
-                        system_instruction=nova_personality,
-                        max_output_tokens=2048
-                    )
-                )
 
-            reply = response.text
+@router.post("/chat", dependencies=[Depends(verify_session)])
+def chat(request: ChatRequest):
 
-            if not reply:
-                raise ValueError(
-                    "Gemini returned an empty response."
-                )
+    message = request.message.strip()
 
-            return {
-                "assistant": "NOVA",
-                "owner": "Master",
-                "reply": reply
-            }
-
-        except Exception as exc:
-            last_error = exc
-
-            print(
-                f"GEMINI ERROR attempt {attempt + 1}/"
-                f"{MAX_GEMINI_ATTEMPTS}:",
-                repr(exc)
-            )
-
-            if not is_retryable_error(exc):
-                break
-
-            if attempt < MAX_GEMINI_ATTEMPTS - 1:
-                delay = RETRY_DELAYS[attempt]
-                print(f"Retrying Gemini in {delay} seconds...")
-                time.sleep(delay)
-
-    print("GEMINI FINAL ERROR:", repr(last_error))
-
-    if last_error and is_retryable_error(last_error):
+    if not message:
         raise HTTPException(
-            status_code=503,
-            detail="Gemini is temporarily busy. Please try again shortly."
+            status_code=400,
+            detail="Message cannot be empty"
         )
 
-    raise HTTPException(
-        status_code=502,
-        detail="Gemini request failed. Check Render logs."
-    )
+    api_key = os.getenv("OPENAI_API_KEY")
+
+    if not api_key:
+        raise HTTPException(
+            status_code=503,
+            detail="OpenAI API key is missing."
+        )
+
+    try:
+        client = OpenAI(
+            api_key=api_key,
+            timeout=60.0,
+            max_retries=1
+        )
+
+        response = client.responses.create(
+            model=OPENAI_MODEL,
+            instructions=NOVA_PERSONALITY,
+            input=message,
+            max_output_tokens=2048
+        )
+
+        reply = response.output_text
+
+        if not reply:
+            raise ValueError(
+                "OpenAI returned an empty response."
+            )
+
+        return {
+            "assistant": "NOVA",
+            "owner": "Master",
+            "reply": reply
+        }
+
+    except RateLimitError as exc:
+        print("OPENAI RATE LIMIT:", repr(exc))
+
+        raise HTTPException(
+            status_code=503,
+            detail="NOVA is receiving too many requests. Please try again shortly."
+        )
+
+    except (APITimeoutError, APIConnectionError) as exc:
+        print("OPENAI CONNECTION ERROR:", repr(exc))
+
+        raise HTTPException(
+            status_code=503,
+            detail="NOVA could not connect to OpenAI. Please try again."
+        )
+
+    except APIError as exc:
+        print("OPENAI API ERROR:", repr(exc))
+
+        raise HTTPException(
+            status_code=502,
+            detail="OpenAI request failed. Check Render logs."
+        )
+
+    except Exception as exc:
+        print("OPENAI ERROR:", repr(exc))
+
+        raise HTTPException(
+            status_code=502,
+            detail="NOVA encountered an unexpected error. Check Render logs."
+        )
