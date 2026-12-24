@@ -1,17 +1,25 @@
 import base64
 import hmac
+import io
 import json
 import os
 import time
 import secrets
 import re
 
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Header
+from fastapi import APIRouter, Depends, HTTPException, Header, Request
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
+
 from google import genai
 from google.genai import types
+from google.oauth2.credentials import Credentials
+from google.auth.transport.requests import Request as GoogleRequest
+from google_auth_oauthlib.flow import Flow
+from googleapiclient.discovery import build
+from googleapiclient.http import MediaIoBaseUpload
 
 from sqlalchemy import (
     create_engine,
@@ -21,7 +29,6 @@ from sqlalchemy import (
     Integer,
     select,
     desc,
-    func,
 )
 from sqlalchemy.orm import (
     DeclarativeBase,
@@ -44,15 +51,11 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 if DATABASE_URL:
     if DATABASE_URL.startswith("postgres://"):
         DATABASE_URL = DATABASE_URL.replace(
-            "postgres://",
-            "postgresql+psycopg://",
-            1
+            "postgres://", "postgresql+psycopg://", 1
         )
     elif DATABASE_URL.startswith("postgresql://"):
         DATABASE_URL = DATABASE_URL.replace(
-            "postgresql://",
-            "postgresql+psycopg://",
-            1
+            "postgresql://", "postgresql+psycopg://", 1
         )
 
     engine = create_engine(
@@ -80,25 +83,14 @@ class Message(Base):
     __tablename__ = "nova_messages"
 
     id: Mapped[int] = mapped_column(
-        Integer,
-        primary_key=True,
-        autoincrement=True
+        Integer, primary_key=True, autoincrement=True
     )
-
-    role: Mapped[str] = mapped_column(
-        String(20),
-        nullable=False
-    )
-
-    content: Mapped[str] = mapped_column(
-        Text,
-        nullable=False
-    )
-
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
-        nullable=False
+        nullable=False,
     )
 
 
@@ -106,25 +98,47 @@ class Memory(Base):
     __tablename__ = "nova_memories"
 
     id: Mapped[int] = mapped_column(
-        Integer,
-        primary_key=True,
-        autoincrement=True
+        Integer, primary_key=True, autoincrement=True
     )
-
-    category: Mapped[str] = mapped_column(
-        String(100),
-        nullable=False
-    )
-
-    content: Mapped[str] = mapped_column(
-        Text,
-        nullable=False
-    )
-
+    category: Mapped[str] = mapped_column(String(100), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
-        nullable=False
+        nullable=False,
+    )
+
+
+class GoogleDriveConnection(Base):
+    __tablename__ = "nova_google_drive"
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True
+    )
+    credentials_json: Mapped[str] = mapped_column(Text, nullable=False)
+    backup_file_id: Mapped[str | None] = mapped_column(
+        String(255), nullable=True
+    )
+    connected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+
+class GoogleOAuthState(Base):
+    __tablename__ = "nova_google_oauth_states"
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True
+    )
+    state: Mapped[str] = mapped_column(
+        String(255), unique=True, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
     )
 
 
@@ -146,11 +160,10 @@ def get_database():
     if SessionLocal is None:
         raise HTTPException(
             status_code=503,
-            detail="NOVA database is not configured."
+            detail="NOVA database is not configured.",
         )
 
     db = SessionLocal()
-
     try:
         yield db
     finally:
@@ -186,6 +199,19 @@ RETRY_DELAYS = [2, 5, 10]
 MAX_HISTORY_MESSAGES = 30
 MAX_SAVED_MEMORIES = 50
 
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
+
+GOOGLE_REDIRECT_URI = (
+    "https://nova-personal-ai-10.onrender.com/google/callback"
+)
+
+GOOGLE_SCOPES = [
+    "https://www.googleapis.com/auth/drive.file"
+]
+
+GOOGLE_BACKUP_FILENAME = "NOVA-backup.json"
+
 
 # ==========================================
 # AUTHENTICATION
@@ -205,7 +231,7 @@ def create_token():
     signature = hmac.new(
         NOVA_SESSION_SECRET.encode(),
         encoded.encode(),
-        "sha256"
+        "sha256",
     ).digest()
 
     signed = base64.urlsafe_b64encode(
@@ -219,13 +245,13 @@ def verify_session(authorization: str = Header(default="")):
     if not authorization.startswith("Bearer "):
         raise HTTPException(
             status_code=401,
-            detail="Authentication required"
+            detail="Authentication required",
         )
 
     if not NOVA_SESSION_SECRET:
         raise HTTPException(
             status_code=503,
-            detail="Session authentication is not configured."
+            detail="Session authentication is not configured.",
         )
 
     token = authorization[7:]
@@ -236,17 +262,14 @@ def verify_session(authorization: str = Header(default="")):
         expected_signature = hmac.new(
             NOVA_SESSION_SECRET.encode(),
             encoded.encode(),
-            "sha256"
+            "sha256",
         ).digest()
 
         expected = base64.urlsafe_b64encode(
             expected_signature
         ).decode().rstrip("=")
 
-        if not hmac.compare_digest(
-            supplied_signature,
-            expected
-        ):
+        if not hmac.compare_digest(supplied_signature, expected):
             raise ValueError("Invalid signature")
 
         padding = "=" * (-len(encoded) % 4)
@@ -261,7 +284,7 @@ def verify_session(authorization: str = Header(default="")):
     except Exception:
         raise HTTPException(
             status_code=401,
-            detail="Invalid or expired session"
+            detail="Invalid or expired session",
         )
 
     return True
@@ -280,7 +303,7 @@ def is_retryable_error(exc):
         "500",
         "unavailable",
         "overloaded",
-        "timeout"
+        "timeout",
     ])
 
 
@@ -413,23 +436,21 @@ def get_conversation_history(db: Session):
 
         history.append({
             "role": role,
-            "parts": [
-                {"text": item.content}
-            ]
+            "parts": [{"text": item.content}],
         })
 
     return history
 
 
 # ==========================================
-# AUTOMATIC MEMORY EXTRACTION WITH RETRIES
+# AUTOMATIC MEMORY EXTRACTION
 # ==========================================
 
 def extract_and_save_memories(
     client,
     db: Session,
     user_message: str,
-    assistant_reply: str
+    assistant_reply: str,
 ):
     prompt = f"""
 Identify important long-term memories from this conversation.
@@ -440,24 +461,24 @@ USER MESSAGE:
 NOVA REPLY:
 {assistant_reply}
 
-Save only useful information likely to matter in future chats.
+Save useful information likely to matter in future chats.
 
 Prioritize:
 - Stable user preferences.
 - Important personal context voluntarily shared.
-- Ongoing projects and their technical details.
+- Ongoing projects and technical details.
 - Business plans and important decisions.
 - Long-term goals.
 - Explicit requests to remember something.
 
 Do not save:
 - Passwords, API keys, tokens or secrets.
-- Temporary questions or casual greetings.
-- Speculation or information that is not established.
-- Sensitive information such as health details.
-- Information that the user explicitly asked not to remember.
+- Temporary questions or greetings.
+- Speculation.
+- Sensitive health information.
+- Information the user asked not to remember.
 
-Return ONLY valid JSON in this format:
+Return ONLY valid JSON:
 
 [
   {{
@@ -466,8 +487,7 @@ Return ONLY valid JSON in this format:
   }}
 ]
 
-If there is nothing worth saving, return [].
-
+If nothing is worth saving, return [].
 Maximum 5 memories.
 """
 
@@ -478,8 +498,8 @@ Maximum 5 memories.
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     max_output_tokens=1000,
-                    response_mime_type="application/json"
-                )
+                    response_mime_type="application/json",
+                ),
             )
 
             raw = response.text or "[]"
@@ -487,15 +507,13 @@ Maximum 5 memories.
             raw = re.sub(
                 r"^```(?:json)?\s*|\s*```$",
                 "",
-                raw.strip()
+                raw.strip(),
             )
 
             extracted = json.loads(raw)
 
             if not isinstance(extracted, list):
-                raise ValueError(
-                    "Gemini returned an invalid memory format."
-                )
+                raise ValueError("Invalid memory format.")
 
             saved_count = 0
 
@@ -526,7 +544,7 @@ Maximum 5 memories.
                 db.add(
                     Memory(
                         category=category or "general",
-                        content=content
+                        content=content,
                     )
                 )
 
@@ -547,27 +565,187 @@ Maximum 5 memories.
             print(
                 f"NOVA MEMORY ERROR attempt "
                 f"{attempt + 1}/{MAX_GEMINI_ATTEMPTS}:",
-                repr(exc)
+                repr(exc),
             )
 
             if not is_retryable_error(exc):
                 break
 
             if attempt < MAX_GEMINI_ATTEMPTS - 1:
-                delay = RETRY_DELAYS[attempt]
+                time.sleep(RETRY_DELAYS[attempt])
 
-                print(
-                    f"NOVA MEMORY: Retrying in {delay} seconds..."
-                )
+    print("NOVA MEMORY: Extraction failed. Chat remains available.")
+    return 0
 
-                time.sleep(delay)
 
-    print(
-        "NOVA MEMORY: Extraction failed after retries. "
-        "Chat remains available."
+# ==========================================
+# GOOGLE DRIVE HELPERS
+# ==========================================
+
+def google_flow(state=None):
+    if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
+        raise HTTPException(
+            status_code=503,
+            detail="Google OAuth credentials are missing in Render.",
+        )
+
+    client_config = {
+        "web": {
+            "client_id": GOOGLE_CLIENT_ID,
+            "client_secret": GOOGLE_CLIENT_SECRET,
+            "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+            "token_uri": "https://oauth2.googleapis.com/token",
+            "redirect_uris": [GOOGLE_REDIRECT_URI],
+        }
+    }
+
+    flow = Flow.from_client_config(
+        client_config,
+        scopes=GOOGLE_SCOPES,
+        state=state,
     )
 
-    return 0
+    flow.redirect_uri = GOOGLE_REDIRECT_URI
+
+    return flow
+
+
+def get_google_connection(db: Session):
+    connection = db.scalars(
+        select(GoogleDriveConnection).limit(1)
+    ).first()
+
+    if not connection:
+        raise HTTPException(
+            status_code=400,
+            detail="Google Drive is not connected yet.",
+        )
+
+    credentials = Credentials.from_authorized_user_info(
+        json.loads(connection.credentials_json),
+        scopes=GOOGLE_SCOPES,
+    )
+
+    if credentials.expired and credentials.refresh_token:
+        credentials.refresh(GoogleRequest())
+
+        connection.credentials_json = credentials.to_json()
+        db.commit()
+
+    if not credentials.valid:
+        raise HTTPException(
+            status_code=401,
+            detail="Google Drive authorization expired. Reconnect Drive.",
+        )
+
+    service = build(
+        "drive",
+        "v3",
+        credentials=credentials,
+        cache_discovery=False,
+    )
+
+    return connection, service
+
+
+def create_backup_data(db: Session):
+    messages = db.scalars(
+        select(Message).order_by(Message.id)
+    ).all()
+
+    memories = db.scalars(
+        select(Memory).order_by(Memory.id)
+    ).all()
+
+    return {
+        "assistant": "NOVA",
+        "backup_version": 1,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "messages": [
+            {
+                "role": item.role,
+                "content": item.content,
+                "created_at": (
+                    item.created_at.isoformat()
+                    if item.created_at else None
+                ),
+            }
+            for item in messages
+        ],
+        "memories": [
+            {
+                "category": item.category,
+                "content": item.content,
+                "created_at": (
+                    item.created_at.isoformat()
+                    if item.created_at else None
+                ),
+            }
+            for item in memories
+        ],
+    }
+
+
+def backup_to_drive(db: Session):
+    try:
+        connection, service = get_google_connection(db)
+
+        backup_data = create_backup_data(db)
+
+        payload = json.dumps(
+            backup_data,
+            ensure_ascii=False,
+            indent=2,
+        ).encode("utf-8")
+
+        media = MediaIoBaseUpload(
+            io.BytesIO(payload),
+            mimetype="application/json",
+            resumable=True,
+        )
+
+        if connection.backup_file_id:
+            result = service.files().update(
+                fileId=connection.backup_file_id,
+                media_body=media,
+                fields="id,name",
+            ).execute()
+
+        else:
+            result = service.files().create(
+                body={
+                    "name": GOOGLE_BACKUP_FILENAME,
+                    "mimeType": "application/json",
+                },
+                media_body=media,
+                fields="id,name",
+            ).execute()
+
+            connection.backup_file_id = result["id"]
+            db.commit()
+
+        print(
+            "NOVA GOOGLE DRIVE: Backup completed.",
+            result.get("name"),
+        )
+
+        return {
+            "status": "success",
+            "file": result.get("name"),
+        }
+
+    except Exception as exc:
+        db.rollback()
+
+        print(
+            "NOVA GOOGLE DRIVE BACKUP ERROR:",
+            repr(exc),
+        )
+
+        return {
+            "status": "error",
+            "message": "Backup failed. Check Render logs.",
+        }
 
 
 # ==========================================
@@ -579,16 +757,16 @@ def login(request: LoginRequest):
     if not NOVA_LOGIN_PASSWORD or not NOVA_SESSION_SECRET:
         raise HTTPException(
             status_code=503,
-            detail="Login is not configured"
+            detail="Login is not configured.",
         )
 
     if not secrets.compare_digest(
         request.password,
-        NOVA_LOGIN_PASSWORD
+        NOVA_LOGIN_PASSWORD,
     ):
         raise HTTPException(
             status_code=401,
-            detail="Incorrect password"
+            detail="Incorrect password.",
         )
 
     return {
@@ -596,7 +774,7 @@ def login(request: LoginRequest):
         "status": "authenticated",
         "access_token": create_token(),
         "token_type": "bearer",
-        "expires_in": SESSION_DURATION
+        "expires_in": SESSION_DURATION,
     }
 
 
@@ -606,14 +784,295 @@ def login(request: LoginRequest):
 
 @router.get(
     "/hello",
-    dependencies=[Depends(verify_session)]
+    dependencies=[Depends(verify_session)],
 )
 def hello():
     return {
         "assistant": "NOVA",
         "message": "Hello Master!",
-        "status": "ready"
+        "status": "ready",
     }
+
+
+# ==========================================
+# GOOGLE DRIVE CONNECTION
+# ==========================================
+
+@router.get(
+    "/google/connect",
+    dependencies=[Depends(verify_session)],
+)
+def google_connect(db: Session = Depends(get_database)):
+    flow = google_flow()
+
+    state = secrets.token_urlsafe(32)
+
+    db.add(GoogleOAuthState(state=state))
+    db.commit()
+
+    authorization_url, _ = flow.authorization_url(
+        access_type="offline",
+        include_granted_scopes="true",
+        prompt="consent",
+        state=state,
+    )
+
+    return {
+        "status": "authorization_required",
+        "authorization_url": authorization_url,
+    }
+
+
+@router.get("/google/callback")
+def google_callback(
+    request: Request,
+    db: Session = Depends(get_database),
+):
+    state = request.query_params.get("state")
+    code = request.query_params.get("code")
+
+    if not state or not code:
+        return HTMLResponse(
+            "<h2>NOVA: Google authorization was cancelled or failed.</h2>",
+            status_code=400,
+        )
+
+    saved_state = db.scalars(
+        select(GoogleOAuthState).where(
+            GoogleOAuthState.state == state
+        )
+    ).first()
+
+    if not saved_state:
+        return HTMLResponse(
+            "<h2>NOVA: Invalid or expired authorization request.</h2>",
+            status_code=400,
+        )
+
+    if (
+        saved_state.created_at
+        and saved_state.created_at < (
+            datetime.now(timezone.utc) - timedelta(minutes=10)
+        )
+    ):
+        db.delete(saved_state)
+        db.commit()
+
+        return HTMLResponse(
+            "<h2>NOVA: Authorization request expired. Please reconnect.</h2>",
+            status_code=400,
+        )
+
+    try:
+        flow = google_flow(state=state)
+
+        flow.fetch_token(
+            authorization_response=str(request.url)
+        )
+
+        credentials = flow.credentials
+
+        existing = db.scalars(
+            select(GoogleDriveConnection).limit(1)
+        ).first()
+
+        if existing:
+            existing.credentials_json = credentials.to_json()
+            existing.connected_at = datetime.now(timezone.utc)
+        else:
+            db.add(
+                GoogleDriveConnection(
+                    credentials_json=credentials.to_json()
+                )
+            )
+
+        db.delete(saved_state)
+        db.commit()
+
+        backup_result = backup_to_drive(db)
+
+        return HTMLResponse(
+            """
+            <html>
+              <body style="background:#080d18;color:#e8f3ff;
+              font-family:Arial;text-align:center;padding:50px;">
+                <h1>NOVA connected to Google Drive!</h1>
+                <p>Your Google Drive authorization was successful.</p>
+                <p>You can return to NOVA now.</p>
+              </body>
+            </html>
+            """
+        )
+
+    except Exception as exc:
+        db.rollback()
+
+        print("NOVA GOOGLE OAUTH ERROR:", repr(exc))
+
+        return HTMLResponse(
+            "<h2>NOVA: Google connection failed. Check Render logs.</h2>",
+            status_code=500,
+        )
+
+
+# ==========================================
+# GOOGLE DRIVE STATUS
+# ==========================================
+
+@router.get(
+    "/google/status",
+    dependencies=[Depends(verify_session)],
+)
+def google_status(db: Session = Depends(get_database)):
+    connection = db.scalars(
+        select(GoogleDriveConnection).limit(1)
+    ).first()
+
+    return {
+        "assistant": "NOVA",
+        "connected": connection is not None,
+        "backup_file_exists": (
+            bool(connection.backup_file_id)
+            if connection else False
+        ),
+    }
+
+
+# ==========================================
+# MANUAL GOOGLE DRIVE BACKUP
+# ==========================================
+
+@router.post(
+    "/google/backup",
+    dependencies=[Depends(verify_session)],
+)
+def google_backup(db: Session = Depends(get_database)):
+    result = backup_to_drive(db)
+
+    if result["status"] != "success":
+        raise HTTPException(
+            status_code=503,
+            detail=result["message"],
+        )
+
+    return {
+        "assistant": "NOVA",
+        "backup": result,
+    }
+
+
+# ==========================================
+# RESTORE FROM GOOGLE DRIVE
+# ==========================================
+
+@router.post(
+    "/google/restore",
+    dependencies=[Depends(verify_session)],
+)
+def google_restore(db: Session = Depends(get_database)):
+    try:
+        connection, service = get_google_connection(db)
+
+        if not connection.backup_file_id:
+            raise HTTPException(
+                status_code=404,
+                detail="No NOVA backup file was found.",
+            )
+
+        content = service.files().get_media(
+            fileId=connection.backup_file_id
+        ).execute()
+
+        backup = json.loads(content.decode("utf-8"))
+
+        if (
+            backup.get("assistant") != "NOVA"
+            or backup.get("backup_version") != 1
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="This is not a supported NOVA backup.",
+            )
+
+        restored_messages = 0
+        restored_memories = 0
+
+        for item in backup.get("messages", []):
+            if not isinstance(item, dict):
+                continue
+
+            role = item.get("role")
+            content_text = item.get("content")
+
+            if role not in ("user", "assistant"):
+                continue
+
+            if not isinstance(content_text, str) or not content_text:
+                continue
+
+            exists = db.scalars(
+                select(Message).where(
+                    Message.role == role,
+                    Message.content == content_text,
+                )
+            ).first()
+
+            if not exists:
+                db.add(
+                    Message(
+                        role=role,
+                        content=content_text,
+                    )
+                )
+                restored_messages += 1
+
+        for item in backup.get("memories", []):
+            if not isinstance(item, dict):
+                continue
+
+            content_text = item.get("content")
+            category = item.get("category", "general")
+
+            if not isinstance(content_text, str) or not content_text:
+                continue
+
+            exists = db.scalars(
+                select(Memory).where(
+                    Memory.content == content_text
+                )
+            ).first()
+
+            if not exists:
+                db.add(
+                    Memory(
+                        category=str(category)[:100],
+                        content=content_text[:2000],
+                    )
+                )
+                restored_memories += 1
+
+        db.commit()
+
+        return {
+            "assistant": "NOVA",
+            "status": "success",
+            "restored_messages": restored_messages,
+            "restored_memories": restored_memories,
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except Exception as exc:
+        db.rollback()
+
+        print("NOVA GOOGLE RESTORE ERROR:", repr(exc))
+
+        raise HTTPException(
+            status_code=500,
+            detail="Restore failed. Check Render logs.",
+        )
 
 
 # ==========================================
@@ -622,18 +1081,18 @@ def hello():
 
 @router.post(
     "/chat",
-    dependencies=[Depends(verify_session)]
+    dependencies=[Depends(verify_session)],
 )
 def chat(
     request: ChatRequest,
-    db: Session = Depends(get_database)
+    db: Session = Depends(get_database),
 ):
     message = request.message.strip()
 
     if not message:
         raise HTTPException(
             status_code=400,
-            detail="Message cannot be empty"
+            detail="Message cannot be empty.",
         )
 
     api_key = os.getenv("GEMINI_API_KEY")
@@ -641,21 +1100,19 @@ def chat(
     if not api_key:
         raise HTTPException(
             status_code=503,
-            detail="Gemini API key is missing."
+            detail="Gemini API key is missing.",
         )
 
-    # Archive the user's message first.
     try:
         db.add(
             Message(
                 role="user",
-                content=message
+                content=message,
             )
         )
 
         db.commit()
 
-        # Retrieve conversation and permanent memories.
         history = get_conversation_history(db)
         memories = get_saved_memories(db)
 
@@ -666,7 +1123,7 @@ def chat(
 
         raise HTTPException(
             status_code=503,
-            detail="NOVA could not access her memory database."
+            detail="NOVA could not access her memory database.",
         )
 
     system_instruction = (
@@ -679,14 +1136,11 @@ def chat(
         + "Treat these records as saved historical facts.\n"
         + "When Master asks what you remember, use these records "
         + "to answer accurately.\n"
-        + "Do not claim that memory is empty when records are "
-        + "provided below.\n"
+        + "Do not claim that memory is empty when records are provided.\n"
         + "Do not invent memories that are not present.\n\n"
         + "LONG-TERM SAVED MEMORIES:\n"
         + memories
-        + "\n\n"
-        + "Use these memories when relevant. "
-        + "Never invent information."
+        + "\n\nUse these memories when relevant. Never invent information."
     )
 
     last_error = None
@@ -700,8 +1154,8 @@ def chat(
                     contents=history,
                     config=types.GenerateContentConfig(
                         system_instruction=system_instruction,
-                        max_output_tokens=2048
-                    )
+                        max_output_tokens=2048,
+                    ),
                 )
 
                 reply = response.text
@@ -711,62 +1165,61 @@ def chat(
                         "Gemini returned an empty response."
                     )
 
-                # Archive NOVA's reply.
                 db.add(
                     Message(
                         role="assistant",
-                        content=reply
+                        content=reply,
                     )
                 )
 
                 db.commit()
 
-                # Automatically extract important memories.
-                # Retry temporary Gemini failures.
-                # Extraction failures never break chat.
                 extract_and_save_memories(
                     client,
                     db,
                     message,
-                    reply
+                    reply,
                 )
+
+                # Drive backup is best-effort.
+                # A Drive failure must never break chat.
+                connection = db.scalars(
+                    select(GoogleDriveConnection).limit(1)
+                ).first()
+
+                if connection:
+                    backup_to_drive(db)
 
                 return {
                     "assistant": "NOVA",
                     "owner": "Master",
-                    "reply": reply
+                    "reply": reply,
                 }
 
         except Exception as exc:
             last_error = exc
 
             print(
-                f"GEMINI ERROR attempt {attempt + 1}/"
-                f"{MAX_GEMINI_ATTEMPTS}:",
-                repr(exc)
+                f"GEMINI ERROR attempt "
+                f"{attempt + 1}/{MAX_GEMINI_ATTEMPTS}:",
+                repr(exc),
             )
 
             if not is_retryable_error(exc):
                 break
 
             if attempt < MAX_GEMINI_ATTEMPTS - 1:
-                delay = RETRY_DELAYS[attempt]
-
-                print(
-                    f"Retrying Gemini in {delay} seconds..."
-                )
-
-                time.sleep(delay)
+                time.sleep(RETRY_DELAYS[attempt])
 
     print("GEMINI FINAL ERROR:", repr(last_error))
 
     if last_error and is_retryable_error(last_error):
         raise HTTPException(
             status_code=503,
-            detail="Gemini is temporarily busy. Please try again shortly."
+            detail="Gemini is temporarily busy. Please try again shortly.",
         )
 
     raise HTTPException(
         status_code=502,
-        detail="Gemini request failed. Check Render logs."
+        detail="Gemini request failed. Check Render logs.",
     )
