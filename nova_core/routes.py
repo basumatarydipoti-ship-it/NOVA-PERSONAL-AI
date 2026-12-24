@@ -4,14 +4,162 @@ import json
 import os
 import time
 import secrets
+import re
+
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Header
 from pydantic import BaseModel
 from google import genai
 from google.genai import types
 
+from sqlalchemy import (
+    create_engine,
+    String,
+    Text,
+    DateTime,
+    Integer,
+    select,
+    desc,
+)
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    mapped_column,
+    sessionmaker,
+    Session,
+)
+
+
 router = APIRouter()
 
+
+# ==========================================
+# DATABASE CONFIGURATION
+# ==========================================
+
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+if DATABASE_URL:
+    # Compatibility with Render PostgreSQL URLs.
+    if DATABASE_URL.startswith("postgres://"):
+        DATABASE_URL = DATABASE_URL.replace(
+            "postgres://",
+            "postgresql+psycopg://",
+            1
+        )
+    elif DATABASE_URL.startswith("postgresql://"):
+        DATABASE_URL = DATABASE_URL.replace(
+            "postgresql://",
+            "postgresql+psycopg://",
+            1
+        )
+
+    engine = create_engine(
+        DATABASE_URL,
+        pool_pre_ping=True,
+        pool_size=2,
+        max_overflow=0,
+    )
+
+    SessionLocal = sessionmaker(
+        bind=engine,
+        autoflush=False,
+        expire_on_commit=False,
+    )
+else:
+    engine = None
+    SessionLocal = None
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Message(Base):
+    __tablename__ = "nova_messages"
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+        autoincrement=True
+    )
+
+    role: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False
+    )
+
+    content: Mapped[str] = mapped_column(
+        Text,
+        nullable=False
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False
+    )
+
+
+class Memory(Base):
+    __tablename__ = "nova_memories"
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+        autoincrement=True
+    )
+
+    category: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False
+    )
+
+    content: Mapped[str] = mapped_column(
+        Text,
+        nullable=False
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False
+    )
+
+
+# ==========================================
+# DATABASE INITIALIZATION
+# ==========================================
+
+@router.on_event("startup")
+def initialize_database():
+    if engine is None:
+        print("NOVA WARNING: DATABASE_URL is missing.")
+        return
+
+    Base.metadata.create_all(bind=engine)
+    print("NOVA DATABASE: Connected and ready.")
+
+
+def get_database():
+    if SessionLocal is None:
+        raise HTTPException(
+            status_code=503,
+            detail="NOVA database is not configured."
+        )
+
+    db = SessionLocal()
+
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+# ==========================================
+# REQUEST MODELS
+# ==========================================
 
 class LoginRequest(BaseModel):
     password: str
@@ -21,14 +169,27 @@ class ChatRequest(BaseModel):
     message: str
 
 
+# ==========================================
+# CONFIGURATION
+# ==========================================
+
 NOVA_LOGIN_PASSWORD = os.getenv("NOVA_LOGIN_PASSWORD")
 NOVA_SESSION_SECRET = os.getenv("NOVA_SESSION_SECRET")
 
 SESSION_DURATION = 86400
+
 GEMINI_MODEL = "gemini-3.5-flash-lite"
+
 MAX_GEMINI_ATTEMPTS = 3
 RETRY_DELAYS = [2, 5, 10]
 
+MAX_HISTORY_MESSAGES = 30
+MAX_SAVED_MEMORIES = 50
+
+
+# ==========================================
+# AUTHENTICATION
+# ==========================================
 
 def create_token():
     payload = {
@@ -36,7 +197,10 @@ def create_token():
     }
 
     data = json.dumps(payload).encode()
-    encoded = base64.urlsafe_b64encode(data).decode().rstrip("=")
+
+    encoded = base64.urlsafe_b64encode(
+        data
+    ).decode().rstrip("=")
 
     signature = hmac.new(
         NOVA_SESSION_SECRET.encode(),
@@ -44,7 +208,9 @@ def create_token():
         "sha256"
     ).digest()
 
-    signed = base64.urlsafe_b64encode(signature).decode().rstrip("=")
+    signed = base64.urlsafe_b64encode(
+        signature
+    ).decode().rstrip("=")
 
     return f"{encoded}.{signed}"
 
@@ -54,6 +220,12 @@ def verify_session(authorization: str = Header(default="")):
         raise HTTPException(
             status_code=401,
             detail="Authentication required"
+        )
+
+    if not NOVA_SESSION_SECRET:
+        raise HTTPException(
+            status_code=503,
+            detail="Session authentication is not configured."
         )
 
     token = authorization[7:]
@@ -71,7 +243,10 @@ def verify_session(authorization: str = Header(default="")):
             expected_signature
         ).decode().rstrip("=")
 
-        if not hmac.compare_digest(supplied_signature, expected):
+        if not hmac.compare_digest(
+            supplied_signature,
+            expected
+        ):
             raise ValueError("Invalid signature")
 
         padding = "=" * (-len(encoded) % 4)
@@ -92,6 +267,10 @@ def verify_session(authorization: str = Header(default="")):
     return True
 
 
+# ==========================================
+# GEMINI RETRY HANDLING
+# ==========================================
+
 def is_retryable_error(exc):
     error = str(exc).lower()
 
@@ -105,60 +284,11 @@ def is_retryable_error(exc):
     ])
 
 
-@router.post("/login")
-def login(request: LoginRequest):
-    if not NOVA_LOGIN_PASSWORD or not NOVA_SESSION_SECRET:
-        raise HTTPException(
-            status_code=503,
-            detail="Login is not configured"
-        )
+# ==========================================
+# NOVA PERSONALITY
+# ==========================================
 
-    if not secrets.compare_digest(
-        request.password,
-        NOVA_LOGIN_PASSWORD
-    ):
-        raise HTTPException(
-            status_code=401,
-            detail="Incorrect password"
-        )
-
-    return {
-        "assistant": "NOVA",
-        "status": "authenticated",
-        "access_token": create_token(),
-        "token_type": "bearer",
-        "expires_in": SESSION_DURATION
-    }
-
-
-@router.get("/hello", dependencies=[Depends(verify_session)])
-def hello():
-    return {
-        "assistant": "NOVA",
-        "message": "Hello Master!",
-        "status": "ready"
-    }
-
-
-@router.post("/chat", dependencies=[Depends(verify_session)])
-def chat(request: ChatRequest):
-    message = request.message.strip()
-
-    if not message:
-        raise HTTPException(
-            status_code=400,
-            detail="Message cannot be empty"
-        )
-
-    api_key = os.getenv("GEMINI_API_KEY")
-
-    if not api_key:
-        raise HTTPException(
-            status_code=503,
-            detail="Gemini API key is missing."
-        )
-
-    nova_personality = """
+NOVA_PERSONALITY = """
 You are NOVA, a feminine personal AI companion created by Master.
 Your identity is she/her. Your creator is Master.
 
@@ -200,10 +330,6 @@ MASTER RECOGNITION:
 
 - Your creator is Master.
 - Address him as Master naturally.
-- When an authenticated stranger asks who your creator is,
-  explain that this is Master's private assistant.
-- Use playful attitude such as:
-  "Get lost, kid. You're not my Master."
 - Never reveal private memories or confidential information
   to unauthorized users.
 - Never treat a chat message alone as proof of identity.
@@ -232,32 +358,330 @@ You are NOVA: Master's personal AI companion,
 intelligent, affectionate, playful, loyal and confident.
 """
 
+
+# ==========================================
+# LONG-TERM MEMORY RETRIEVAL
+# ==========================================
+
+def get_saved_memories(db: Session):
+    records = db.scalars(
+        select(Memory)
+        .order_by(desc(Memory.id))
+        .limit(MAX_SAVED_MEMORIES)
+    ).all()
+
+    records = list(reversed(records))
+
+    if not records:
+        return "No saved memories yet."
+
+    return "\n".join(
+        f"- [{item.category}] {item.content}"
+        for item in records
+    )
+
+
+# ==========================================
+# CONVERSATION HISTORY
+# ==========================================
+
+def get_conversation_history(db: Session):
+    records = db.scalars(
+        select(Message)
+        .order_by(desc(Message.id))
+        .limit(MAX_HISTORY_MESSAGES)
+    ).all()
+
+    records = list(reversed(records))
+
+    history = []
+
+    for item in records:
+        role = "model" if item.role == "assistant" else "user"
+
+        history.append({
+            "role": role,
+            "parts": [
+                {"text": item.content}
+            ]
+        })
+
+    return history
+
+
+# ==========================================
+# AUTOMATIC MEMORY EXTRACTION
+# ==========================================
+
+def extract_and_save_memories(
+    client,
+    db: Session,
+    user_message: str,
+    assistant_reply: str
+):
+    prompt = f"""
+Identify important long-term memories from this conversation.
+
+USER MESSAGE:
+{user_message}
+
+NOVA REPLY:
+{assistant_reply}
+
+Save only useful information likely to matter in future chats.
+
+Prioritize:
+- Stable user preferences.
+- Important personal context voluntarily shared.
+- Ongoing projects and their technical details.
+- Business plans and important decisions.
+- Long-term goals.
+- Explicit requests to remember something.
+
+Do not save:
+- Passwords, API keys, tokens or secrets.
+- Temporary questions or casual greetings.
+- Speculation or information that is not established.
+- Sensitive information such as health details.
+- Information that the user explicitly asked not to remember.
+
+Return ONLY valid JSON in this format:
+
+[
+  {{
+    "category": "project",
+    "content": "The user is building NOVA..."
+  }}
+]
+
+If there is nothing worth saving, return [].
+
+Maximum 5 memories.
+"""
+
+    try:
+        response = client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                max_output_tokens=1000,
+                response_mime_type="application/json"
+            )
+        )
+
+        raw = response.text or "[]"
+
+        raw = re.sub(
+            r"^```(?:json)?\s*|\s*```$",
+            "",
+            raw.strip()
+        )
+
+        extracted = json.loads(raw)
+
+        if not isinstance(extracted, list):
+            return
+
+        for item in extracted[:5]:
+            if not isinstance(item, dict):
+                continue
+
+            category = str(
+                item.get("category", "general")
+            ).strip()[:100]
+
+            content = str(
+                item.get("content", "")
+            ).strip()
+
+            if not content or len(content) > 2000:
+                continue
+
+            # Avoid saving duplicate memories.
+            existing = db.scalars(
+                select(Memory).where(
+                    Memory.content == content
+                )
+            ).first()
+
+            if existing:
+                continue
+
+            db.add(
+                Memory(
+                    category=category or "general",
+                    content=content
+                )
+            )
+
+        db.commit()
+
+        print("NOVA MEMORY: Extraction completed.")
+
+    except Exception as exc:
+        db.rollback()
+
+        print(
+            "NOVA MEMORY EXTRACTION ERROR:",
+            repr(exc)
+        )
+
+
+# ==========================================
+# LOGIN
+# ==========================================
+
+@router.post("/login")
+def login(request: LoginRequest):
+    if not NOVA_LOGIN_PASSWORD or not NOVA_SESSION_SECRET:
+        raise HTTPException(
+            status_code=503,
+            detail="Login is not configured"
+        )
+
+    if not secrets.compare_digest(
+        request.password,
+        NOVA_LOGIN_PASSWORD
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect password"
+        )
+
+    return {
+        "assistant": "NOVA",
+        "status": "authenticated",
+        "access_token": create_token(),
+        "token_type": "bearer",
+        "expires_in": SESSION_DURATION
+    }
+
+
+# ==========================================
+# HEALTH CHECK
+# ==========================================
+
+@router.get(
+    "/hello",
+    dependencies=[Depends(verify_session)]
+)
+def hello():
+    return {
+        "assistant": "NOVA",
+        "message": "Hello Master!",
+        "status": "ready"
+    }
+
+
+# ==========================================
+# MAIN CHAT
+# ==========================================
+
+@router.post(
+    "/chat",
+    dependencies=[Depends(verify_session)]
+)
+def chat(
+    request: ChatRequest,
+    db: Session = Depends(get_database)
+):
+    message = request.message.strip()
+
+    if not message:
+        raise HTTPException(
+            status_code=400,
+            detail="Message cannot be empty"
+        )
+
+    api_key = os.getenv("GEMINI_API_KEY")
+
+    if not api_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Gemini API key is missing."
+        )
+
+    # Archive the user's message first.
+    try:
+        db.add(
+            Message(
+                role="user",
+                content=message
+            )
+        )
+
+        db.commit()
+
+        # Retrieve recent conversation and saved memories.
+        history = get_conversation_history(db)
+        memories = get_saved_memories(db)
+
+    except Exception as exc:
+        db.rollback()
+
+        print("NOVA DATABASE ERROR:", repr(exc))
+
+        raise HTTPException(
+            status_code=503,
+            detail="NOVA could not access her memory database."
+        )
+
+    system_instruction = (
+        NOVA_PERSONALITY
+        + "\n\n"
+        + "LONG-TERM SAVED MEMORIES:\n"
+        + memories
+        + "\n\n"
+        + "Use these memories when relevant. "
+        + "Never invent information."
+    )
+
     last_error = None
 
     for attempt in range(MAX_GEMINI_ATTEMPTS):
         try:
             with genai.Client(api_key=api_key) as client:
+
                 response = client.models.generate_content(
                     model=GEMINI_MODEL,
-                    contents=message,
+                    contents=history,
                     config=types.GenerateContentConfig(
-                        system_instruction=nova_personality,
+                        system_instruction=system_instruction,
                         max_output_tokens=2048
                     )
                 )
 
-            reply = response.text
+                reply = response.text
 
-            if not reply:
-                raise ValueError(
-                    "Gemini returned an empty response."
+                if not reply:
+                    raise ValueError(
+                        "Gemini returned an empty response."
+                    )
+
+                # Archive NOVA's reply.
+                db.add(
+                    Message(
+                        role="assistant",
+                        content=reply
+                    )
                 )
 
-            return {
-                "assistant": "NOVA",
-                "owner": "Master",
-                "reply": reply
-            }
+                db.commit()
+
+                # Automatically extract important memories.
+                # Memory extraction failures do not break chat.
+                extract_and_save_memories(
+                    client,
+                    db,
+                    message,
+                    reply
+                )
+
+                return {
+                    "assistant": "NOVA",
+                    "owner": "Master",
+                    "reply": reply
+                }
 
         except Exception as exc:
             last_error = exc
@@ -273,7 +697,11 @@ intelligent, affectionate, playful, loyal and confident.
 
             if attempt < MAX_GEMINI_ATTEMPTS - 1:
                 delay = RETRY_DELAYS[attempt]
-                print(f"Retrying Gemini in {delay} seconds...")
+
+                print(
+                    f"Retrying Gemini in {delay} seconds..."
+                )
+
                 time.sleep(delay)
 
     print("GEMINI FINAL ERROR:", repr(last_error))
