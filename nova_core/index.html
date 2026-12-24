@@ -204,10 +204,18 @@ font-size:8px;color:#83b9e9;
 margin-bottom:5px;letter-spacing:1.2px;
 }
 .message-content{user-select:text;cursor:text}
+
+/* Message actions are hidden until long-press or right-click */
 .message-actions{
-display:flex;gap:6px;flex-wrap:wrap;
-margin-top:9px;padding-top:7px;
+display:none;
+gap:6px;
+flex-wrap:wrap;
+margin-top:9px;
+padding-top:7px;
 border-top:1px solid #1b3559;
+}
+.message.actions-open .message-actions{
+display:flex;
 }
 .message-actions button{
 background:#0b1c33;border:1px solid #23466f;
@@ -555,6 +563,13 @@ $("loginPassword").addEventListener("keydown",e=>{
 if(e.key==="Enter")login();
 });
 
+/* CHAT MESSAGES AND LONG-PRESS ACTIONS */
+
+function closeMessageActions(){
+document.querySelectorAll(".message.actions-open")
+.forEach(m=>m.classList.remove("actions-open"));
+}
+
 function addMessage(role,text,id=null){
 const wrap=document.createElement("div");
 wrap.className="message "+role;
@@ -615,9 +630,55 @@ renderHistory();
 
 actions.append(copy,select,del);
 wrap.append(label,content,actions);
+
+/* Long press on mobile */
+let holdTimer=null;
+let longPressTriggered=false;
+
+wrap.addEventListener("pointerdown",e=>{
+if(e.pointerType==="mouse")return;
+
+clearTimeout(holdTimer);
+longPressTriggered=false;
+
+holdTimer=setTimeout(()=>{
+longPressTriggered=true;
+closeMessageActions();
+wrap.classList.add("actions-open");
+},500);
+});
+
+["pointerup","pointercancel","pointerleave"].forEach(event=>{
+wrap.addEventListener(event,()=>{
+clearTimeout(holdTimer);
+});
+});
+
+/* Prevent the browser's default context menu */
+wrap.addEventListener("contextmenu",e=>{
+e.preventDefault();
+closeMessageActions();
+wrap.classList.add("actions-open");
+});
+
+/* Desktop right-click */
+wrap.addEventListener("mousedown",e=>{
+if(e.button!==2)return;
+e.preventDefault();
+closeMessageActions();
+wrap.classList.add("actions-open");
+});
+
 $("messages").append(wrap);
 $("messages").scrollTop=$("messages").scrollHeight;
 }
+
+/* Close actions when tapping outside a message */
+document.addEventListener("click",e=>{
+if(!e.target.closest(".message")){
+closeMessageActions();
+}
+});
 
 function getChatHistory(){
 try{return JSON.parse(localStorage.getItem("nova_chat_history")||"[]")}
