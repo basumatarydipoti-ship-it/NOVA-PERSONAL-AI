@@ -1263,6 +1263,7 @@ async function sendMessage(){
 
   $("typingMessage")?.remove();
   addMessageElement(assistantMessage);
+  speakReply(reply);
   renderHistory();
 
   setConnection("CONNECTED",true);
