@@ -344,14 +344,14 @@ def generate_speech(request: SpeechRequest):
     }).encode("utf-8")
 
     api_request = urllib.request.Request(
-    "https://api.fish.audio/v1/tts",
-    data=payload,
-    headers={
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-        "model": "s3-pro-free",
-    },
-    method="POST",
+        "https://api.fish.audio/v1/tts",
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "model": "s3-pro-free",
+        },
+        method="POST",
     )
 
     try:
