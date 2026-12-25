@@ -305,8 +305,9 @@ def verify_session(authorization: str = Header(default="")):
     return True
 
 
+
 # ==========================================
-# FISH AUDIO TEXT TO SPEECH
+# FISH AUDIO STREAMING TEXT TO SPEECH
 # ==========================================
 
 class SpeechRequest(BaseModel):
@@ -339,10 +340,11 @@ def generate_speech(request: SpeechRequest):
         "text": spoken_text,
         "reference_id": voice_id,
         "format": "mp3",
+        "latency": "balanced",
     }).encode("utf-8")
 
     api_request = urllib.request.Request(
-        "https://api.fish.audio/v1/tts",
+        "https://api.fish.audio/v1/tts/stream/with-timestamp",
         data=payload,
         headers={
             "Authorization": f"Bearer {api_key}",
@@ -353,18 +355,9 @@ def generate_speech(request: SpeechRequest):
     )
 
     try:
-        with urllib.request.urlopen(
+        result = urllib.request.urlopen(
             api_request,
             timeout=60,
-        ) as result:
-            audio = result.read()
-
-        return Response(
-            content=audio,
-            media_type="audio/mpeg",
-            headers={
-                "Cache-Control": "no-store",
-            },
         )
 
     except urllib.error.HTTPError as exc:
@@ -386,6 +379,30 @@ def generate_speech(request: SpeechRequest):
             status_code=502,
             detail="Speech generation failed.",
         )
+
+    def stream_audio():
+        try:
+            while True:
+                chunk = result.read(8192)
+
+                if not chunk:
+                    break
+
+                yield chunk
+
+        finally:
+            result.close()
+
+    return StreamingResponse(
+        stream_audio(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+       
 
 
 # ==========================================
