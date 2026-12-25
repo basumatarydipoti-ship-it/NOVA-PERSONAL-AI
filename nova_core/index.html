@@ -978,7 +978,7 @@ async function login(){
   toast("Welcome back, Master.");
 
  }catch(error){
-  error.textContent = error.message || "Login failed.";
+  $("loginError").textContent = error.message || "Login failed.";
  }finally{
   button.disabled = false;
   button.textContent = "Unlock NOVA";
