@@ -1928,11 +1928,22 @@ async function speakReply(text) {
     await novaAudio.play();
 
   
- token = "";
- showLogin(true);
- $("passwordInput").value = "";
- $("loginError").textContent = "";
- $("loginBtn").focus();
+   } catch (error) {
+    console.error("NOVA voice error:", error);
+    toast("Voice error: " + error.message);
+  }
+}
+
+$("logoutBtn").addEventListener("click", () => {
+  if (!confirm("Log out of NOVA on this device? Your local chats and memories will stay saved.")) {
+    return;
+  }
+
+  token = "";
+  showLogin(true);
+  $("passwordInput").value = "";
+  $("loginError").textContent = "";
+  $("loginBtn").focus();
 });
 
 /* =========================================================
