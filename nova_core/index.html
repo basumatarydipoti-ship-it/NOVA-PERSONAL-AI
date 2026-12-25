@@ -1811,7 +1811,62 @@ $("exportFilesBtn").addEventListener("click",async() => {
   button.textContent = "Export ZIP";
  }
 });
+/* =========================================================
+   NOVA VOICE INPUT
+========================================================= */
 
+const SpeechRecognition =
+  window.SpeechRecognition || window.webkitSpeechRecognition;
+
+const micButton = $("micBtn");
+let novaRecognition = null;
+let novaListening = false;
+
+if (!SpeechRecognition) {
+  micButton.addEventListener("click", () => {
+    toast("Voice input is not supported here. Try Chrome.");
+  });
+} else {
+  novaRecognition = new SpeechRecognition();
+  novaRecognition.lang = "en-IN";
+  novaRecognition.continuous = false;
+  novaRecognition.interimResults = false;
+  novaRecognition.maxAlternatives = 1;
+
+  micButton.addEventListener("click", () => {
+    if (novaListening) {
+      novaRecognition.stop();
+      return;
+    }
+
+    try {
+      novaRecognition.start();
+    } catch (error) {
+      toast("Please try the microphone again.");
+    }
+  });
+
+  novaRecognition.onstart = () => {
+    novaListening = true;
+    micButton.textContent = "⏹️";
+    toast("NOVA is listening...");
+  };
+
+  novaRecognition.onresult = (event) => {
+    const spokenText = event.results[0][0].transcript;
+    chatInput.value = spokenText;
+    chatInput.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+
+  novaRecognition.onerror = () => {
+    toast("Microphone error. Please try again.");
+  };
+
+  novaRecognition.onend = () => {
+    novaListening = false;
+    micButton.textContent = "🎙️";
+  };
+        }
 /* =========================================================
    LOGOUT
 ========================================================= */
