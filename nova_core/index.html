@@ -1896,6 +1896,8 @@ async function speakReply(text) {
     return;
   }
 
+  voiceSpeaking = true;
+
   try {
     if (novaAudio) {
       novaAudio.pause();
@@ -1932,15 +1934,30 @@ async function speakReply(text) {
       throw new Error("NOVA received empty audio.");
     }
 
+    if (!voiceMode) {
+      voiceSpeaking = false;
+      return;
+    }
+
     novaAudioUrl = URL.createObjectURL(audioBlob);
     novaAudio = new Audio(novaAudioUrl);
 
+    novaAudio.onended = () => {
+      voiceSpeaking = false;
+      setTimeout(startVoiceListening, 300);
+    };
+
     await novaAudio.play();
 
-  
-   } catch (error) {
+  } catch (error) {
     console.error("NOVA voice error:", error);
     toast("Voice error: " + error.message);
+
+    voiceSpeaking = false;
+
+    if (voiceMode) {
+      setTimeout(startVoiceListening, 300);
+    }
   }
 }
 
@@ -2012,6 +2029,18 @@ document.querySelector(".composer").appendChild(voiceModeBtn);
 
 let voiceMode = false;
 
+function startVoiceListening() {
+  if (!voiceMode || !novaRecognition || novaListening || sending || voiceSpeaking) {
+    return;
+  }
+
+  try {
+    novaRecognition.start();
+  } catch (error) {
+    console.warn("NOVA could not restart listening:", error);
+  }
+}
+
 voiceModeBtn.addEventListener("click", () => {
   if (!novaRecognition) {
     toast("Voice input is not supported here. Try Chrome.");
@@ -2032,7 +2061,10 @@ voiceModeBtn.addEventListener("click", () => {
     }
   } else {
     voiceModeBtn.textContent = "🎙️ Voice Mode";
+
     novaRecognition.stop();
+
+    voiceSpeaking = false;
 
     if (novaAudio) {
       novaAudio.pause();
