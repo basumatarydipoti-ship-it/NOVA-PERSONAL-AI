@@ -1888,6 +1888,7 @@ if (!SpeechRecognition) {
 
 let novaAudio = null;
 let novaAudioUrl = null;
+let voiceSpeaking = false;
 
 async function speakReply(text) {
   if (!token) {
