@@ -1890,6 +1890,8 @@ let novaAudio = null;
 let novaAudioUrl = null;
 let voiceSpeaking = false;
 
+
+
 async function speakReply(text) {
   if (!token) {
     toast("Please log in to use NOVA voice.");
@@ -1902,6 +1904,7 @@ async function speakReply(text) {
     if (novaAudio) {
       novaAudio.pause();
       novaAudio.currentTime = 0;
+      novaAudio.onended = null;
     }
 
     if (novaAudioUrl) {
@@ -1928,26 +1931,120 @@ async function speakReply(text) {
       throw new Error(errorText || "Fish Audio request failed.");
     }
 
-    const audioBlob = await response.blob();
-
-    if (!audioBlob.size) {
-      throw new Error("NOVA received empty audio.");
-    }
-
     if (!voiceMode) {
       voiceSpeaking = false;
       return;
     }
 
-    novaAudioUrl = URL.createObjectURL(audioBlob);
-    novaAudio = new Audio(novaAudioUrl);
+    const audio = new Audio();
+    novaAudio = audio;
 
-    novaAudio.onended = () => {
+    audio.onended = () => {
       voiceSpeaking = false;
-      setTimeout(startVoiceListening, 300);
+      if (voiceMode) {
+        setTimeout(startVoiceListening, 300);
+      }
     };
 
-    await novaAudio.play();
+    // Fallback if progressive MP3 playback is unsupported
+    if (
+      !response.body ||
+      !window.MediaSource ||
+      !MediaSource.isTypeSupported("audio/mpeg")
+    ) {
+      const blob = await response.blob();
+
+      if (!blob.size) {
+        throw new Error("NOVA received empty audio.");
+      }
+
+      novaAudioUrl = URL.createObjectURL(blob);
+      audio.src = novaAudioUrl;
+      await audio.play();
+      return;
+    }
+
+    // Progressive audio playback
+    const mediaSource = new MediaSource();
+    novaAudioUrl = URL.createObjectURL(mediaSource);
+    audio.src = novaAudioUrl;
+
+    await new Promise((resolve, reject) => {
+      mediaSource.addEventListener("sourceopen", resolve, {
+        once: true
+      });
+
+      mediaSource.addEventListener("error", reject, {
+        once: true
+      });
+    });
+
+    const sourceBuffer = mediaSource.addSourceBuffer("audio/mpeg");
+    const reader = response.body.getReader();
+
+    let firstChunk = true;
+    let receivedAudio = false;
+
+    async function appendChunk(chunk) {
+      await new Promise((resolve, reject) => {
+        sourceBuffer.addEventListener("updateend", resolve, {
+          once: true
+        });
+
+        sourceBuffer.addEventListener("error", reject, {
+          once: true
+        });
+
+        try {
+          sourceBuffer.appendBuffer(chunk);
+        } catch (error) {
+          reject(error);
+        }
+      });
+    }
+
+    while (true) {
+      const { done, value } = await reader.read();
+
+      if (done) break;
+
+      if (!voiceMode) {
+        await reader.cancel();
+        break;
+      }
+
+      if (value && value.length) {
+        receivedAudio = true;
+
+        await appendChunk(value);
+
+        if (firstChunk) {
+          firstChunk = false;
+          await audio.play();
+        }
+      }
+    }
+
+    if (!receivedAudio) {
+      throw new Error("NOVA received empty audio.");
+    }
+
+    if (mediaSource.readyState === "open") {
+      if (sourceBuffer.updating) {
+        await new Promise(resolve => {
+          sourceBuffer.addEventListener("updateend", resolve, {
+            once: true
+          });
+        });
+      }
+
+      mediaSource.endOfStream();
+    }
+
+    if (!voiceMode) {
+      audio.pause();
+      voiceSpeaking = false;
+    }
 
   } catch (error) {
     console.error("NOVA voice error:", error);
@@ -1961,17 +2058,7 @@ async function speakReply(text) {
   }
 }
 
-$("logoutBtn").addEventListener("click", () => {
-  if (!confirm("Log out of NOVA on this device? Your local chats and memories will stay saved.")) {
-    return;
-  }
 
-  token = "";
-  showLogin(true);
-  $("passwordInput").value = "";
-  $("loginError").textContent = "";
-  $("loginBtn").focus();
-});
 
 /* =========================================================
    STARTUP
