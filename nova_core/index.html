@@ -1261,9 +1261,13 @@ async function sendMessage(){
 
   updateChatStore();
 
-  $("typingMessage")?.remove();
+    $("typingMessage")?.remove();
   addMessageElement(assistantMessage);
-  speakReply(reply);
+
+  if (voiceMode) {
+    speakReply(reply);
+  }
+
   renderHistory();
 
   setConnection("CONNECTED",true);
@@ -1854,10 +1858,15 @@ if (!SpeechRecognition) {
   };
 
   novaRecognition.onresult = (event) => {
-    const spokenText = event.results[0][0].transcript;
-    chatInput.value = spokenText;
-    chatInput.dispatchEvent(new Event("input", { bubbles: true }));
-  };
+  const spokenText = event.results[0][0].transcript;
+
+  chatInput.value = spokenText;
+  chatInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+  if (voiceMode && spokenText.trim()) {
+    sendMessage();
+  }
+};
 
   novaRecognition.onerror = () => {
     toast("Microphone error. Please try again.");
@@ -2001,6 +2010,37 @@ voiceModeBtn.className = "btn";
 document.querySelector(".composer").appendChild(voiceModeBtn);
 
 let voiceMode = false;
+
+voiceModeBtn.addEventListener("click", () => {
+  if (!novaRecognition) {
+    toast("Voice input is not supported here. Try Chrome.");
+    return;
+  }
+
+  voiceMode = !voiceMode;
+
+  if (voiceMode) {
+    voiceModeBtn.textContent = "⏹️ Stop Voice Mode";
+
+    try {
+      novaRecognition.start();
+    } catch (error) {
+      voiceMode = false;
+      voiceModeBtn.textContent = "🎙️ Voice Mode";
+      toast("Please try Voice Mode again.");
+    }
+  } else {
+    voiceModeBtn.textContent = "🎙️ Voice Mode";
+    novaRecognition.stop();
+
+    if (novaAudio) {
+      novaAudio.pause();
+      novaAudio.currentTime = 0;
+    }
+
+    toast("Text Mode enabled.");
+  }
+});
 
 </script>
 </body>
