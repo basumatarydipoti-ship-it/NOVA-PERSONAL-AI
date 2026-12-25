@@ -1927,21 +1927,7 @@ async function speakReply(text) {
 
     await novaAudio.play();
 
-  } catch (error) {
-    console.error("NOVA voice error:", error);
-    toast("Voice error: " + error.message);
-  }
-}
-
-  }/* =========================================================
-   LOGOUT
-========================================================= */
-
-$("logoutBtn").addEventListener("click",() => {
- if(!confirm("Log out of NOVA on this device? Your local chats and memories will stay saved.")){
-  return;
- }
-
+  
  token = "";
  showLogin(true);
  $("passwordInput").value = "";
