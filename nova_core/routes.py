@@ -29,6 +29,7 @@ from sqlalchemy import (
     Integer,
     select,
     desc,
+    text,
 )
 from sqlalchemy.orm import (
     DeclarativeBase,
@@ -135,6 +136,9 @@ class GoogleOAuthState(Base):
     state: Mapped[str] = mapped_column(
         String(255), unique=True, nullable=False
     )
+    code_verifier: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -153,6 +157,16 @@ def initialize_database():
         return
 
     Base.metadata.create_all(bind=engine)
+
+    # Safely update an existing PostgreSQL table.
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "ALTER TABLE nova_google_oauth_states "
+                "ADD COLUMN IF NOT EXISTS code_verifier TEXT"
+            )
+        )
+
     print("NOVA DATABASE: Connected and ready.")
 
 
@@ -582,7 +596,7 @@ Maximum 5 memories.
 # GOOGLE DRIVE HELPERS
 # ==========================================
 
-def google_flow(state=None):
+def google_flow(state=None, code_verifier=None):
     if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
         raise HTTPException(
             status_code=503,
@@ -603,6 +617,7 @@ def google_flow(state=None):
         client_config,
         scopes=GOOGLE_SCOPES,
         state=state,
+        code_verifier=code_verifier,
     )
 
     flow.redirect_uri = GOOGLE_REDIRECT_URI
@@ -803,12 +818,15 @@ def hello():
     dependencies=[Depends(verify_session)],
 )
 def google_connect(db: Session = Depends(get_database)):
-    flow = google_flow()
-
     state = secrets.token_urlsafe(32)
 
-    db.add(GoogleOAuthState(state=state))
-    db.commit()
+    # Generate and persist the PKCE verifier.
+    code_verifier = secrets.token_urlsafe(64)
+
+    flow = google_flow(
+        state=state,
+        code_verifier=code_verifier,
+    )
 
     authorization_url, _ = flow.authorization_url(
         access_type="offline",
@@ -816,6 +834,14 @@ def google_connect(db: Session = Depends(get_database)):
         prompt="consent",
         state=state,
     )
+
+    db.add(
+        GoogleOAuthState(
+            state=state,
+            code_verifier=flow.code_verifier,
+        )
+    )
+    db.commit()
 
     return {
         "status": "authorization_required",
@@ -830,6 +856,13 @@ def google_callback(
 ):
     state = request.query_params.get("state")
     code = request.query_params.get("code")
+    oauth_error = request.query_params.get("error")
+
+    if oauth_error:
+        return HTMLResponse(
+            "<h2>NOVA: Google authorization was cancelled or denied.</h2>",
+            status_code=400,
+        )
 
     if not state or not code:
         return HTMLResponse(
@@ -849,26 +882,41 @@ def google_callback(
             status_code=400,
         )
 
-    if (
-        saved_state.created_at
-        and saved_state.created_at < (
+    created_at = saved_state.created_at
+
+    if created_at:
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+
+        if created_at < (
             datetime.now(timezone.utc) - timedelta(minutes=10)
-        )
-    ):
+        ):
+            db.delete(saved_state)
+            db.commit()
+
+            return HTMLResponse(
+                "<h2>NOVA: Authorization request expired. Please reconnect.</h2>",
+                status_code=400,
+            )
+
+    if not saved_state.code_verifier:
         db.delete(saved_state)
         db.commit()
 
         return HTMLResponse(
-            "<h2>NOVA: Authorization request expired. Please reconnect.</h2>",
+            "<h2>NOVA: Missing PKCE verifier. Please reconnect Google Drive.</h2>",
             status_code=400,
         )
 
     try:
-        flow = google_flow(state=state)
-
-        flow.fetch_token(
-            authorization_response=str(request.url)
+        # Rebuild the flow using the exact verifier saved during connect.
+        flow = google_flow(
+            state=state,
+            code_verifier=saved_state.code_verifier,
         )
+
+        # Exchange the authorization code.
+        flow.fetch_token(code=code)
 
         credentials = flow.credentials
 
@@ -891,13 +939,25 @@ def google_callback(
 
         backup_result = backup_to_drive(db)
 
+        if backup_result["status"] == "success":
+            message = (
+                "Google Drive connected successfully. "
+                "Your first NOVA backup was also completed."
+            )
+        else:
+            message = (
+                "Google Drive connected successfully, "
+                "but the first backup failed. "
+                "You can retry backup inside NOVA."
+            )
+
         return HTMLResponse(
-            """
+            f"""
             <html>
               <body style="background:#080d18;color:#e8f3ff;
               font-family:Arial;text-align:center;padding:50px;">
                 <h1>NOVA connected to Google Drive!</h1>
-                <p>Your Google Drive authorization was successful.</p>
+                <p>{message}</p>
                 <p>You can return to NOVA now.</p>
               </body>
             </html>
@@ -1182,7 +1242,6 @@ def chat(
                 )
 
                 # Drive backup is best-effort.
-                # A Drive failure must never break chat.
                 connection = db.scalars(
                     select(GoogleDriveConnection).limit(1)
                 ).first()
