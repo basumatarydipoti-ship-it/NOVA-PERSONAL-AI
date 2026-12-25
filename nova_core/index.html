@@ -814,6 +814,7 @@ function isDriveConnected(data){
 async function refreshGoogleDriveStatus(){
  if(!token){
   setDriveStatus("Log in to NOVA to check Google Drive.",false);
+  $("driveConnectBtn").textContent = "Connect Google Drive";
   return;
  }
 
@@ -822,6 +823,10 @@ async function refreshGoogleDriveStatus(){
  try{
   const data = await api("/google/status");
   const connected = isDriveConnected(data);
+
+  $("driveConnectBtn").textContent = connected
+   ? "Google Drive Connected"
+   : "Connect Google Drive";
 
   if(connected){
    setDriveStatus("● Google Drive is connected.",true);
@@ -836,6 +841,7 @@ async function refreshGoogleDriveStatus(){
     "Connect your Google account to enable cloud backups.";
   }
  }catch(error){
+  $("driveConnectBtn").textContent = "Connect Google Drive";
   setDriveStatus("Could not check Google Drive: " + error.message,false);
  }
 }
