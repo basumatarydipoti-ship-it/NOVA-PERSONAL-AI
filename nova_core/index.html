@@ -1989,6 +1989,17 @@ window.addEventListener("unhandledrejection",event => {
 
 token = "";
 showLogin(true);
+
+// NOVA VOICE MODE BUTTON
+const voiceModeBtn = document.createElement("button");
+
+voiceModeBtn.id = "voiceModeBtn";
+voiceModeBtn.type = "button";
+voiceModeBtn.textContent = "🎙️ Voice Mode";
+voiceModeBtn.className = "btn";
+
+document.querySelector(".composer").appendChild(voiceModeBtn);
+
 </script>
 </body>
 </html>
