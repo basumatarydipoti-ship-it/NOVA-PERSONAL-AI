@@ -6,11 +6,13 @@ import os
 import time
 import secrets
 import re
+import urllib.request
+import urllib.error
 
 from datetime import datetime, timezone, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Header, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 
 from google import genai
@@ -158,7 +160,6 @@ def initialize_database():
 
     Base.metadata.create_all(bind=engine)
 
-    # Safely update an existing PostgreSQL table.
     with engine.begin() as connection:
         connection.execute(
             text(
@@ -302,6 +303,89 @@ def verify_session(authorization: str = Header(default="")):
         )
 
     return True
+
+
+# ==========================================
+# FISH AUDIO TEXT TO SPEECH
+# ==========================================
+
+class SpeechRequest(BaseModel):
+    text: str
+
+
+@router.post(
+    "/tts",
+    dependencies=[Depends(verify_session)],
+)
+def generate_speech(request: SpeechRequest):
+    api_key = os.getenv("FISH_API_KEY")
+    voice_id = os.getenv("FISH_VOICE_ID")
+
+    if not api_key or not voice_id:
+        raise HTTPException(
+            status_code=503,
+            detail="Fish Audio credentials are missing.",
+        )
+
+    spoken_text = request.text.strip()
+
+    if not spoken_text or len(spoken_text) > 3000:
+        raise HTTPException(
+            status_code=400,
+            detail="Text must contain 1–3000 characters.",
+        )
+
+    payload = json.dumps({
+        "text": spoken_text,
+        "reference_id": voice_id,
+        "format": "mp3",
+    }).encode("utf-8")
+
+    api_request = urllib.request.Request(
+        "https://api.fish.audio/v1/tts",
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "model": "s3-pro-free",
+        },
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(
+            api_request,
+            timeout=60,
+        ) as result:
+            audio = result.read()
+
+        return Response(
+            content=audio,
+            media_type="audio/mpeg",
+            headers={
+                "Cache-Control": "no-store",
+            },
+        )
+
+    except urllib.error.HTTPError as exc:
+        error_message = exc.read().decode(
+            "utf-8", errors="replace"
+        )
+
+        print("FISH AUDIO ERROR:", error_message)
+
+        raise HTTPException(
+            status_code=502,
+            detail="Fish Audio could not generate speech.",
+        )
+
+    except Exception as exc:
+        print("FISH AUDIO ERROR:", repr(exc))
+
+        raise HTTPException(
+            status_code=502,
+            detail="Speech generation failed.",
+        )
 
 
 # ==========================================
@@ -820,7 +904,6 @@ def hello():
 def google_connect(db: Session = Depends(get_database)):
     state = secrets.token_urlsafe(32)
 
-    # Generate and persist the PKCE verifier.
     code_verifier = secrets.token_urlsafe(64)
 
     flow = google_flow(
@@ -909,13 +992,11 @@ def google_callback(
         )
 
     try:
-        # Rebuild the flow using the exact verifier saved during connect.
         flow = google_flow(
             state=state,
             code_verifier=saved_state.code_verifier,
         )
 
-        # Exchange the authorization code.
         flow.fetch_token(code=code)
 
         credentials = flow.credentials
@@ -1241,7 +1322,6 @@ def chat(
                     reply,
                 )
 
-                # Drive backup is best-effort.
                 connection = db.scalars(
                     select(GoogleDriveConnection).limit(1)
                 ).first()
