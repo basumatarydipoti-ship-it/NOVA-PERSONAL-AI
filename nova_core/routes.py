@@ -11,7 +11,14 @@ import urllib.error
 
 from datetime import datetime, timezone, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Header, Request
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Header,
+    Request,
+    BackgroundTasks,
+)
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
@@ -611,12 +618,17 @@ def get_live_call_history(
 # AUTOMATIC MEMORY EXTRACTION
 # ==========================================
 
+
 def extract_and_save_memories(
-    client,
-    db: Session,
     user_message: str,
     assistant_reply: str,
 ):
+    api_key = os.getenv("GEMINI_API_KEY")
+
+    if not api_key or SessionLocal is None:
+        print("NOVA MEMORY: Background configuration missing.")
+        return 0
+
     prompt = f"""
 Identify important long-term memories from this conversation.
 
@@ -644,7 +656,6 @@ Do not save:
 - Information the user asked not to remember.
 
 Return ONLY valid JSON:
-
 [
   {{
     "category": "project",
@@ -656,91 +667,94 @@ If nothing is worth saving, return [].
 Maximum 5 memories.
 """
 
-    for attempt in range(MAX_GEMINI_ATTEMPTS):
-        try:
-            response = client.models.generate_content(
-                model=GEMINI_MODEL,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    max_output_tokens=1000,
-                    response_mime_type="application/json",
-                ),
-            )
-
-            raw = response.text or "[]"
-
-            raw = re.sub(
-                r"^```(?:json)?\s*|\s*```$",
-                "",
-                raw.strip(),
-            )
-
-            extracted = json.loads(raw)
-
-            if not isinstance(extracted, list):
-                raise ValueError("Invalid memory format.")
-
-            saved_count = 0
-
-            for item in extracted[:5]:
-                if not isinstance(item, dict):
-                    continue
-
-                category = str(
-                    item.get("category", "general")
-                ).strip()[:100]
-
-                content = str(
-                    item.get("content", "")
-                ).strip()
-
-                if not content or len(content) > 2000:
-                    continue
-
-                existing = db.scalars(
-                    select(Memory).where(
-                        Memory.content == content
+    with SessionLocal() as db:
+        for attempt in range(MAX_GEMINI_ATTEMPTS):
+            try:
+                with genai.Client(api_key=api_key) as client:
+                    response = client.models.generate_content(
+                        model=GEMINI_MODEL,
+                        contents=prompt,
+                        config=types.GenerateContentConfig(
+                            max_output_tokens=1000,
+                            response_mime_type="application/json",
+                        ),
                     )
-                ).first()
 
-                if existing:
-                    continue
+                raw = response.text or "[]"
 
-                db.add(
-                    Memory(
-                        category=category or "general",
-                        content=content,
-                    )
+                raw = re.sub(
+                    r"^```(?:json)?\s*|\s*```$",
+                    "",
+                    raw.strip(),
                 )
 
-                saved_count += 1
+                extracted = json.loads(raw)
 
-            db.commit()
+                if not isinstance(extracted, list):
+                    raise ValueError("Invalid memory format.")
 
-            print(
-                f"NOVA MEMORY: Extraction completed. "
-                f"Saved {saved_count} new memories."
-            )
+                saved_count = 0
 
-            return saved_count
+                for item in extracted[:5]:
+                    if not isinstance(item, dict):
+                        continue
 
-        except Exception as exc:
-            db.rollback()
+                    category = str(
+                        item.get("category", "general")
+                    ).strip()[:100]
 
-            print(
-                f"NOVA MEMORY ERROR attempt "
-                f"{attempt + 1}/{MAX_GEMINI_ATTEMPTS}:",
-                repr(exc),
-            )
+                    content = str(
+                        item.get("content", "")
+                    ).strip()
 
-            if not is_retryable_error(exc):
-                break
+                    if not content or len(content) > 2000:
+                        continue
 
-            if attempt < MAX_GEMINI_ATTEMPTS - 1:
-                time.sleep(RETRY_DELAYS[attempt])
+                    existing = db.scalars(
+                        select(Memory).where(
+                            Memory.content == content
+                        )
+                    ).first()
 
-    print("NOVA MEMORY: Extraction failed. Chat remains available.")
+                    if existing:
+                        continue
+
+                    db.add(
+                        Memory(
+                            category=category or "general",
+                            content=content,
+                        )
+                    )
+
+                    saved_count += 1
+
+                db.commit()
+
+                print(
+                    f"NOVA MEMORY: Background extraction completed. "
+                    f"Saved {saved_count} memories."
+                )
+
+                return saved_count
+
+            except Exception as exc:
+                db.rollback()
+
+                print(
+                    f"NOVA MEMORY ERROR attempt "
+                    f"{attempt + 1}/{MAX_GEMINI_ATTEMPTS}:",
+                    repr(exc),
+                )
+
+                if not is_retryable_error(exc):
+                    break
+
+                if attempt < MAX_GEMINI_ATTEMPTS - 1:
+                    time.sleep(RETRY_DELAYS[attempt])
+
+    print("NOVA MEMORY: Background extraction failed.")
     return 0
+
 
 
 # ==========================================
@@ -1437,6 +1451,7 @@ def chat(
 )
 def live_call(
     request: LiveCallRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_database),
 ):
     message = request.message.strip()
@@ -1515,77 +1530,78 @@ def live_call(
         + "\n\nUse these memories when relevant."
     )
 
-    last_error = None
+    
+last_error = None
 
-    for attempt in range(MAX_GEMINI_ATTEMPTS):
-        try:
-            with genai.Client(api_key=api_key) as client:
+for attempt in range(MAX_GEMINI_ATTEMPTS):
+    try:
+        with genai.Client(api_key=api_key) as client:
 
-                response = client.models.generate_content(
-                    model=GEMINI_MODEL,
-                    contents=history,
-                    config=types.GenerateContentConfig(
-                        system_instruction=system_instruction,
-                        max_output_tokens=2048,
-                    ),
-                )
-
-                reply = response.text
-
-                if not reply:
-                    raise ValueError(
-                        "Gemini returned an empty response."
-                    )
-
-                db.add(
-                    LiveCallMessage(
-                        conversation_id=conversation_id,
-                        role="assistant",
-                        content=reply,
-                    )
-                )
-
-                db.commit()
-
-                extract_and_save_memories(
-                    client,
-                    db,
-                    message,
-                    reply,
-                )
-
-                return {
-                    "assistant": "NOVA",
-                    "owner": "Master",
-                    "reply": reply,
-                    "conversation_id": conversation_id,
-                }
-
-        except Exception as exc:
-            db.rollback()
-            last_error = exc
-
-            print(
-                f"LIVE CALL GEMINI ERROR "
-                f"{attempt + 1}/{MAX_GEMINI_ATTEMPTS}:",
-                repr(exc),
+            response = client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=history,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_instruction,
+                    max_output_tokens=2048,
+                ),
             )
 
-            if not is_retryable_error(exc):
-                break
+            reply = response.text
 
-            if attempt < MAX_GEMINI_ATTEMPTS - 1:
-                time.sleep(RETRY_DELAYS[attempt])
+            if not reply:
+                raise ValueError(
+                    "Gemini returned an empty response."
+                )
 
-    print("LIVE CALL FINAL ERROR:", repr(last_error))
-
-    if last_error and is_retryable_error(last_error):
-        raise HTTPException(
-            status_code=503,
-            detail="Gemini is temporarily busy. Please try again.",
+        db.add(
+            LiveCallMessage(
+                conversation_id=conversation_id,
+                role="assistant",
+                content=reply,
+            )
         )
 
+        db.commit()
+
+        background_tasks.add_task(
+            extract_and_save_memories,
+            message,
+            reply,
+        )
+
+        return {
+            "assistant": "NOVA",
+            "owner": "Master",
+            "reply": reply,
+            "conversation_id": conversation_id,
+        }
+
+    except Exception as exc:
+        db.rollback()
+        last_error = exc
+
+        print(
+            f"LIVE CALL GEMINI ERROR "
+            f"{attempt + 1}/{MAX_GEMINI_ATTEMPTS}:",
+            repr(exc),
+        )
+
+        if not is_retryable_error(exc):
+            break
+
+        if attempt < MAX_GEMINI_ATTEMPTS - 1:
+            time.sleep(RETRY_DELAYS[attempt])
+
+print("LIVE CALL FINAL ERROR:", repr(last_error))
+
+if last_error and is_retryable_error(last_error):
     raise HTTPException(
-        status_code=502,
-        detail="Live Call request failed. Check Render logs.",
+        status_code=503,
+        detail="Gemini is temporarily busy. Please try again.",
     )
+
+raise HTTPException(
+    status_code=502,
+    detail="Live Call request failed. Check Render logs.",
+)
+
