@@ -2170,11 +2170,9 @@ let voiceSpeaking = false;
 
 
 
-async function speakReply(text) {
-  if (!token) {
-    toast("Please log in to use NOVA voice.");
-    return;
-  }
+
+async function speakLiveCallReply(text) {
+  if (!token || !liveCallActive) return;
 
   voiceSpeaking = true;
 
@@ -2205,11 +2203,10 @@ async function speakReply(text) {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(errorText || "Fish Audio request failed.");
+      throw new Error("Live Call voice request failed.");
     }
 
-    if (!voiceMode) {
+    if (!liveCallActive) {
       voiceSpeaking = false;
       return;
     }
@@ -2219,12 +2216,19 @@ async function speakReply(text) {
 
     audio.onended = () => {
       voiceSpeaking = false;
-      if (voiceMode) {
-        setTimeout(startVoiceListening, 300);
+
+      if (novaAudioUrl) {
+        URL.revokeObjectURL(novaAudioUrl);
+        novaAudioUrl = null;
+      }
+
+      if (liveCallActive) {
+        $("liveCallStatus").textContent = "Listening...";
+        setTimeout(startLiveCallListening, 300);
       }
     };
 
-    // Fallback if progressive MP3 playback is unsupported
+    // Fallback for browsers without progressive MP3 support
     if (
       !response.body ||
       !window.MediaSource ||
@@ -2236,13 +2240,18 @@ async function speakReply(text) {
         throw new Error("NOVA received empty audio.");
       }
 
+      if (!liveCallActive) {
+        voiceSpeaking = false;
+        return;
+      }
+
       novaAudioUrl = URL.createObjectURL(blob);
       audio.src = novaAudioUrl;
       await audio.play();
       return;
     }
 
-    // Progressive audio playback
+    // Progressive MP3 playback
     const mediaSource = new MediaSource();
     novaAudioUrl = URL.createObjectURL(mediaSource);
     audio.src = novaAudioUrl;
@@ -2286,7 +2295,7 @@ async function speakReply(text) {
 
       if (done) break;
 
-      if (!voiceMode) {
+      if (!liveCallActive) {
         await reader.cancel();
         break;
       }
@@ -2319,26 +2328,24 @@ async function speakReply(text) {
       mediaSource.endOfStream();
     }
 
-    if (!voiceMode) {
+    if (!liveCallActive) {
       audio.pause();
       voiceSpeaking = false;
     }
 
   } catch (error) {
-    console.error("NOVA voice error:", error);
-    toast("Voice error: " + error.message);
+    console.error("Live Call voice error:", error);
 
     voiceSpeaking = false;
-
-    if (voiceMode) {
-      setTimeout(startVoiceListening, 300);
-    }
+    $("liveCallStatus").textContent = "Voice error. Try again.";
   }
 }
+
 
 // ===============================
 // NOVA LIVE CALL VOICE
 // ===============================
+
 
 async function speakLiveCallReply(text) {
   if (!token || !liveCallActive) return;
@@ -2367,19 +2374,24 @@ async function speakLiveCallReply(text) {
       throw new Error("Live Call voice request failed.");
     }
 
-    const blob = await response.blob();
-
-    if (!blob.size) {
-      throw new Error("NOVA received empty audio.");
+    if (!response.body) {
+      throw new Error("Audio streaming is unavailable.");
     }
 
-    novaAudioUrl = URL.createObjectURL(blob);
+    const audioUrl = URL.createObjectURL(
+      await new Response(response.body).blob()
+    );
 
-    const audio = new Audio(novaAudioUrl);
+    novaAudioUrl = audioUrl;
+
+    const audio = new Audio(audioUrl);
     novaAudio = audio;
 
     audio.onended = () => {
       voiceSpeaking = false;
+
+      URL.revokeObjectURL(audioUrl);
+      novaAudioUrl = null;
 
       if (liveCallActive) {
         $("liveCallStatus").textContent = "Listening...";
@@ -2394,7 +2406,8 @@ async function speakLiveCallReply(text) {
     voiceSpeaking = false;
     $("liveCallStatus").textContent = "Voice error. Try again.";
   }
- }
+}
+
 
 /* =========================================================
    STARTUP
