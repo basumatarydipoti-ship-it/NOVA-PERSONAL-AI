@@ -95,7 +95,27 @@ class Message(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+    
+class LiveCallMessage(Base):
+    __tablename__ = "nova_live_call_messages"
 
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True
+    )
+    conversation_id: Mapped[str] = mapped_column(
+        String(100), nullable=False
+    )
+    role: Mapped[str] = mapped_column(
+        String(20), nullable=False
+    )
+    content: Mapped[str] = mapped_column(
+        Text, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
 
 class Memory(Base):
     __tablename__ = "nova_memories"
@@ -195,7 +215,10 @@ class LoginRequest(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str
-
+    
+class LiveCallRequest(BaseModel):
+    message: str
+    conversation_id: str
 
 # ==========================================
 # CONFIGURATION
@@ -539,6 +562,33 @@ def get_conversation_history(db: Session):
     records = db.scalars(
         select(Message)
         .order_by(desc(Message.id))
+        .limit(MAX_HISTORY_MESSAGES)
+    ).all()
+
+    records = list(reversed(records))
+
+    history = []
+
+    for item in records:
+        role = "model" if item.role == "assistant" else "user"
+
+        history.append({
+            "role": role,
+            "parts": [{"text": item.content}],
+        })
+
+    return history
+    
+def get_live_call_history(
+    db: Session,
+    conversation_id: str,
+):
+    records = db.scalars(
+        select(LiveCallMessage)
+        .where(
+            LiveCallMessage.conversation_id == conversation_id
+        )
+        .order_by(LiveCallMessage.id.desc())
         .limit(MAX_HISTORY_MESSAGES)
     ).all()
 
@@ -1378,4 +1428,164 @@ def chat(
     raise HTTPException(
         status_code=502,
         detail="Gemini request failed. Check Render logs.",
+    )
+
+
+@router.post(
+    "/live-call",
+    dependencies=[Depends(verify_session)],
+)
+def live_call(
+    request: LiveCallRequest,
+    db: Session = Depends(get_database),
+):
+    message = request.message.strip()
+    conversation_id = request.conversation_id.strip()
+
+    if not message:
+        raise HTTPException(
+            status_code=400,
+            detail="Message cannot be empty.",
+        )
+
+    if (
+        not conversation_id
+        or len(conversation_id) > 100
+        or not all(
+            char.isalnum() or char in "-_"
+            for char in conversation_id
+        )
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid conversation ID.",
+        )
+
+    if len(message) > 3000:
+        raise HTTPException(
+            status_code=400,
+            detail="Message is too long.",
+        )
+
+    api_key = os.getenv("GEMINI_API_KEY")
+
+    if not api_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Gemini API key is missing.",
+        )
+
+    try:
+        db.add(
+            LiveCallMessage(
+                conversation_id=conversation_id,
+                role="user",
+                content=message,
+            )
+        )
+
+        db.commit()
+
+        history = get_live_call_history(
+            db,
+            conversation_id,
+        )
+
+        memories = get_saved_memories(db)
+
+    except Exception as exc:
+        db.rollback()
+
+        print("NOVA LIVE CALL DATABASE ERROR:", repr(exc))
+
+        raise HTTPException(
+            status_code=503,
+            detail="NOVA could not access Live Call memory.",
+        )
+
+    system_instruction = (
+        NOVA_PERSONALITY
+        + "\n\n"
+        + "DATABASE MEMORY INSTRUCTIONS:\n"
+        + "Use the following permanent PostgreSQL memories "
+        + "when relevant.\n"
+        + "Never invent memories.\n\n"
+        + "LONG-TERM SAVED MEMORIES:\n"
+        + memories
+        + "\n\nUse these memories when relevant."
+    )
+
+    last_error = None
+
+    for attempt in range(MAX_GEMINI_ATTEMPTS):
+        try:
+            with genai.Client(api_key=api_key) as client:
+
+                response = client.models.generate_content(
+                    model=GEMINI_MODEL,
+                    contents=history,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_instruction,
+                        max_output_tokens=2048,
+                    ),
+                )
+
+                reply = response.text
+
+                if not reply:
+                    raise ValueError(
+                        "Gemini returned an empty response."
+                    )
+
+                db.add(
+                    LiveCallMessage(
+                        conversation_id=conversation_id,
+                        role="assistant",
+                        content=reply,
+                    )
+                )
+
+                db.commit()
+
+                extract_and_save_memories(
+                    client,
+                    db,
+                    message,
+                    reply,
+                )
+
+                return {
+                    "assistant": "NOVA",
+                    "owner": "Master",
+                    "reply": reply,
+                    "conversation_id": conversation_id,
+                }
+
+        except Exception as exc:
+            db.rollback()
+            last_error = exc
+
+            print(
+                f"LIVE CALL GEMINI ERROR "
+                f"{attempt + 1}/{MAX_GEMINI_ATTEMPTS}:",
+                repr(exc),
+            )
+
+            if not is_retryable_error(exc):
+                break
+
+            if attempt < MAX_GEMINI_ATTEMPTS - 1:
+                time.sleep(RETRY_DELAYS[attempt])
+
+    print("LIVE CALL FINAL ERROR:", repr(last_error))
+
+    if last_error and is_retryable_error(last_error):
+        raise HTTPException(
+            status_code=503,
+            detail="Gemini is temporarily busy. Please try again.",
+        )
+
+    raise HTTPException(
+        status_code=502,
+        detail="Live Call request failed. Check Render logs.",
     )
