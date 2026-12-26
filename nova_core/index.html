@@ -2438,7 +2438,24 @@ voiceModeBtn.textContent = "🎙️ Voice Mode";
 voiceModeBtn.className = "btn";
 
 document.querySelector(".composer").appendChild(voiceModeBtn);
+ 
+const liveCallBtn = document.createElement("button");
 
+liveCallBtn.id = "liveCallBtn";
+liveCallBtn.type = "button";
+liveCallBtn.textContent = "📞 Live Call";
+liveCallBtn.className = "btn";
+ 
+document.querySelector(".composer").appendChild(liveCallBtn);
+
+liveCallBtn.addEventListener("click", () => {
+  if (voiceMode) {
+    toast("Stop Voice Mode before starting Live Call.");
+    return;
+  }
+
+  startLiveCall();
+});
 let voiceMode = false;
 
 function startVoiceListening() {
