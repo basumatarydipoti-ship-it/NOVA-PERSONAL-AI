@@ -1602,7 +1602,7 @@ function startLiveCall() {
   }
 
   liveCallActive = true;
-  liveCallConversationId = null;
+  liveCallConversationId = crypto.randomUUID();
 
   $("liveCall").classList.add("active");
   $("liveCallStatus").textContent = "Starting call...";
