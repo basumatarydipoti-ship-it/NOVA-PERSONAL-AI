@@ -1521,7 +1521,44 @@ $("newChatBtn").addEventListener("click",() => {
  chatInput.focus();
  toast("New conversation started.");
 });
+// ===============================
+// NOVA LIVE CALL ENGINE
+// ===============================
 
+let liveCallActive = false;
+let liveCallConversationId = null;
+let liveCallThinking = false;
+
+async function sendLiveCallMessage(message) {
+  if (!liveCallActive || liveCallThinking || !message.trim()) return;
+
+  liveCallThinking = true;
+  $("liveCallStatus").textContent = "NOVA is thinking...";
+
+  try {
+    const data = await api("/live-call", {
+      method: "POST",
+      body: JSON.stringify({
+        message: message.trim(),
+        conversation_id: liveCallConversationId
+      })
+    });
+
+    if (!data || !data.reply) {
+      throw new Error("NOVA returned no reply.");
+    }
+
+    liveCallConversationId = data.conversation_id;
+    $("liveCallStatus").textContent = "NOVA is speaking...";
+    await speakLiveCallReply(data.reply);
+
+  } catch (error) {
+    console.error("Live Call error:", error);
+    $("liveCallStatus").textContent = "Connection error. Try again.";
+  } finally {
+    liveCallThinking = false;
+  }
+ }
 /* =========================================================
    CHAT HISTORY
 ========================================================= */
