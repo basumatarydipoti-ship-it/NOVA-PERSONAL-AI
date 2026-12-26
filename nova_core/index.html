@@ -1549,6 +1549,7 @@ let liveCallActive = false;
 let liveCallConversationId = null;
 let liveCallThinking = false;
 
+// NOVA LIVE CALL MESSAGE
 async function sendLiveCallMessage(message) {
   if (!liveCallActive || liveCallThinking || !message.trim()) return;
 
@@ -1570,15 +1571,85 @@ async function sendLiveCallMessage(message) {
 
     liveCallConversationId = data.conversation_id;
     $("liveCallStatus").textContent = "NOVA is speaking...";
+
     await speakLiveCallReply(data.reply);
 
   } catch (error) {
     console.error("Live Call error:", error);
     $("liveCallStatus").textContent = "Connection error. Try again.";
+
   } finally {
     liveCallThinking = false;
   }
- }
+}
+
+// NOVA LIVE CALL CONTROLS
+function startLiveCall() {
+  if (!token) {
+    toast("Please log in first.");
+    return;
+  }
+
+  liveCallActive = true;
+  liveCallConversationId = null;
+
+  $("liveCall").classList.add("active");
+  $("liveCallStatus").textContent = "Starting call...";
+
+  startLiveCallListening();
+}
+
+function endLiveCall() {
+  liveCallActive = false;
+  liveCallThinking = false;
+  liveCallConversationId = null;
+
+  if (novaRecognition) {
+    novaRecognition.stop();
+  }
+
+  if (novaAudio) {
+    novaAudio.pause();
+    novaAudio.currentTime = 0;
+  }
+
+  voiceSpeaking = false;
+
+  $("liveCall").classList.remove("active");
+  $("liveCallStatus").textContent = "Ready when you are...";
+}
+
+// MICROPHONE BUTTON
+$("liveCallMicBtn").addEventListener("click", () => {
+  if (!liveCallActive || !novaRecognition) return;
+
+  if (novaListening) {
+    novaRecognition.stop();
+  } else {
+    startLiveCallListening();
+  }
+});
+
+// END CALL BUTTON
+$("liveCallEndBtn").addEventListener("click", endLiveCall);
+
+// BACK TO CHAT BUTTON
+$("liveCallBackBtn").addEventListener("click", endLiveCall);
+
+// INTERRUPT BUTTON
+$("liveCallInterruptBtn").addEventListener("click", () => {
+  if (novaAudio) {
+    novaAudio.pause();
+    novaAudio.currentTime = 0;
+  }
+
+  voiceSpeaking = false;
+
+  if (liveCallActive) {
+    $("liveCallStatus").textContent = "Listening...";
+    startLiveCallListening();
+  }
+});
 /* =========================================================
    CHAT HISTORY
 ========================================================= */
@@ -2025,6 +2096,17 @@ $("exportFilesBtn").addEventListener("click",async() => {
 /* =========================================================
    NOVA VOICE INPUT
 ========================================================= */
+let novaRecognition = null;
+let novaListening = false;
+
+const SpeechRecognitionAPI =
+  window.SpeechRecognition || window.webkitSpeechRecognition;
+
+if (SpeechRecognitionAPI) {
+  novaRecognition = new SpeechRecognitionAPI();
+  novaRecognition.continuous = false;
+  novaRecognition.interimResults = false;
+  novaRecognition.lang = "en-IN";
 
   novaRecognition.onresult = (event) => {
     const spokenText = event.results[0][0].transcript.trim();
@@ -2043,6 +2125,25 @@ $("exportFilesBtn").addEventListener("click",async() => {
       sendMessage();
     }
   };
+
+  novaRecognition.onstart = () => {
+    novaListening = true;
+
+    if (liveCallActive) {
+      $("liveCallStatus").textContent = "Listening...";
+    }
+  };
+
+  novaRecognition.onend = () => {
+    novaListening = false;
+
+    if (liveCallActive && !liveCallThinking && !voiceSpeaking) {
+      setTimeout(startLiveCallListening, 300);
+    } else if (voiceMode && !sending && !voiceSpeaking) {
+      setTimeout(startVoiceListening, 300);
+    }
+  };
+}
 /* =========================================================
    NOVA VOICE OUTPUT
 ========================================================= */
