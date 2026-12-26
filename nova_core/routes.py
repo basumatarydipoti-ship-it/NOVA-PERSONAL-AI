@@ -1307,6 +1307,7 @@ def google_restore(db: Session = Depends(get_database)):
 )
 def chat(
     request: ChatRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_database),
 ):
     message = request.message.strip()
@@ -1394,11 +1395,10 @@ def chat(
                     )
                 )
 
-                db.commit()
+               db.commit()
 
-                extract_and_save_memories(
-                    client,
-                    db,
+                background_tasks.add_task(
+                    extract_and_save_memories,
                     message,
                     reply,
                 )
@@ -1531,77 +1531,75 @@ def live_call(
     )
 
     
-last_error = None
+    last_error = None
 
-for attempt in range(MAX_GEMINI_ATTEMPTS):
-    try:
-        with genai.Client(api_key=api_key) as client:
-
-            response = client.models.generate_content(
-                model=GEMINI_MODEL,
-                contents=history,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_instruction,
-                    max_output_tokens=2048,
-                ),
-            )
-
-            reply = response.text
-
-            if not reply:
-                raise ValueError(
-                    "Gemini returned an empty response."
+    for attempt in range(MAX_GEMINI_ATTEMPTS):
+        try:
+            with genai.Client(api_key=api_key) as client:
+                response = client.models.generate_content(
+                    model=GEMINI_MODEL,
+                    contents=history,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_instruction,
+                        max_output_tokens=2048,
+                    ),
                 )
 
-        db.add(
-            LiveCallMessage(
-                conversation_id=conversation_id,
-                role="assistant",
-                content=reply,
+                reply = response.text
+
+                if not reply:
+                    raise ValueError(
+                        "Gemini returned an empty response."
+                    )
+
+            db.add(
+                LiveCallMessage(
+                    conversation_id=conversation_id,
+                    role="assistant",
+                    content=reply,
+                )
             )
+
+            db.commit()
+
+            background_tasks.add_task(
+                extract_and_save_memories,
+                message,
+                reply,
+            )
+
+            return {
+                "assistant": "NOVA",
+                "owner": "Master",
+                "reply": reply,
+                "conversation_id": conversation_id,
+            }
+
+        except Exception as exc:
+            db.rollback()
+            last_error = exc
+
+            print(
+                f"LIVE CALL GEMINI ERROR "
+                f"{attempt + 1}/{MAX_GEMINI_ATTEMPTS}:",
+                repr(exc),
+            )
+
+            if not is_retryable_error(exc):
+                break
+
+            if attempt < MAX_GEMINI_ATTEMPTS - 1:
+                time.sleep(RETRY_DELAYS[attempt])
+
+    print("LIVE CALL FINAL ERROR:", repr(last_error))
+
+    if last_error and is_retryable_error(last_error):
+        raise HTTPException(
+            status_code=503,
+            detail="Gemini is temporarily busy. Please try again.",
         )
 
-        db.commit()
-
-        background_tasks.add_task(
-            extract_and_save_memories,
-            message,
-            reply,
-        )
-
-        return {
-            "assistant": "NOVA",
-            "owner": "Master",
-            "reply": reply,
-            "conversation_id": conversation_id,
-        }
-
-    except Exception as exc:
-        db.rollback()
-        last_error = exc
-
-        print(
-            f"LIVE CALL GEMINI ERROR "
-            f"{attempt + 1}/{MAX_GEMINI_ATTEMPTS}:",
-            repr(exc),
-        )
-
-        if not is_retryable_error(exc):
-            break
-
-        if attempt < MAX_GEMINI_ATTEMPTS - 1:
-            time.sleep(RETRY_DELAYS[attempt])
-
-print("LIVE CALL FINAL ERROR:", repr(last_error))
-
-if last_error and is_retryable_error(last_error):
     raise HTTPException(
-        status_code=503,
-        detail="Gemini is temporarily busy. Please try again.",
+        status_code=502,
+        detail="Live Call request failed. Check Render logs.",
     )
-
-raise HTTPException(
-    status_code=502,
-    detail="Live Call request failed. Check Render logs.",
-)
-
