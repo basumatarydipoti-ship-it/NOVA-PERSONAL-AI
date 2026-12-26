@@ -866,6 +866,7 @@ def create_backup_data(db: Session):
     }
 
 
+
 def backup_to_drive(db: Session):
     try:
         connection, service = get_google_connection(db)
@@ -926,6 +927,16 @@ def backup_to_drive(db: Session):
             "status": "error",
             "message": "Backup failed. Check Render logs.",
         }
+
+
+def backup_to_drive_background():
+    if SessionLocal is None:
+        print("NOVA GOOGLE DRIVE: Database unavailable.")
+        return
+
+    with SessionLocal() as db:
+        backup_to_drive(db)
+
 
 
 # ==========================================
@@ -1404,11 +1415,13 @@ def chat(
                 )
 
                 connection = db.scalars(
-                    select(GoogleDriveConnection).limit(1)
+                  select(GoogleDriveConnection).limit(1)
                 ).first()
 
                 if connection:
-                    backup_to_drive(db)
+                  background_tasks.add_task(
+                    backup_to_drive_background
+                 )
 
                 return {
                     "assistant": "NOVA",
