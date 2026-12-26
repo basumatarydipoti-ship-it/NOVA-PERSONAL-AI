@@ -434,11 +434,32 @@ textarea.field{min-height:100px;resize:vertical;line-height:1.6}
  border:0;
  font-size:12px;
 }
-
-@media(max-width:500px){
+ @media(max-width:500px){
  .live-orb-wrap{width:210px;height:210px}
  .live-orb{width:140px;height:140px}
 }
+
+/* NOVA OFFICIAL ANIME AVATAR */
+.nova-avatar {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    border-radius: 50%;
+    object-fit: cover;
+    object-position: center;
+    background: #050505;
+    border: 1.5px solid rgba(255,255,255,.9);
+    box-shadow:
+        0 0 8px rgba(255,255,255,.7),
+        0 0 18px rgba(255,255,255,.35),
+        0 0 30px rgba(255,255,255,.15);
+ }
+
+.nova-avatar-large {
+    width: 48px;
+    heigh}t: 48px;
+}
+
 </style>
 </head>
 
@@ -460,7 +481,7 @@ textarea.field{min-height:100px;resize:vertical;line-height:1.6}
  <div class="sidebar-bottom">
   <div class="side-label">PERSONAL SPACE</div>
   <div class="profile">
-   <div class="avatar">M</div>
+   <img src="./nova-avatar.jpg" class="nova-avatar" alt="NOVA">
    <div><div class="profile-name">Master</div><div class="profile-status">● Private workspace</div></div>
   </div>
  </div>
