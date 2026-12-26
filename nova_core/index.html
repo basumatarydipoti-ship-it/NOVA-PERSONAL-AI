@@ -1557,7 +1557,7 @@ $("newChatBtn").addEventListener("click",() => {
 // ===============================
 
 let liveCallActive = false;
-liveCallConversationId = crypto.randomUUID();
+let liveCallConversationId = crypto.randomUUID();
 let liveCallThinking = false;
 
 // NOVA LIVE CALL MESSAGE
@@ -2448,7 +2448,13 @@ voiceModeBtn.type = "button";
 voiceModeBtn.textContent = "🎙️ Voice Mode";
 voiceModeBtn.className = "btn";
 
-document.querySelector(".composer").appendChild(voiceModeBtn);
+const composer = document.querySelector(".composer");
+
+if (composer) {
+  composer.appendChild(voiceModeBtn);
+} else {
+  console.error("NOVA: Composer not found!");
+}
  
 const liveCallBtn = document.createElement("button");
 
@@ -2457,7 +2463,11 @@ liveCallBtn.type = "button";
 liveCallBtn.textContent = "📞 Live Call";
 liveCallBtn.className = "btn";
  
-document.querySelector(".composer").appendChild(liveCallBtn);
+if (composer) {
+  composer.appendChild(liveCallBtn);
+} else {
+  console.error("NOVA: Composer not found!");
+}
 
 liveCallBtn.addEventListener("click", () => {
   if (voiceMode) {
