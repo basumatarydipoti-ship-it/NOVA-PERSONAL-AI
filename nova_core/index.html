@@ -1576,7 +1576,7 @@ async function sendLiveCallMessage(message) {
 
   } catch (error) {
     console.error("Live Call error:", error);
-    $("liveCallStatus").textContent = "Connection error. Try again.";
+    $("liveCallStatus").textContent = "Error: " + error.message;
 
   } finally {
     liveCallThinking = false;
