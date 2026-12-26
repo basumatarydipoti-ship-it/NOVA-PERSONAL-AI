@@ -625,7 +625,27 @@ textarea.field{min-height:100px;resize:vertical;line-height:1.6}
   <div class="login-error" id="loginError" role="alert"></div>
  </div>
 </div>
+<div class="live-call" id="liveCall">
+  <div class="live-call-header">
+    <h2>NOVA</h2>
+    <p>LIVE CALL</p>
+  </div>
 
+  <div class="live-orb-wrap">
+    <div class="live-orb-glow"></div>
+    <div class="live-orb"></div>
+  </div>
+
+  <div class="live-call-status" id="liveCallStatus">Ready when you are...</div>
+
+  <div class="live-call-controls">
+    <button class="live-control" id="liveCallMicBtn">🎙️</button>
+    <button class="live-control" id="liveCallInterruptBtn">⏸️</button>
+    <button class="live-control end" id="liveCallEndBtn">✕</button>
+  </div>
+
+  <button class="live-call-back" id="liveCallBackBtn">Back to chat</button>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -2244,7 +2264,65 @@ async function speakReply(text) {
   }
 }
 
+// ===============================
+// NOVA LIVE CALL VOICE
+// ===============================
 
+async function speakLiveCallReply(text) {
+  if (!token || !liveCallActive) return;
+
+  voiceSpeaking = true;
+
+  try {
+    if (novaAudio) {
+      novaAudio.pause();
+      novaAudio.currentTime = 0;
+    }
+
+    const response = await fetch(API_BASE + "/tts", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + token,
+        "Content-Type": "application/json",
+        "Accept": "audio/mpeg"
+      },
+      body: JSON.stringify({ text: String(text) }),
+      cache: "no-store",
+      credentials: "omit"
+    });
+
+    if (!response.ok) {
+      throw new Error("Live Call voice request failed.");
+    }
+
+    const blob = await response.blob();
+
+    if (!blob.size) {
+      throw new Error("NOVA received empty audio.");
+    }
+
+    novaAudioUrl = URL.createObjectURL(blob);
+
+    const audio = new Audio(novaAudioUrl);
+    novaAudio = audio;
+
+    audio.onended = () => {
+      voiceSpeaking = false;
+
+      if (liveCallActive) {
+        $("liveCallStatus").textContent = "Listening...";
+        setTimeout(startLiveCallListening, 300);
+      }
+    };
+
+    await audio.play();
+
+  } catch (error) {
+    console.error("Live Call voice error:", error);
+    voiceSpeaking = false;
+    $("liveCallStatus").textContent = "Voice error. Try again.";
+  }
+ }
 
 /* =========================================================
    STARTUP
