@@ -909,58 +909,69 @@ $("overlay").addEventListener("click",closeSidebar);
    API CLIENT
 ========================================================= */
 
-async function api(path, options={}){
- const controller = new AbortController();
- const timeout = setTimeout(() => controller.abort(),60000);
 
- const headers = {
-  "Accept":"application/json",
-  ...(options.body ? {"Content-Type":"application/json"} : {}),
-  ...(options.headers || {})
- };
+async function api(path, options = {}) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 60000);
 
- if(token) headers.Authorization = "Bearer " + token;
+  const headers = {
+    "Accept": "application/json",
+    ...(options.body ? {"Content-Type": "application/json"} : {}),
+    ...(options.headers || {})
+  };
 
- try{
-  const response = await fetch(API_BASE + path,{
-   ...options,
-   headers,
-   signal:controller.signal,
-   cache:"no-store",
-   credentials:"omit"
-  });
+  if (token) headers.Authorization = "Bearer " + token;
 
-  const raw = await response.text();
-  let data = {};
+  try {
+    const response = await fetch(API_BASE + path, {
+      ...options,
+      headers,
+      signal: controller.signal,
+      cache: "no-store",
+      credentials: "omit"
+    });
 
-  try{
-   data = raw ? JSON.parse(raw) : {};
-  }catch{
-   data = {detail:raw || "The server returned an unreadable response."};
+    const raw = await response.text();
+    let data = {};
+
+    try {
+      data = raw ? JSON.parse(raw) : {};
+    } catch {
+      data = {detail: raw || "The server returned an unreadable response."};
+    }
+
+    if (!response.ok) {
+      let message = data.detail || data.message || data.error;
+
+      if (typeof message === "object") {
+        message = JSON.stringify(message);
+      }
+
+      throw new Error(
+        String(message || "Request failed (HTTP " + response.status + ")")
+      );
+    }
+
+    return data;
+
+  } catch (error) {
+    if (error.name === "AbortError") {
+      throw new Error("NOVA's server timed out after 60 seconds.");
+    }
+
+    if (error instanceof TypeError) {
+      throw new Error(
+        "Network connection failed. Check your internet connection and backend status."
+      );
+    }
+
+    throw error;
+
+  } finally {
+    clearTimeout(timeout);
   }
-
-  if(!response.ok){
-   const message = data.detail || data.message || data.error ||
-    "Request failed (HTTP " + response.status + ")";
-   const error = new Error(String(message));
-   error.status = response.status;
-   throw error;
-  }
-
-  return data;
-
- }catch(error){
-  if(error.name === "AbortError"){
-   throw new Error("NOVA's server timed out after 60 seconds.");
-  }
-  if(error instanceof TypeError){
-   throw new Error("Network connection failed. Check your internet connection and backend status.");
-  }
-  throw error;
- }finally{
-  clearTimeout(timeout);
- }
 }
+
 
 /* =========================================================
    GOOGLE DRIVE
