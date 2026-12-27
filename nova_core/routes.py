@@ -1406,7 +1406,7 @@ def chat(
                     )
                 )
 
-               db.commit()
+                db.commit()
 
                 background_tasks.add_task(
                     extract_and_save_memories,
