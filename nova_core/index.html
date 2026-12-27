@@ -887,6 +887,31 @@ button:hover {
   Your picture is saved on this device.
  </div>
  
+<div class="panel">
+ <div class="panel-title">Chat Background</div>
+
+ <div style="display:flex;align-items:center;gap:15px">
+  <div id="chatBgPreviewBox" style="width:110px;height:65px;border-radius:10px;overflow:hidden;background:#14243a;border:1px solid #28639b">
+   <img id="chatBgPreview" alt="Chat background preview" style="display:none;width:100%;height:100%;object-fit:cover">
+  </div>
+  <div>
+   <div class="item-text">Custom chat wallpaper</div>
+   <div class="item-meta">Choose an image from your phone Gallery.</div>
+  </div>
+ </div>
+
+ <input type="file" id="chatBgInput" class="file-input" accept="image/*">
+
+ <div class="btn-row">
+  <button class="btn primary" id="chooseChatBgBtn">Choose from Gallery</button>
+  <button class="btn danger" id="clearChatBgBtn">Reset background</button>
+ </div>
+
+ <div class="item-meta" style="margin-top:10px">
+  Saved on this device. Only appears behind chat messages.
+ </div>
+</div>
+
  </div>
   <div class="panel">
    <div class="panel-title">Workspace</div>
@@ -3052,7 +3077,7 @@ $("clearUserPfpBtn").addEventListener("click",async() => {
    URL.revokeObjectURL(userPfpObjectURL);
    userPfpObjectURL = "";
   }
-
+ 
   applyUserProfileImage("");
   toast("Your default M avatar restored.");
  }catch(error){
@@ -3061,6 +3086,159 @@ $("clearUserPfpBtn").addEventListener("click",async() => {
  }
 });
  
+/* CHAT BACKGROUND — GALLERY + INDEXEDDB */
+
+let chatBgObjectURL = "";
+
+async function saveChatBackground(blob){
+ const db = await openNOVAProfileDB();
+
+ return new Promise((resolve,reject) => {
+  const tx = db.transaction(NOVA_PFP_STORE,"readwrite");
+  tx.objectStore(NOVA_PFP_STORE).put(blob,"chatBackground");
+
+  tx.oncomplete = () => {
+   db.close();
+   resolve();
+  };
+
+  tx.onerror = () => {
+   db.close();
+   reject(tx.error);
+  };
+ });
+}
+
+async function getChatBackground(){
+ const db = await openNOVAProfileDB();
+
+ return new Promise((resolve,reject) => {
+  const tx = db.transaction(NOVA_PFP_STORE,"readonly");
+  const request = tx.objectStore(NOVA_PFP_STORE).get("chatBackground");
+
+  request.onsuccess = () => {
+   const result = request.result || null;
+   db.close();
+   resolve(result);
+  };
+
+  request.onerror = () => {
+   db.close();
+   reject(request.error);
+  };
+ });
+}
+
+async function deleteChatBackground(){
+ const db = await openNOVAProfileDB();
+
+ return new Promise((resolve,reject) => {
+  const tx = db.transaction(NOVA_PFP_STORE,"readwrite");
+  tx.objectStore(NOVA_PFP_STORE).delete("chatBackground");
+
+  tx.oncomplete = () => {
+   db.close();
+   resolve();
+  };
+
+  tx.onerror = () => {
+   db.close();
+   reject(tx.error);
+  };
+ });
+}
+
+function applyChatBackground(url){
+ const area = $("messages");
+ const preview = $("chatBgPreview");
+
+ if(url){
+  area.style.backgroundImage = `url("${url}")`;
+  area.style.backgroundSize = "cover";
+  area.style.backgroundPosition = "center";
+  area.style.backgroundRepeat = "no-repeat";
+
+  preview.src = url;
+  preview.style.display = "block";
+ }else{
+  area.style.backgroundImage = "";
+  preview.removeAttribute("src");
+  preview.style.display = "none";
+ }
+}
+
+async function loadChatBackground(){
+ try{
+  const blob = await getChatBackground();
+
+  if(blob){
+   chatBgObjectURL = URL.createObjectURL(blob);
+   applyChatBackground(chatBgObjectURL);
+  }else{
+   applyChatBackground("");
+  }
+ }catch(error){
+  console.error("Chat background loading failed:",error);
+ }
+}
+
+$("chooseChatBgBtn").addEventListener("click",() => {
+ $("chatBgInput").click();
+});
+
+$("chatBgInput").addEventListener("change",async event => {
+ const file = event.target.files?.[0];
+
+ if(!file) return;
+
+ if(!file.type.startsWith("image/")){
+  toast("Please select an image.");
+  event.target.value = "";
+  return;
+ }
+
+ if(file.size > 10 * 1024 * 1024){
+  toast("Please choose an image smaller than 10 MB.");
+  event.target.value = "";
+  return;
+ }
+
+ try{
+  await saveChatBackground(file);
+
+  const oldURL = chatBgObjectURL;
+  chatBgObjectURL = URL.createObjectURL(file);
+
+  applyChatBackground(chatBgObjectURL);
+
+  if(oldURL) URL.revokeObjectURL(oldURL);
+
+  toast("Chat background saved!");
+ }catch(error){
+  console.error(error);
+  toast("Could not save chat background.");
+ }finally{
+  event.target.value = "";
+ }
+});
+
+$("clearChatBgBtn").addEventListener("click",async() => {
+ try{
+  await deleteChatBackground();
+
+  if(chatBgObjectURL){
+   URL.revokeObjectURL(chatBgObjectURL);
+   chatBgObjectURL = "";
+  }
+
+  applyChatBackground("");
+  toast("Chat background reset!");
+ }catch(error){
+  console.error(error);
+  toast("Could not reset chat background.");
+ }
+});
+
 /* =========================================================
    STARTUP
 ========================================================= */
@@ -3106,6 +3284,7 @@ token = "";
 showLogin(true);
 loadNOVAProfilePicture();
 loadUserProfilePicture();
+loadChatBackground();
  
 // NOVA VOICE MODE BUTTON
 const voiceModeBtn = document.createElement("button");
