@@ -808,7 +808,33 @@ button:hover {
 <section class="view" id="view-settings">
  <div class="content-scroll">
   <div class="page-head"><h2>Settings</h2><p>Manage your NOVA connection and local workspace.</p></div>
+<div class="panel">
+ <div class="panel-title">NOVA Profile Picture</div>
 
+ <div style="display:flex;align-items:center;gap:15px">
+  <img
+   id="novaPfpPreview"
+   src="./190317f1e0d60d95c7738cdd3c34b0e7.jpg"
+   alt="NOVA profile picture"
+   style="width:76px;height:76px;border-radius:50%;object-fit:cover;border:1px solid #ffffff55"
+  >
+  <div>
+   <div class="item-text">Choose NOVA's picture</div>
+   <div class="item-meta">Select an image from your phone Gallery.</div>
+  </div>
+ </div>
+
+ <input type="file" id="novaPfpInput" class="file-input" accept="image/*">
+
+ <div class="btn-row">
+  <button class="btn primary" id="chooseNovaPfpBtn">Choose from Gallery</button>
+  <button class="btn danger" id="clearNovaPfpBtn">Reset picture</button>
+ </div>
+
+ <div class="item-meta" style="margin-top:10px">
+  Your selected picture is saved on this device.
+ </div>
+</div>
   <div class="panel">
    <div class="panel-title">Backend connection</div>
    <div class="item-text">API endpoint</div>
@@ -1515,7 +1541,7 @@ function addMessageElement(message,scroll=true){
   avatar = document.createElement("img");
   avatar.className = "msg-avatar";
   avatar.alt = "NOVA";
-  avatar.src = "./190317f1e0d60d95c7738cdd3c34b0e7.jpg";
+  avatar.src = novaPfpObjectURL || NOVA_DEFAULT_PFP;
  }
 
  const bubble = document.createElement("div");
@@ -2660,6 +2686,178 @@ async function speakLiveCallReply(text) {
 
 
 /* =========================================================
+   NOVA PROFILE PICTURE — GALLERY + INDEXEDDB
+========================================================= */
+
+const NOVA_PFP_DB_NAME = "nova_profile_database";
+const NOVA_PFP_STORE = "profile";
+const NOVA_DEFAULT_PFP = "./190317f1e0d60d95c7738cdd3c34b0e7.jpg";
+
+let novaPfpObjectURL = "";
+
+function openNOVAProfileDB(){
+ return new Promise((resolve,reject) => {
+  const request = indexedDB.open(NOVA_PFP_DB_NAME,1);
+
+  request.onupgradeneeded = () => {
+   const db = request.result;
+   if(!db.objectStoreNames.contains(NOVA_PFP_STORE)){
+    db.createObjectStore(NOVA_PFP_STORE);
+   }
+  };
+
+  request.onsuccess = () => resolve(request.result);
+  request.onerror = () => reject(request.error);
+ });
+}
+
+async function saveNOVAProfileImage(blob){
+ const db = await openNOVAProfileDB();
+
+ return new Promise((resolve,reject) => {
+  const tx = db.transaction(NOVA_PFP_STORE,"readwrite");
+  tx.objectStore(NOVA_PFP_STORE).put(blob,"avatar");
+
+  tx.oncomplete = () => {
+   db.close();
+   resolve();
+  };
+
+  tx.onerror = () => {
+   db.close();
+   reject(tx.error);
+  };
+ });
+}
+
+async function getNOVAProfileImage(){
+ const db = await openNOVAProfileDB();
+
+ return new Promise((resolve,reject) => {
+  const tx = db.transaction(NOVA_PFP_STORE,"readonly");
+  const request = tx.objectStore(NOVA_PFP_STORE).get("avatar");
+
+  request.onsuccess = () => {
+   const result = request.result || null;
+   db.close();
+   resolve(result);
+  };
+
+  request.onerror = () => {
+   db.close();
+   reject(request.error);
+  };
+ });
+}
+
+async function deleteNOVAProfileImage(){
+ const db = await openNOVAProfileDB();
+
+ return new Promise((resolve,reject) => {
+  const tx = db.transaction(NOVA_PFP_STORE,"readwrite");
+  tx.objectStore(NOVA_PFP_STORE).delete("avatar");
+
+  tx.oncomplete = () => {
+   db.close();
+   resolve();
+  };
+
+  tx.onerror = () => {
+   db.close();
+   reject(tx.error);
+  };
+ });
+}
+
+function applyNOVAProfileImage(url){
+ document.querySelectorAll(".nova-avatar").forEach(img => {
+  img.src = url;
+ });
+
+ document.querySelectorAll(".message.assistant .msg-avatar").forEach(img => {
+  if(img.tagName === "IMG"){
+   img.src = url;
+  }
+ });
+
+ const preview = $("novaPfpPreview");
+ if(preview) preview.src = url;
+}
+
+async function loadNOVAProfilePicture(){
+ try{
+  const blob = await getNOVAProfileImage();
+
+  if(blob){
+   novaPfpObjectURL = URL.createObjectURL(blob);
+   applyNOVAProfileImage(novaPfpObjectURL);
+  }else{
+   applyNOVAProfileImage(NOVA_DEFAULT_PFP);
+  }
+ }catch(error){
+  console.error("NOVA profile image loading failed:",error);
+  toast("Could not load saved NOVA picture.");
+ }
+}
+
+$("chooseNovaPfpBtn").addEventListener("click",() => {
+ $("novaPfpInput").click();
+});
+
+$("novaPfpInput").addEventListener("change",async event => {
+ const file = event.target.files?.[0];
+
+ if(!file) return;
+
+ if(!file.type.startsWith("image/")){
+  toast("Please select an image.");
+  event.target.value = "";
+  return;
+ }
+
+ if(file.size > 10 * 1024 * 1024){
+  toast("Please choose an image smaller than 10 MB.");
+  event.target.value = "";
+  return;
+ }
+
+ try{
+  await saveNOVAProfileImage(file);
+
+  const oldURL = novaPfpObjectURL;
+  novaPfpObjectURL = URL.createObjectURL(file);
+
+  applyNOVAProfileImage(novaPfpObjectURL);
+
+  if(oldURL) URL.revokeObjectURL(oldURL);
+
+  toast("NOVA profile picture saved!");
+ }catch(error){
+  console.error("NOVA profile picture save failed:",error);
+  toast("Could not save picture. Check browser storage.");
+ }finally{
+  event.target.value = "";
+ }
+});
+
+$("clearNovaPfpBtn").addEventListener("click",async() => {
+ try{
+  await deleteNOVAProfileImage();
+
+  if(novaPfpObjectURL){
+   URL.revokeObjectURL(novaPfpObjectURL);
+   novaPfpObjectURL = "";
+  }
+
+  applyNOVAProfileImage(NOVA_DEFAULT_PFP);
+  toast("Default NOVA picture restored.");
+ }catch(error){
+  console.error(error);
+  toast("Could not reset NOVA picture.");
+ }
+});
+
+/* =========================================================
    STARTUP
 ========================================================= */
 
@@ -2702,7 +2900,8 @@ window.addEventListener("unhandledrejection",event => {
 
 token = "";
 showLogin(true);
-
+loadNOVAProfilePicture();
+ 
 // NOVA VOICE MODE BUTTON
 const voiceModeBtn = document.createElement("button");
 
