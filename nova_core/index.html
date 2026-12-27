@@ -1498,24 +1498,25 @@ function addMessageElement(message,scroll=true){
  const row = document.createElement("div");
  row.className = "message " + role;
 
- const avatar = document.createElement("div");
- avatar.className = "msg-avatar";
- avatar.textContent = role === "user" ? "M" : "N";
-
  const body = document.createElement("div");
  body.className = "msg-body";
 
- const avatar = document.createElement("img");
+ const name = document.createElement("div");
+ name.className = "msg-name";
+ name.textContent = role === "user" ? "Master" : "NOVA";
 
-if (role === "user") {
-    avatar.className = "msg-avatar";
-    avatar.alt = "M";
-    avatar.src = ""; // Your avatar can be added later
-} else {
-    avatar.className = "msg-avatar nova-pfp";
-    avatar.alt = "NOVA";
-    avatar.src = "./190317f1e0d60d95c7738cdd3c34b0e7.jpg";
-}
+ let avatar;
+
+ if(role === "user"){
+  avatar = document.createElement("div");
+  avatar.className = "msg-avatar";
+  avatar.textContent = "M";
+ }else{
+  avatar = document.createElement("img");
+  avatar.className = "msg-avatar";
+  avatar.alt = "NOVA";
+  avatar.src = "./190317f1e0d60d95c7738cdd3c34b0e7.jpg";
+ }
 
  const bubble = document.createElement("div");
  bubble.className = "bubble";
