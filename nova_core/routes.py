@@ -585,15 +585,88 @@ def get_conversation_history(db: Session):
         })
 
     return history
- history.append({
-            "role": role,
-            "parts": [{"text": item.content}],
-        })
 
-    return history
-  
+
 def generate_with_openrouter(system_instruction, history):
     api_key = os.getenv("OPENROUTER_API_KEY")
+
+    if not api_key:
+        raise RuntimeError("OpenRouter API key is missing.")
+
+    messages = [
+        {
+            "role": "system",
+            "content": system_instruction,
+        }
+    ]
+
+    for item in history:
+        role = (
+            "assistant"
+            if item["role"] == "model"
+            else "user"
+        )
+
+        content = "\n".join(
+            part.get("text", "")
+            for part in item.get("parts", [])
+        )
+
+        if content:
+            messages.append({
+                "role": role,
+                "content": content,
+            })
+
+    payload = {
+        "model": "openrouter/free",
+        "messages": messages,
+        "max_tokens": 2048,
+    }
+
+    req = urllib.request.Request(
+        "https://openrouter.ai/api/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "X-OpenRouter-Title": "NOVA",
+        },
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=60) as response:
+            data = json.loads(
+                response.read().decode("utf-8")
+            )
+
+    except urllib.error.HTTPError as exc:
+        error_body = exc.read().decode(
+            "utf-8", errors="replace"
+        )[:500]
+
+        raise RuntimeError(
+            f"OpenRouter HTTP {exc.code}: {error_body}"
+        ) from exc
+
+    except urllib.error.URLError as exc:
+        raise RuntimeError(
+            f"OpenRouter connection error: {exc.reason}"
+        ) from exc
+
+    reply = (
+        data.get("choices", [{}])[0]
+        .get("message", {})
+        .get("content")
+    )
+
+    if not isinstance(reply, str) or not reply.strip():
+        raise RuntimeError(
+            "OpenRouter returned an empty response."
+        )
+
+    return reply.strip()
 
     if not api_key:
         raise RuntimeError("OpenRouter API key is missing.")
