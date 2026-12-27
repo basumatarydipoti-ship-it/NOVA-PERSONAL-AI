@@ -861,7 +861,33 @@ button:hover {
     Backups contain server-side chat records and AI memories. Browser-only project files and local notes are not included. Restoring merges backed-up records into the server database.
    </div>
   </div>
+<div class="panel">
+ <div class="panel-title">Your Profile Picture</div>
 
+ <div style="display:flex;align-items:center;gap:15px">
+  <div id="userPfpPreviewBox" style="width:76px;height:76px;border-radius:50%;overflow:hidden;background:#14243a;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:bold">
+   <span id="userPfpPreviewLetter">M</span>
+   <img id="userPfpPreview" alt="Your profile picture" style="display:none;width:100%;height:100%;object-fit:cover">
+  </div>
+
+  <div>
+   <div class="item-text">Your picture</div>
+   <div class="item-meta">Choose a photo from your phone Gallery.</div>
+  </div>
+ </div>
+
+ <input type="file" id="userPfpInput" class="file-input" accept="image/*">
+
+ <div class="btn-row">
+  <button class="btn primary" id="chooseUserPfpBtn">Choose from Gallery</button>
+  <button class="btn danger" id="clearUserPfpBtn">Reset picture</button>
+ </div>
+
+ <div class="item-meta" style="margin-top:10px">
+  Your picture is saved on this device.
+ </div>
+ 
+ </div>
   <div class="panel">
    <div class="panel-title">Workspace</div>
    <div class="item-text">Your chats, browser memories and project files are stored in this browser's local storage. Your login token is held in memory only and is not saved.</div>
@@ -1534,9 +1560,17 @@ function addMessageElement(message,scroll=true){
  let avatar;
 
  if(role === "user"){
-  avatar = document.createElement("div");
-  avatar.className = "msg-avatar";
-  avatar.textContent = "M";
+  if(userPfpObjectURL){
+   avatar = document.createElement("img");
+   avatar.src = userPfpObjectURL;
+   avatar.alt = "Your profile picture";
+   avatar.className = "msg-avatar";
+   avatar.style.objectFit = "cover";
+  }else{
+   avatar = document.createElement("div");
+   avatar.className = "msg-avatar";
+   avatar.textContent = "M";
+  }
  }else{
   avatar = document.createElement("img");
   avatar.className = "msg-avatar";
@@ -1567,7 +1601,6 @@ function addMessageElement(message,scroll=true){
 
  if(scroll) area.scrollTop = area.scrollHeight;
 }
-
  
 function showTyping(){
  const area = $("messages");
@@ -2856,7 +2889,181 @@ $("clearNovaPfpBtn").addEventListener("click",async() => {
   toast("Could not reset NOVA picture.");
  }
 });
+toast("Could not reset NOVA picture.");
+ }
+});
+ 
+/* =========================================================
+   USER PROFILE PICTURE — GALLERY + INDEXEDDB
+========================================================= */
 
+let userPfpObjectURL = "";
+
+async function saveUserProfileImage(blob){
+ const db = await openNOVAProfileDB();
+
+ return new Promise((resolve,reject) => {
+  const tx = db.transaction(NOVA_PFP_STORE,"readwrite");
+  tx.objectStore(NOVA_PFP_STORE).put(blob,"userAvatar");
+
+  tx.oncomplete = () => {
+   db.close();
+   resolve();
+  };
+
+  tx.onerror = () => {
+   db.close();
+   reject(tx.error);
+  };
+ });
+}
+
+async function getUserProfileImage(){
+ const db = await openNOVAProfileDB();
+
+ return new Promise((resolve,reject) => {
+  const tx = db.transaction(NOVA_PFP_STORE,"readonly");
+  const request = tx.objectStore(NOVA_PFP_STORE).get("userAvatar");
+
+  request.onsuccess = () => {
+   const result = request.result || null;
+   db.close();
+   resolve(result);
+  };
+
+  request.onerror = () => {
+   db.close();
+   reject(request.error);
+  };
+ });
+}
+
+async function deleteUserProfileImage(){
+ const db = await openNOVAProfileDB();
+
+ return new Promise((resolve,reject) => {
+  const tx = db.transaction(NOVA_PFP_STORE,"readwrite");
+  tx.objectStore(NOVA_PFP_STORE).delete("userAvatar");
+
+  tx.oncomplete = () => {
+   db.close();
+   resolve();
+  };
+
+  tx.onerror = () => {
+   db.close();
+   reject(tx.error);
+  };
+ });
+}
+
+function applyUserProfileImage(url){
+ const preview = $("userPfpPreview");
+ const letter = $("userPfpPreviewLetter");
+
+ if(url){
+  preview.src = url;
+  preview.style.display = "block";
+  letter.style.display = "none";
+ }else{
+  preview.removeAttribute("src");
+  preview.style.display = "none";
+  letter.style.display = "block";
+ }
+
+ document.querySelectorAll(".message.user .msg-avatar").forEach(avatar => {
+  if(url){
+   if(avatar.tagName !== "IMG"){
+    const img = document.createElement("img");
+    img.className = avatar.className;
+    img.style.objectFit = "cover";
+    img.src = url;
+    avatar.replaceWith(img);
+   }else{
+    avatar.src = url;
+   }
+  }else if(avatar.tagName === "IMG"){
+   const div = document.createElement("div");
+   div.className = avatar.className;
+   div.textContent = "M";
+   avatar.replaceWith(div);
+  }
+ });
+}
+
+async function loadUserProfilePicture(){
+ try{
+  const blob = await getUserProfileImage();
+
+  if(blob){
+   userPfpObjectURL = URL.createObjectURL(blob);
+   applyUserProfileImage(userPfpObjectURL);
+  }else{
+   applyUserProfileImage("");
+  }
+ }catch(error){
+  console.error("User profile picture loading failed:",error);
+  toast("Could not load your saved picture.");
+ }
+}
+
+$("chooseUserPfpBtn").addEventListener("click",() => {
+ $("userPfpInput").click();
+});
+
+$("userPfpInput").addEventListener("change",async event => {
+ const file = event.target.files?.[0];
+
+ if(!file) return;
+
+ if(!file.type.startsWith("image/")){
+  toast("Please select an image.");
+  event.target.value = "";
+  return;
+ }
+
+ if(file.size > 10 * 1024 * 1024){
+  toast("Please choose an image smaller than 10 MB.");
+  event.target.value = "";
+  return;
+ }
+
+ try{
+  await saveUserProfileImage(file);
+
+  const oldURL = userPfpObjectURL;
+  userPfpObjectURL = URL.createObjectURL(file);
+
+  applyUserProfileImage(userPfpObjectURL);
+
+  if(oldURL) URL.revokeObjectURL(oldURL);
+
+  toast("Your profile picture saved!");
+ }catch(error){
+  console.error("User profile picture save failed:",error);
+  toast("Could not save your picture.");
+ }finally{
+  event.target.value = "";
+ }
+});
+
+$("clearUserPfpBtn").addEventListener("click",async() => {
+ try{
+  await deleteUserProfileImage();
+
+  if(userPfpObjectURL){
+   URL.revokeObjectURL(userPfpObjectURL);
+   userPfpObjectURL = "";
+  }
+
+  applyUserProfileImage("");
+  toast("Your default M avatar restored.");
+ }catch(error){
+  console.error(error);
+  toast("Could not reset your picture.");
+ }
+});
+ 
 /* =========================================================
    STARTUP
 ========================================================= */
@@ -2901,6 +3108,7 @@ window.addEventListener("unhandledrejection",event => {
 token = "";
 showLogin(true);
 loadNOVAProfilePicture();
+loadUserProfilePicture();
  
 // NOVA VOICE MODE BUTTON
 const voiceModeBtn = document.createElement("button");
