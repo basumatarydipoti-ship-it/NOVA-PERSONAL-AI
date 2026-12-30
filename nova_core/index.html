@@ -1316,6 +1316,7 @@ img.nova-header-mark{
  <div class="item-meta" style="margin-top:7px">Daily check-in: 7:00 AM · Workout reminder: 1:00 PM (India time). You can turn notifications off any time in your phone settings.</div>
  <div class="btn-row">
   <button class="btn primary" id="enableNovaPushBtn">Enable NOVA notifications</button>
+  <button class="btn" id="testNovaPushBtn" disabled>Send test notification</button>
  </div>
  <div class="item-meta" id="novaPushStatus" style="margin-top:8px">Notifications are not enabled on this device yet.</div>
 </div>
@@ -2454,6 +2455,7 @@ async function enableNovaPush(){
 
   status.textContent = "Enabled on this device. NOVA can now send scheduled notifications.";
   button.textContent = "Notifications enabled";
+  $("testNovaPushBtn").disabled = false;
   toast("NOVA notifications enabled.");
  }catch(error){
   console.error("NOVA push setup failed:", error);
@@ -2464,6 +2466,23 @@ async function enableNovaPush(){
 }
 
 $("enableNovaPushBtn")?.addEventListener("click", enableNovaPush);
+
+async function testNovaPush(){
+ const button = $("testNovaPushBtn");
+ button.disabled = true;
+ button.textContent = "Sending...";
+ try{
+  await api("/push/test",{method:"POST"});
+  toast("Test notification sent.");
+ }catch(error){
+  toast("Push test failed: " + error.message);
+ }finally{
+  button.disabled = false;
+  button.textContent = "Send test notification";
+ }
+}
+$("testNovaPushBtn")?.addEventListener("click", testNovaPush);
+
 
 /* =========================================================
    LOGIN AND AUTHENTICATION

@@ -2350,6 +2350,52 @@ def remove_push_subscription(
     return {"status": "unsubscribed"}
 
 
+@router.post("/push/test", dependencies=[Depends(verify_session)])
+def send_push_test(
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    vapid_private = os.getenv("NOVA_VAPID_PRIVATE_KEY", "").strip()
+    vapid_email = os.getenv("NOVA_VAPID_CLAIMS_EMAIL", "").strip()
+    if not vapid_private or not vapid_email:
+        raise HTTPException(status_code=503, detail="Push delivery is not configured.")
+    subscriptions = db.scalars(
+        select(PushSubscription).where(PushSubscription.owner_id == owner_id)
+    ).all()
+    if not subscriptions:
+        raise HTTPException(status_code=404, detail="No notification subscription found for this device.")
+
+    payload = json.dumps({
+        "title": "NOVA is connected ✨",
+        "body": "Push notifications are working, Master. I'll see you at 7 AM and 1 PM. ❤️",
+        "tag": "nova-push-test",
+        "url": "/",
+    })
+    delivered = 0
+    for subscription in subscriptions:
+        try:
+            webpush(
+                subscription_info={
+                    "endpoint": subscription.endpoint,
+                    "keys": {"p256dh": subscription.p256dh, "auth": subscription.auth},
+                },
+                data=payload,
+                vapid_private_key=vapid_private,
+                vapid_claims={"sub": vapid_email},
+                timeout=10,
+            )
+            delivered += 1
+        except WebPushException as exc:
+            print("NOVA PUSH TEST ERROR:", repr(exc))
+            status_code = getattr(getattr(exc, "response", None), "status_code", None)
+            if status_code in (404, 410):
+                db.delete(subscription)
+    db.commit()
+    if not delivered:
+        raise HTTPException(status_code=502, detail="Push test could not be delivered.")
+    return {"status": "sent", "delivered": delivered}
+
+
 # ==========================================
 # SCHEDULED PROACTIVE PUSH DELIVERY
 # ==========================================
