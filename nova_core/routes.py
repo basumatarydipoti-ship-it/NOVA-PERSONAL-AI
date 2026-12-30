@@ -318,6 +318,32 @@ class AgentUpdateSheetRequest(BaseModel):
 class AgentDriveFolderRequest(BaseModel):
     folder_id: str | None = None
 
+class AgentCreateSlidesRequest(BaseModel):
+    title: str
+    content: str
+
+
+class AgentAppendSlideRequest(BaseModel):
+    presentation_id: str
+    title: str
+    content: str
+
+
+class AgentDriveRenameRequest(BaseModel):
+    file_id: str
+    new_name: str
+
+
+class AgentDriveMoveRequest(BaseModel):
+    file_id: str
+    folder_id: str
+
+
+class AgentDriveUploadTextRequest(BaseModel):
+    filename: str
+    content: str
+    mime_type: str = "text/plain"
+
 # ==========================================
 # CONFIGURATION
 # ==========================================
@@ -4790,3 +4816,399 @@ def live_call(
         status_code=502,
         detail="Live Call request failed. Check Render logs.",
     )
+
+
+
+# ==========================================
+# AUTONOMOUS AGENT: GOOGLE WORKSPACE WRITES
+# ==========================================
+
+def _get_running_agent_step(db: Session, task_id: int):
+    task = db.scalar(
+        select(AgentTask)
+        .where(AgentTask.id == task_id)
+        .with_for_update()
+    )
+    if task is None:
+        raise HTTPException(status_code=404, detail="Agent task not found.")
+    if task.status != "running":
+        raise HTTPException(
+            status_code=409,
+            detail="Task must be approved and running before using tools.",
+        )
+
+    active_step = db.scalar(
+        select(AgentTaskStep)
+        .where(
+            AgentTaskStep.task_id == task_id,
+            AgentTaskStep.status == "running",
+        )
+        .with_for_update()
+    )
+    if active_step is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Start an approved task step before using a tool.",
+        )
+    return task, active_step
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/create-slides",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_create_slides(
+    task_id: int,
+    request: AgentCreateSlidesRequest,
+    db: Session = Depends(get_database),
+):
+    title = request.title.strip()
+    slide_text = request.content.strip()
+    if not title or len(title) > 200:
+        raise HTTPException(status_code=400, detail="Presentation title must contain 1 to 200 characters.")
+    if not slide_text or len(slide_text) > 12000:
+        raise HTTPException(status_code=400, detail="Initial slide content must contain 1 to 12,000 characters.")
+
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, drive_service = get_google_connection(db)
+        credentials = Credentials.from_authorized_user_info(
+            json.loads(connection.credentials_json),
+            scopes=GOOGLE_SCOPES,
+        )
+        if credentials.expired and credentials.refresh_token:
+            credentials.refresh(GoogleRequest())
+            connection.credentials_json = credentials.to_json()
+
+        slides_service = build(
+            "slides", "v1", credentials=credentials, cache_discovery=False
+        )
+        presentation = slides_service.presentations().create(
+            body={"title": title}
+        ).execute()
+        presentation_id = presentation.get("presentationId")
+        slide_ids = [
+            slide.get("objectId")
+            for slide in presentation.get("slides", [])
+            if slide.get("objectId")
+        ]
+        if not presentation_id or not slide_ids:
+            raise RuntimeError("Google Slides did not return a presentation and initial slide.")
+
+        shape_id = "nova_text_" + secrets.token_hex(8)
+        slides_service.presentations().batchUpdate(
+            presentationId=presentation_id,
+            body={"requests": [
+                {"createShape": {
+                    "objectId": shape_id,
+                    "shapeType": "TEXT_BOX",
+                    "elementProperties": {
+                        "pageObjectId": slide_ids[0],
+                        "size": {
+                            "width": {"magnitude": 600, "unit": "PT"},
+                            "height": {"magnitude": 300, "unit": "PT"},
+                        },
+                        "transform": {
+                            "scaleX": 1, "scaleY": 1,
+                            "translateX": 40, "translateY": 50,
+                            "unit": "PT",
+                        },
+                    },
+                }},
+                {"insertText": {
+                    "objectId": shape_id,
+                    "text": slide_text,
+                    "insertionIndex": 0,
+                }},
+            ]},
+        ).execute()
+
+        url = "https://docs.google.com/presentation/d/" + presentation_id + "/edit"
+        result = {
+            "tool": "google_drive.create_slides",
+            "presentation_id": presentation_id,
+            "title": title,
+            "url": url,
+            "initial_slide_id": slide_ids[0],
+            "status": "created",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {
+            **result,
+            "task_id": task.id,
+            "step_id": active_step.id,
+            "approval_required": True,
+            "task_was_approved": True,
+        }
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE SLIDES CREATE ERROR:", repr(exc))
+        raise HTTPException(
+            status_code=502,
+            detail="Google Slides creation failed. Check Drive connection and presentation permissions.",
+        )
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/append-slide",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_append_slide(
+    task_id: int,
+    request: AgentAppendSlideRequest,
+    db: Session = Depends(get_database),
+):
+    presentation_id = request.presentation_id.strip()
+    slide_title = request.title.strip()
+    slide_text = request.content.strip()
+    if not presentation_id or len(presentation_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid presentation ID is required.")
+    if not slide_title or len(slide_title) > 200:
+        raise HTTPException(status_code=400, detail="Slide title must contain 1 to 200 characters.")
+    if not slide_text or len(slide_text) > 12000:
+        raise HTTPException(status_code=400, detail="Slide content must contain 1 to 12,000 characters.")
+
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, drive_service = get_google_connection(db)
+        metadata = drive_service.files().get(
+            fileId=presentation_id, fields="id,name,mimeType"
+        ).execute()
+        if metadata.get("mimeType") != "application/vnd.google-apps.presentation":
+            raise HTTPException(status_code=415, detail="The selected file is not a Google Slides presentation.")
+
+        credentials = Credentials.from_authorized_user_info(
+            json.loads(connection.credentials_json),
+            scopes=GOOGLE_SCOPES,
+        )
+        if credentials.expired and credentials.refresh_token:
+            credentials.refresh(GoogleRequest())
+            connection.credentials_json = credentials.to_json()
+
+        slides_service = build(
+            "slides", "v1", credentials=credentials, cache_discovery=False
+        )
+        slide_id = "nova_slide_" + secrets.token_hex(8)
+        title_shape_id = "nova_title_" + secrets.token_hex(8)
+        body_shape_id = "nova_body_" + secrets.token_hex(8)
+        requests = [
+            {"createSlide": {
+                "objectId": slide_id,
+                "slideLayoutReference": {"predefinedLayout": "BLANK"},
+            }},
+            {"createShape": {
+                "objectId": title_shape_id,
+                "shapeType": "TEXT_BOX",
+                "elementProperties": {
+                    "pageObjectId": slide_id,
+                    "size": {"width": {"magnitude": 620, "unit": "PT"}, "height": {"magnitude": 55, "unit": "PT"}},
+                    "transform": {"scaleX": 1, "scaleY": 1, "translateX": 35, "translateY": 25, "unit": "PT"},
+                },
+            }},
+            {"insertText": {"objectId": title_shape_id, "text": slide_title, "insertionIndex": 0}},
+            {"createShape": {
+                "objectId": body_shape_id,
+                "shapeType": "TEXT_BOX",
+                "elementProperties": {
+                    "pageObjectId": slide_id,
+                    "size": {"width": {"magnitude": 620, "unit": "PT"}, "height": {"magnitude": 340, "unit": "PT"}},
+                    "transform": {"scaleX": 1, "scaleY": 1, "translateX": 35, "translateY": 100, "unit": "PT"},
+                },
+            }},
+            {"insertText": {"objectId": body_shape_id, "text": slide_text, "insertionIndex": 0}},
+        ]
+        slides_service.presentations().batchUpdate(
+            presentationId=presentation_id, body={"requests": requests}
+        ).execute()
+
+        url = "https://docs.google.com/presentation/d/" + presentation_id + "/edit"
+        result = {
+            "tool": "google_drive.append_slide",
+            "presentation_id": presentation_id,
+            "presentation_name": metadata.get("name"),
+            "slide_id": slide_id,
+            "slide_title": slide_title,
+            "url": url,
+            "status": "slide_added",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE SLIDES EDIT ERROR:", repr(exc))
+        raise HTTPException(
+            status_code=502,
+            detail="Google Slides update failed. Check Drive connection and presentation permissions.",
+        )
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/rename",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_rename(
+    task_id: int,
+    request: AgentDriveRenameRequest,
+    db: Session = Depends(get_database),
+):
+    file_id = request.file_id.strip()
+    new_name = request.new_name.strip()
+    if not file_id or len(file_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid Drive file ID is required.")
+    if not new_name or len(new_name) > 255 or "/" in new_name or "\\" in new_name:
+        raise HTTPException(status_code=400, detail="File name must contain 1 to 255 characters and cannot contain path separators.")
+
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, service = get_google_connection(db)
+        metadata = service.files().get(
+            fileId=file_id, fields="id,name,mimeType,webViewLink"
+        ).execute()
+        updated = service.files().update(
+            fileId=file_id,
+            body={"name": new_name},
+            fields="id,name,mimeType,webViewLink",
+        ).execute()
+        result = {
+            "tool": "google_drive.rename_file",
+            "file_id": updated.get("id"),
+            "previous_name": metadata.get("name"),
+            "name": updated.get("name"),
+            "mime_type": updated.get("mimeType"),
+            "url": updated.get("webViewLink"),
+            "status": "renamed",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE DRIVE RENAME ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Drive file rename failed. Check file permissions.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/move",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_move(
+    task_id: int,
+    request: AgentDriveMoveRequest,
+    db: Session = Depends(get_database),
+):
+    file_id = request.file_id.strip()
+    folder_id = request.folder_id.strip()
+    if not file_id or len(file_id) > 255 or not folder_id or len(folder_id) > 255:
+        raise HTTPException(status_code=400, detail="Valid file and destination folder IDs are required.")
+    if file_id == folder_id:
+        raise HTTPException(status_code=400, detail="A folder cannot be moved into itself.")
+
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, service = get_google_connection(db)
+        file_metadata = service.files().get(
+            fileId=file_id, fields="id,name,mimeType,parents,webViewLink"
+        ).execute()
+        folder_metadata = service.files().get(
+            fileId=folder_id, fields="id,name,mimeType"
+        ).execute()
+        if folder_metadata.get("mimeType") != "application/vnd.google-apps.folder":
+            raise HTTPException(status_code=415, detail="Destination must be a Google Drive folder.")
+
+        old_parents = file_metadata.get("parents", [])
+        if folder_id in old_parents:
+            raise HTTPException(status_code=409, detail="File is already in the requested folder.")
+        update_args = {
+            "fileId": file_id,
+            "addParents": folder_id,
+            "fields": "id,name,mimeType,parents,webViewLink",
+        }
+        if old_parents:
+            update_args["removeParents"] = ",".join(old_parents)
+        updated = service.files().update(**update_args).execute()
+        result = {
+            "tool": "google_drive.move_file",
+            "file_id": updated.get("id"),
+            "name": updated.get("name"),
+            "previous_parent_ids": old_parents,
+            "parent_ids": updated.get("parents", []),
+            "destination_folder": folder_metadata.get("name"),
+            "url": updated.get("webViewLink"),
+            "status": "moved",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE DRIVE MOVE ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Drive file move failed. Check file and folder permissions.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/upload-text",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_upload_text(
+    task_id: int,
+    request: AgentDriveUploadTextRequest,
+    db: Session = Depends(get_database),
+):
+    filename = request.filename.strip()
+    file_content = request.content
+    allowed_types = {
+        "text/plain", "text/markdown", "text/csv", "application/json"
+    }
+    if not filename or len(filename) > 200 or "/" in filename or "\\" in filename:
+        raise HTTPException(status_code=400, detail="File name must contain 1 to 200 characters and cannot contain path separators.")
+    if request.mime_type not in allowed_types:
+        raise HTTPException(status_code=415, detail="Only TXT, Markdown, CSV and JSON text uploads are supported.")
+    if not file_content or len(file_content.encode("utf-8")) > 1_000_000:
+        raise HTTPException(status_code=413, detail="Text upload must contain 1 byte to 1 MB.")
+
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, service = get_google_connection(db)
+        media = MediaIoBaseUpload(
+            io.BytesIO(file_content.encode("utf-8")),
+            mimetype=request.mime_type,
+            resumable=False,
+        )
+        created = service.files().create(
+            body={"name": filename, "mimeType": request.mime_type},
+            media_body=media,
+            fields="id,name,mimeType,size,webViewLink",
+        ).execute()
+        result = {
+            "tool": "google_drive.upload_text_file",
+            "file_id": created.get("id"),
+            "name": created.get("name"),
+            "mime_type": created.get("mimeType"),
+            "size": created.get("size"),
+            "url": created.get("webViewLink"),
+            "status": "uploaded",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE DRIVE UPLOAD ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Drive text upload failed. Check the Drive connection and available storage.")
