@@ -302,6 +302,10 @@ class AgentCreateDocRequest(BaseModel):
     title: str
     content: str
 
+class AgentEditDocRequest(BaseModel):
+    document_id: str
+    content: str
+
 class AgentDriveFolderRequest(BaseModel):
     folder_id: str | None = None
 
@@ -2952,6 +2956,153 @@ def agent_google_drive_read_sheet(
         raise HTTPException(
             status_code=502,
             detail="Google Sheets export failed. Check the Drive connection and spreadsheet permissions.",
+        )
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/append-doc",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_append_doc(
+    task_id: int,
+    request: AgentEditDocRequest,
+    db: Session = Depends(get_database),
+):
+    document_id = request.document_id.strip()
+    content = request.content.strip()
+    if not document_id or len(document_id) > 255:
+        raise HTTPException(
+            status_code=400,
+            detail="A valid Google Docs document ID is required.",
+        )
+    if not content or len(content) > 20000:
+        raise HTTPException(
+            status_code=400,
+            detail="Text to append must contain 1 to 20,000 characters.",
+        )
+
+    task = db.scalar(
+        select(AgentTask)
+        .where(AgentTask.id == task_id)
+        .with_for_update()
+    )
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Agent task not found.",
+        )
+    if task.status != "running":
+        raise HTTPException(
+            status_code=409,
+            detail="Task must be explicitly approved and running before editing a document.",
+        )
+
+    active_step = db.scalar(
+        select(AgentTaskStep)
+        .where(
+            AgentTaskStep.task_id == task_id,
+            AgentTaskStep.status == "running",
+        )
+        .with_for_update()
+    )
+    if active_step is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Start an approved task step before using this tool.",
+        )
+
+    try:
+        connection, drive_service = get_google_connection(db)
+        metadata = drive_service.files().get(
+            fileId=document_id,
+            fields="id,name,mimeType",
+        ).execute()
+        if metadata.get("mimeType") != "application/vnd.google-apps.document":
+            raise HTTPException(
+                status_code=415,
+                detail="The selected Drive file is not a native Google Doc.",
+            )
+
+        credentials = Credentials.from_authorized_user_info(
+            json.loads(connection.credentials_json),
+            scopes=GOOGLE_SCOPES,
+        )
+        if credentials.expired and credentials.refresh_token:
+            credentials.refresh(GoogleRequest())
+            connection.credentials_json = credentials.to_json()
+
+        docs_service = build(
+            "docs",
+            "v1",
+            credentials=credentials,
+            cache_discovery=False,
+        )
+        document = docs_service.documents().get(
+            documentId=document_id
+        ).execute()
+        body_content = document.get("body", {}).get("content", [])
+        end_index = max(
+            (
+                element.get("endIndex", 1)
+                for element in body_content
+            ),
+            default=1,
+        )
+        insert_index = max(1, end_index - 1)
+        docs_service.documents().batchUpdate(
+            documentId=document_id,
+            body={
+                "requests": [
+                    {
+                        "insertText": {
+                            "location": {"index": insert_index},
+                            "text": "\n" + content,
+                        }
+                    }
+                ]
+            },
+        ).execute()
+
+        document_url = (
+            "https://docs.google.com/document/d/"
+            + document_id
+            + "/edit"
+        )
+        active_step.result = json.dumps(
+            {
+                "tool": "google_drive.append_doc",
+                "document_id": document_id,
+                "title": metadata.get("name"),
+                "url": document_url,
+                "status": "updated",
+                "edit_mode": "append",
+            },
+            ensure_ascii=False,
+        )
+        db.commit()
+
+        return {
+            "task_id": task.id,
+            "step_id": active_step.id,
+            "document_id": document_id,
+            "title": metadata.get("name"),
+            "url": document_url,
+            "status": "updated",
+            "edit_mode": "append",
+            "characters_appended": len(content),
+            "approval_required": True,
+            "task_was_approved": True,
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE DOC EDIT ERROR:", repr(exc))
+        raise HTTPException(
+            status_code=502,
+            detail="Google Doc update failed. Check the Drive connection and document permissions.",
         )
 
 
