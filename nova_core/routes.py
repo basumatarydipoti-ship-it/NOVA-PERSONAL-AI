@@ -7313,6 +7313,11 @@ def run_next_agent_step(
         "description": started["description"],
         "step_status": "running",
         "proposal": proposal,
+        "proposal_hash": (
+            _validate_agent_action_proposal(proposal)
+            if proposal.get("tool_key") is not None
+            else None
+        ),
         "approval_required": True,
         "execution_performed": False,
         "next_endpoint": (
