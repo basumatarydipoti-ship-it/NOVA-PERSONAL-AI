@@ -2,28 +2,15 @@ package com.nova.screencontrol
 
 import android.graphics.Bitmap
 
-/**
- * In-memory handoff for the latest user-approved screen frame.
- * Frames are not uploaded or persisted in this initial milestone.
- */
+/** Latest user-approved frame; upload happens only after an explicit button press. */
 object ScreenFrameStore {
-    @Volatile
-    private var frame: Bitmap? = null
-
-    @Synchronized
-    fun replace(next: Bitmap) {
-        val previous = frame
-        frame = next
-        if (previous != null && previous !== next && !previous.isRecycled) {
-            previous.recycle()
-        }
+    @Volatile private var frame: Bitmap? = null
+    @Volatile private var capturedAt: Long = 0L
+    @Synchronized fun replace(next: Bitmap) {
+        val previous = frame; frame = next; capturedAt = System.currentTimeMillis()
+        if (previous != null && previous !== next && !previous.isRecycled) previous.recycle()
     }
-
     fun latest(): Bitmap? = frame
-
-    @Synchronized
-    fun clear() {
-        frame?.let { if (!it.isRecycled) it.recycle() }
-        frame = null
-    }
+    fun latestCapturedAt(): Long = capturedAt
+    @Synchronized fun clear() { frame?.let { if (!it.isRecycled) it.recycle() }; frame = null; capturedAt = 0L }
 }
