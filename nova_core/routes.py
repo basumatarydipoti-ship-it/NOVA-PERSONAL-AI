@@ -160,6 +160,28 @@ class AgentTask(Base):
     )
 
 
+class AgentTaskStep(Base):
+    __tablename__ = "nova_agent_task_steps"
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True
+    )
+    task_id: Mapped[int] = mapped_column(
+        Integer, nullable=False, index=True
+    )
+    step_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(30), nullable=False, default="pending"
+    )
+    result: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+
 class GoogleDriveConnection(Base):
     __tablename__ = "nova_google_drive"
 
@@ -2054,6 +2076,28 @@ def create_agent_task(
             status="planned",
         )
         db.add(task)
+        db.flush()
+
+        # Persist numbered plan items as independently trackable steps.
+        # Section headings and prose remain in the original plan text.
+        step_lines = []
+        for line in plan.splitlines():
+            match = re.match(r"^\s*(\d+)[.)]\s+(.+?)\s*$", line)
+            if match:
+                description = match.group(2).strip()
+                if description:
+                    step_lines.append((int(match.group(1)), description))
+
+        for step_number, description in step_lines[:30]:
+            db.add(
+                AgentTaskStep(
+                    task_id=task.id,
+                    step_number=step_number,
+                    description=description,
+                    status="pending",
+                )
+            )
+
         db.commit()
         db.refresh(task)
 
@@ -2062,6 +2106,15 @@ def create_agent_task(
             "goal": task.goal,
             "plan": task.plan,
             "status": task.status,
+            "step_count": len(step_lines[:30]),
+            "steps": [
+                {
+                    "step_number": number,
+                    "description": description,
+                    "status": "pending",
+                }
+                for number, description in step_lines[:30]
+            ],
             "created_at": task.created_at.isoformat(),
             "executed": False,
         }
@@ -2099,6 +2152,47 @@ def list_agent_tasks(
             }
             for task in tasks
         ]
+    }
+
+
+@router.get(
+    "/agent/tasks/{task_id}",
+    dependencies=[Depends(verify_session)],
+)
+def get_agent_task(
+    task_id: int,
+    db: Session = Depends(get_database),
+):
+    task = db.get(AgentTask, task_id)
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Agent task not found.",
+        )
+
+    steps = db.scalars(
+        select(AgentTaskStep)
+        .where(AgentTaskStep.task_id == task_id)
+        .order_by(AgentTaskStep.step_number.asc())
+    ).all()
+
+    return {
+        "task_id": task.id,
+        "goal": task.goal,
+        "plan": task.plan,
+        "status": task.status,
+        "created_at": task.created_at.isoformat(),
+        "executed": task.status == "completed",
+        "steps": [
+            {
+                "step_id": step.id,
+                "step_number": step.step_number,
+                "description": step.description,
+                "status": step.status,
+                "result": step.result,
+            }
+            for step in steps
+        ],
     }
 
 
