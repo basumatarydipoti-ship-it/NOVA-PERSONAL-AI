@@ -2952,6 +2952,155 @@ def agent_google_drive_read_sheet(
 
 
 @router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/read-pdf",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_read_pdf(
+    task_id: int,
+    request: AgentDriveReadRequest,
+    db: Session = Depends(get_database),
+):
+    file_id = request.file_id.strip()
+    if not file_id or len(file_id) > 255:
+        raise HTTPException(
+            status_code=400,
+            detail="A valid Google Drive PDF file ID is required.",
+        )
+
+    task = db.scalar(
+        select(AgentTask)
+        .where(AgentTask.id == task_id)
+        .with_for_update()
+    )
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Agent task not found.",
+        )
+    if task.status != "running":
+        raise HTTPException(
+            status_code=409,
+            detail="Task must be approved and running before using tools.",
+        )
+
+    active_step = db.scalar(
+        select(AgentTaskStep)
+        .where(
+            AgentTaskStep.task_id == task_id,
+            AgentTaskStep.status == "running",
+        )
+        .with_for_update()
+    )
+    if active_step is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Start an approved task step before using a tool.",
+        )
+
+    try:
+        connection, service = get_google_connection(db)
+        metadata = service.files().get(
+            fileId=file_id,
+            fields="id,name,mimeType,size,webViewLink",
+        ).execute()
+        if metadata.get("mimeType") != "application/pdf":
+            raise HTTPException(
+                status_code=415,
+                detail="This tool only reads PDF files.",
+            )
+
+        file_size = int(metadata.get("size", 0) or 0)
+        if file_size > 5_000_000:
+            raise HTTPException(
+                status_code=413,
+                detail="PDF is too large. Maximum supported size is 5 MB.",
+            )
+
+        download_request = service.files().get_media(fileId=file_id)
+        buffer = io.BytesIO()
+        downloader = MediaIoBaseDownload(buffer, download_request)
+        done = False
+        while not done:
+            _, done = downloader.next_chunk()
+
+        raw_content = buffer.getvalue()
+        if not raw_content.startswith(b"%PDF-"):
+            raise HTTPException(
+                status_code=415,
+                detail="The downloaded file is not a valid PDF.",
+            )
+        if len(raw_content) > 5_000_000:
+            raise HTTPException(
+                status_code=413,
+                detail="Downloaded PDF is too large. Maximum supported size is 5 MB.",
+            )
+
+        try:
+            pdf = PdfReader(io.BytesIO(raw_content), strict=False)
+            if pdf.is_encrypted:
+                raise HTTPException(
+                    status_code=415,
+                    detail="Password-protected PDFs are not supported.",
+                )
+            page_count = len(pdf.pages)
+            if page_count > 50:
+                raise HTTPException(
+                    status_code=413,
+                    detail="PDF has too many pages. Maximum supported count is 50.",
+                )
+            page_text = []
+            for page_number, page in enumerate(pdf.pages, start=1):
+                extracted = page.extract_text() or ""
+                if extracted.strip():
+                    page_text.append(f"[Page {page_number}]\\n{extracted}")
+            content = "\\n\\n".join(page_text)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            print("NOVA AGENT PDF PARSE ERROR:", repr(exc))
+            raise HTTPException(
+                status_code=415,
+                detail="PDF text extraction failed. The file may be damaged or unsupported.",
+            )
+
+        tool_result = {
+            "tool": "google_drive.read_pdf",
+            "file_id": metadata.get("id"),
+            "file_name": metadata.get("name"),
+            "mime_type": metadata.get("mimeType"),
+            "page_count": page_count,
+            "text_page_count": len(page_text),
+            "content": content[:12000],
+            "content_truncated": len(content) > 12000,
+            "ocr_performed": False,
+        }
+        active_step.result = json.dumps(
+            tool_result,
+            ensure_ascii=False,
+        )[:16000]
+        db.commit()
+
+        return {
+            **tool_result,
+            "task_id": task.id,
+            "step_id": active_step.id,
+            "read_only": True,
+            "files_modified": False,
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT PDF READ ERROR:", repr(exc))
+        raise HTTPException(
+            status_code=502,
+            detail="PDF download failed. Check the Drive connection and file permissions.",
+        )
+
+
+@router.post(
     "/agent/tasks/{task_id}/tools/google-drive/read-slides",
     dependencies=[Depends(verify_session)],
 )
