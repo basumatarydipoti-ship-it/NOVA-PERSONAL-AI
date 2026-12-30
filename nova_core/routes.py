@@ -6301,8 +6301,10 @@ def agent_google_slides_reorder_slide(
 def agent_google_slides_set_background(
     task_id: int,
     request: AgentSlideBackgroundRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     presentation_id = request.presentation_id.strip()
     slide_id = request.slide_id.strip()
     if not presentation_id or len(presentation_id) > 255 or not slide_id or len(slide_id) > 255:
@@ -6378,8 +6380,10 @@ def agent_google_slides_set_background(
 def agent_google_drive_list_permissions(
     task_id: int,
     request: AgentDrivePermissionsRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     file_id = request.file_id.strip()
     if not file_id or len(file_id) > 255:
         raise HTTPException(status_code=400, detail="A valid Drive file ID is required.")
@@ -6432,8 +6436,10 @@ def agent_google_drive_list_permissions(
 def agent_google_drive_share(
     task_id: int,
     request: AgentDriveShareRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     file_id = request.file_id.strip()
     email = request.email.strip().lower()
     role = request.role.strip().lower()
@@ -6481,8 +6487,10 @@ def agent_google_drive_share(
 def agent_google_drive_update_permission(
     task_id: int,
     request: AgentDriveUpdatePermissionRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     file_id = request.file_id.strip()
     permission_id = request.permission_id.strip()
     role = request.role.strip().lower()
@@ -6528,8 +6536,10 @@ def agent_google_drive_update_permission(
 def agent_google_drive_remove_permission(
     task_id: int,
     request: AgentDriveRemovePermissionRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     file_id = request.file_id.strip()
     permission_id = request.permission_id.strip()
     if not file_id or len(file_id) > 255 or not permission_id or len(permission_id) > 255:
@@ -6573,8 +6583,10 @@ def agent_google_drive_remove_permission(
 def agent_google_drive_create_shortcut(
     task_id: int,
     request: AgentDriveShortcutRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     target_id = request.target_file_id.strip()
     name = request.name.strip()
     parent_id = (request.parent_folder_id or "").strip()
