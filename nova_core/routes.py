@@ -1,5 +1,6 @@
 import base64
 import hmac
+import hashlib
 import io
 import json
 import os
@@ -291,6 +292,10 @@ class AgentTaskRequest(BaseModel):
 
 class AgentStepCompletionRequest(BaseModel):
     result: str
+
+
+class AgentActionApprovalRequest(BaseModel):
+    proposal_hash: str
 
 class AgentDriveSearchRequest(BaseModel):
     query: str
@@ -6568,6 +6573,45 @@ _AGENT_EXECUTION_TOOL_CATALOG = {
     "/agent/tools/catalog",
     dependencies=[Depends(verify_session)],
 )
+def _validate_agent_action_proposal(proposal):
+    if not isinstance(proposal, dict):
+        raise HTTPException(status_code=409, detail="No valid action proposal is available.")
+    tool_key = proposal.get("tool_key")
+    if not isinstance(tool_key, str) or tool_key not in _AGENT_EXECUTION_TOOL_CATALOG:
+        raise HTTPException(status_code=409, detail="This proposal does not select an executable allowlisted tool.")
+    arguments = proposal.get("arguments")
+    if not isinstance(arguments, dict):
+        raise HTTPException(status_code=409, detail="Action arguments must be an object.")
+    expected = _AGENT_EXECUTION_TOOL_CATALOG[tool_key]["arguments"]
+    if set(arguments) != set(expected):
+        raise HTTPException(status_code=409, detail="Action arguments do not match the exact tool schema.")
+    for name, kind in expected.items():
+        value = arguments[name]
+        if kind == "string" and (not isinstance(value, str) or not value.strip() or len(value) > 12000):
+            raise HTTPException(status_code=400, detail="Invalid string argument: " + name)
+        if kind == "string[][]":
+            if not isinstance(value, list) or not value or len(value) > 100:
+                raise HTTPException(status_code=400, detail="Invalid rows argument.")
+            if any(not isinstance(row, list) or not row or len(row) > 50 or any(not isinstance(cell, str) or len(cell) > 2000 for cell in row) for row in value):
+                raise HTTPException(status_code=400, detail="Invalid spreadsheet cell values.")
+    encoded = json.dumps(proposal, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    if len(encoded) > 12000:
+        raise HTTPException(status_code=400, detail="Action proposal exceeds the size limit.")
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _load_agent_action_proposal(step):
+    raw = step.result or ""
+    if not raw.startswith("ACTION_PROPOSAL:"):
+        raise HTTPException(status_code=409, detail="This step has no pending action proposal.")
+    try:
+        proposal = json.loads(raw[len("ACTION_PROPOSAL:"):])
+    except Exception:
+        raise HTTPException(status_code=409, detail="Stored action proposal is invalid.")
+    proposal_hash = _validate_agent_action_proposal(proposal)
+    return proposal, proposal_hash
+
+
 def get_agent_tool_catalog():
     return {
         "tools": [
@@ -6576,7 +6620,9 @@ def get_agent_tool_catalog():
         ],
         "tool_count": len(_AGENT_EXECUTION_TOOL_CATALOG),
         "execution_enabled": False,
-        "message": "This is the initial allowlisted tool set. Actions are proposed for review; this endpoint does not execute tools.",
+        "action_approval_endpoint": "/agent/tasks/{task_id}/steps/{step_id}/approve-action",
+        "proposal_expiry_seconds": 900,
+        "message": "Actions can be proposed and explicitly approved, but this endpoint does not execute tools.",
     }
 
 
@@ -6698,8 +6744,12 @@ def prepare_agent_step_action(
             "arguments": arguments,
             "reason": str(proposal.get("reason", ""))[:1500],
             "requires_user_approval": True,
+            "approved": False,
             "executed": False,
+            "created_at": time.time(),
         }
+        if tool_key is not None:
+            _validate_agent_action_proposal(proposal)
         encoded = json.dumps(proposal, ensure_ascii=False)
         if len(encoded) > 12000:
             raise ValueError("Proposed action is too large.")
@@ -6719,6 +6769,78 @@ def prepare_agent_step_action(
         db.rollback()
         print("NOVA AGENT ACTION PREPARATION ERROR:", repr(exc))
         raise HTTPException(status_code=502, detail="NOVA could not safely prepare an action proposal. No tool was executed.")
+
+
+@router.get(
+    "/agent/tasks/{task_id}/steps/{step_id}/action-proposal",
+    dependencies=[Depends(verify_session)],
+)
+def get_agent_action_proposal(task_id: int, step_id: int, db: Session = Depends(get_database)):
+    step = db.scalar(select(AgentTaskStep).where(AgentTaskStep.id == step_id, AgentTaskStep.task_id == task_id))
+    if step is None:
+        raise HTTPException(status_code=404, detail="Task step not found.")
+    proposal, proposal_hash = _load_agent_action_proposal(step)
+    created_at = proposal.get("created_at")
+    approved = bool(proposal.get("approved", False))
+    expired = not isinstance(created_at, (int, float)) or time.time() - created_at > 900
+    return {
+        "task_id": task_id, "step_id": step_id, "proposal": proposal,
+        "proposal_hash": proposal_hash, "approved": approved,
+        "expired": expired, "execution_enabled": False,
+    }
+
+
+@router.post(
+    "/agent/tasks/{task_id}/steps/{step_id}/approve-action",
+    dependencies=[Depends(verify_session)],
+)
+def approve_agent_action(task_id: int, step_id: int, request: AgentActionApprovalRequest, db: Session = Depends(get_database)):
+    task = db.scalar(select(AgentTask).where(AgentTask.id == task_id).with_for_update())
+    if task is None:
+        raise HTTPException(status_code=404, detail="Agent task not found.")
+    if task.status != "running":
+        raise HTTPException(status_code=409, detail="Task must be running to approve a step action.")
+    step = db.scalar(select(AgentTaskStep).where(AgentTaskStep.id == step_id, AgentTaskStep.task_id == task_id).with_for_update())
+    if step is None:
+        raise HTTPException(status_code=404, detail="Task step not found.")
+    if step.status != "running":
+        raise HTTPException(status_code=409, detail="Only the active running step can receive action approval.")
+    proposal, expected_hash = _load_agent_action_proposal(step)
+    if not hmac.compare_digest(request.proposal_hash, expected_hash):
+        raise HTTPException(status_code=409, detail="Approval does not match the current action proposal.")
+    if time.time() - proposal.get("created_at", 0) > 900:
+        raise HTTPException(status_code=410, detail="Action proposal expired. Prepare a fresh proposal.")
+    if proposal.get("approved"):
+        raise HTTPException(status_code=409, detail="This exact action proposal has already been approved.")
+    proposal["approved"] = True
+    proposal["approved_at"] = time.time()
+    step.result = "ACTION_PROPOSAL:" + json.dumps(proposal, ensure_ascii=False)
+    db.commit()
+    return {
+        "task_id": task_id, "step_id": step_id, "approved": True,
+        "proposal_hash": expected_hash, "execution_performed": False,
+        "message": "Approval recorded for this exact proposal. No tool was executed.",
+    }
+
+
+@router.post(
+    "/agent/tasks/{task_id}/steps/{step_id}/reject-action",
+    dependencies=[Depends(verify_session)],
+)
+def reject_agent_action(task_id: int, step_id: int, db: Session = Depends(get_database)):
+    task = db.scalar(select(AgentTask).where(AgentTask.id == task_id).with_for_update())
+    if task is None:
+        raise HTTPException(status_code=404, detail="Agent task not found.")
+    step = db.scalar(select(AgentTaskStep).where(AgentTaskStep.id == step_id, AgentTaskStep.task_id == task_id).with_for_update())
+    if step is None:
+        raise HTTPException(status_code=404, detail="Task step not found.")
+    proposal, _ = _load_agent_action_proposal(step)
+    proposal["approved"] = False
+    proposal["rejected"] = True
+    proposal["rejected_at"] = time.time()
+    step.result = "ACTION_PROPOSAL:" + json.dumps(proposal, ensure_ascii=False)
+    db.commit()
+    return {"task_id": task_id, "step_id": step_id, "rejected": True, "execution_performed": False}
 
 
 @router.post(
