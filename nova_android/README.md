@@ -78,3 +78,14 @@ Press **Start live screen monitoring** to opt in to repeated uploads of the late
 ## Voice-command integration
 
 Press **Speak task command** and use Android's speech-recognition interface. NOVA converts only a small set of phrases into task commands: **back**, **home**, **recent apps**, **open Chrome**, **type [text]**, and **wait [1–10] seconds**. The recognised command is added to the task editor for review; speech recognition never runs a device action automatically. Press **Run task sequence** yourself after checking the generated command. Unsupported phrases are shown and are not executed. Speech recognition is provided by the Android speech service available on the device; availability and language support depend on the installed service and device settings.
+
+
+## Permission and safety controls
+
+- Android MediaProjection shows its system consent screen before screen capture can begin. Live uploads require a separate in-app confirmation and can be stopped with **Stop live screen monitoring**.
+- Accessibility Service access must be enabled manually in Android Settings. Disable it there whenever you no longer want NOVA's gesture and navigation capability.
+- Before a multi-step task starts, NOVA displays the full command script for review and requires **Run reviewed task**. The sequence is limited to 20 non-comment commands and 4000 characters.
+- Treat coordinates as powerful: a tap may activate a purchase, send a message, confirm a dialog, or delete content. Review every command and the screen before approving.
+- Text entry is limited to a focused editable field. Do not put passwords, payment details, recovery codes, or other secrets in a task script or typing notification.
+- Cancel a task with **Stop task sequence** and stop screen sharing with **Stop live screen monitoring**. Android permissions can also be revoked from system Settings.
+- These confirmations are safeguards, not a guarantee that an action is harmless. This milestone does not yet provide per-app allowlists or semantic detection of financial, destructive, or irreversible actions.
