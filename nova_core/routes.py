@@ -739,9 +739,9 @@ def get_saved_memories(db: Session, user_message: str = ""):
     ):
         heading = f"[{category_name}]"
         heading_cost = len(heading) + (1 if organized_lines else 0)
-        entries = sorted(
-            grouped_memories[category_name], key=lambda entry: entry[0].id
-        )
+        # Preserve retrieval ranking within each category; memory_context
+        # is already ordered by relevance and recency.
+        entries = grouped_memories[category_name]
         category_lines = []
         for _, memory_line in entries:
             line_cost = len(memory_line) + 1
