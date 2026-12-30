@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
         } else status.text = "Screen capture permission was not granted."
     }
 
-    private fun launchInstalledApp(packageName: String) {
+    private fun launchInstalledApp(packageName: String): Boolean {
         val normalized = packageName.trim()
         if (normalized.isEmpty() || !normalized.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+"))) {
             status.text = "Enter a valid Android package name, for example com.android.chrome."
@@ -98,6 +98,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         status = TextView(this).apply { text = "NOVA Screen Control. Sign in, start capture, then manually send a frame."; textSize = 16f; setPadding(0, 0, 0, 20) }
+        val taskRunner = TaskSequenceRunner(
+            launchApp = { packageName -> launchInstalledApp(packageName) },
+            onStatus = { message -> runOnUiThread { status.text = message } },
+            onFinished = { success, message -> runOnUiThread { status.text = message } }
+        )
         passwordInput = EditText(this).apply { hint = "NOVA login password"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
         val login = Button(this).apply {
             text = "Sign in to NOVA"
@@ -150,6 +155,27 @@ class MainActivity : ComponentActivity() {
         val launchApp = Button(this).apply {
             text = "Open installed app"
             setOnClickListener { launchInstalledApp(appPackageInput.text.toString()) }
+        }
+        val taskScriptInput = EditText(this).apply {
+            hint = "One command per line: OPEN, WAIT, TAP, SWIPE, TYPE, BACK, HOME, RECENTS"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 5
+        }
+        val runTask = Button(this).apply {
+            text = "Run task sequence"
+            setOnClickListener {
+                if (!NovaTapController.isAvailable()) {
+                    status.text = "Enable NOVA Accessibility Service before running a task sequence."
+                    return@setOnClickListener
+                }
+                isEnabled = false
+                taskRunner.start(taskScriptInput.text.toString())
+                isEnabled = true
+            }
+        }
+        val stopTask = Button(this).apply {
+            text = "Stop task sequence"
+            setOnClickListener { taskRunner.cancel() }
         }
         val back = Button(this).apply {
             text = "Android Back"
@@ -277,7 +303,7 @@ class MainActivity : ComponentActivity() {
             startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
             status.text = "Screen capture stopped."
         } }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(understand); addView(appPackageInput); addView(launchApp); addView(back); addView(home); addView(recents); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(understand); addView(appPackageInput); addView(launchApp); addView(taskScriptInput); addView(runTask); addView(stopTask); addView(back); addView(home); addView(recents); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
         setContentView(layout)
     }
 
