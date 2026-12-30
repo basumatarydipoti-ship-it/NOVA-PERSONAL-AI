@@ -7,8 +7,9 @@ This is the native Android companion module for NOVA's phone-wide screen-control
 - Requests Android's MediaProjection consent for each capture session.
 - Runs screen capture in a foreground service with an ongoing notification.
 - Keeps the latest captured frame in memory only.
+- Lets the user sign in with the existing NOVA password and manually upload one JPEG frame over HTTPS to an authenticated, memory-only backend endpoint.
 - Includes an accessibility-service declaration, but the service currently performs no taps, typing, gestures, or text inspection.
-- Does not upload, persist, or transmit captured screen frames.
+- Does not automatically upload or persist frames; transmission occurs only after pressing **Send latest frame to NOVA**.
 
 ## Build
 
@@ -24,4 +25,4 @@ Screen capture starts only after the user presses **Start screen capture** and a
 
 ## Not implemented yet
 
-Frame upload to NOVA, visual element recognition, tap/swipe/type actions, app navigation, task orchestration, voice commands, and automated recovery are future milestones. Do not treat this scaffold as full phone control.
+Visual element recognition, tap/swipe/type actions, app navigation, task orchestration, voice commands, and automated recovery are future milestones. Do not treat this scaffold as full phone control.
