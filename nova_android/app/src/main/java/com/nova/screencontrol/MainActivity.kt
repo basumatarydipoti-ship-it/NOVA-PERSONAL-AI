@@ -44,21 +44,23 @@ class MainActivity : ComponentActivity() {
 
     private fun launchInstalledApp(packageName: String): Boolean {
         val normalized = packageName.trim()
-        if (normalized.isEmpty() || !normalized.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+"))) {
+        if (normalized.isEmpty() || !normalized.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\\\.[A-Za-z][A-Za-z0-9_]*)+"))) {
             status.text = "Enter a valid Android package name, for example com.android.chrome."
-            return
+            return false
         }
         val launchIntent = packageManager.getLaunchIntentForPackage(normalized)
         if (launchIntent == null) {
             status.text = "No launchable installed app found for: $normalized"
-            return
+            return false
         }
-        try {
+        return try {
             launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(launchIntent)
             status.text = "Opening $normalized."
+            true
         } catch (error: Exception) {
             status.text = error.message ?: "Android could not open that app."
+            false
         }
     }
 
