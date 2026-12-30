@@ -27,3 +27,8 @@ Screen capture starts only after the user presses **Start screen capture** and a
 ## Not implemented yet
 
 Automatic visual element recognition, tap/swipe/type actions, app navigation, task orchestration, voice commands, and automated recovery are future milestones. Do not treat this scaffold as full phone control.
+
+
+## Explicit tap control
+
+The companion app includes a manually triggered coordinate tap through its user-enabled Android Accessibility Service. Enable the NOVA Accessibility Service from the app's settings shortcut, return to NOVA Screen Control, enter X/Y screen pixel coordinates, and press **Tap at X, Y**. The app validates coordinates against the current display dimensions and sends only one tap gesture per press. This is a low-level foundation for later NOVA-directed actions; it does not yet let Gemini choose or execute taps automatically.
