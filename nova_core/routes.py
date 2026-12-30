@@ -1159,6 +1159,31 @@ def login(request: LoginRequest):
 # HEALTH CHECK
 # ==========================================
 
+@router.get("/health")
+def health():
+    if engine is None:
+        raise HTTPException(
+            status_code=503,
+            detail="NOVA database is not configured.",
+        )
+
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except Exception as exc:
+        print("NOVA HEALTH CHECK DATABASE ERROR:", repr(exc))
+        raise HTTPException(
+            status_code=503,
+            detail="NOVA database is unavailable.",
+        )
+
+    return {
+        "assistant": "NOVA",
+        "status": "ok",
+        "database": "connected",
+    }
+
+
 @router.get(
     "/hello",
     dependencies=[Depends(verify_session)],
