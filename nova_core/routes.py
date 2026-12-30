@@ -1182,6 +1182,49 @@ def get_saved_memories(db: Session, user_message: str = ""):
     return memories
 
 
+
+def build_memory_retrieval_query(
+    db: Session,
+    conversation_id: str,
+    current_message: str,
+):
+    """Add recent user context to short follow-ups before memory retrieval."""
+    current = (current_message or "").strip()
+    tokens = re.findall(r"\w+", current.casefold(), flags=re.UNICODE)
+    is_short = len([token for token in tokens if len(token) > 2]) < 7
+    is_follow_up = bool(re.search(
+        r"\b(?:it|that|this|those|them|same|previous|earlier|above|"
+        r"continue|again|we discussed|we decided|what did we|where were we)\b",
+        current.casefold(),
+    ))
+
+    if not (is_short or is_follow_up):
+        return current
+
+    recent_user_messages = db.scalars(
+        select(Message.content)
+        .where(
+            Message.conversation_id == conversation_id,
+            Message.role == "user",
+        )
+        .order_by(desc(Message.id))
+        .limit(5)
+    ).all()
+
+    context_parts = [current]
+    current_normalized = " ".join(current.casefold().split())
+    for prior in recent_user_messages:
+        prior_text = (prior or "").strip()
+        normalized = " ".join(prior_text.casefold().split())
+        if not prior_text or normalized == current_normalized:
+            continue
+        context_parts.append(prior_text[:1200])
+        if len(context_parts) >= 4:
+            break
+
+    return "\n".join(context_parts)[:4000]
+
+
 # ==========================================
 # CONVERSATION HISTORY
 # ==========================================
@@ -1366,6 +1409,16 @@ def extract_and_save_memories(
     user_message: str,
     assistant_reply: str,
 ):
+    # A direct request not to retain information overrides automatic extraction.
+    do_not_remember = re.search(
+        r"(?is)\b(?:don't|do not|never)\s+(?:save|store|remember|keep)\b"
+        r"|\bforget\s+(?:this|that|the above|what i just said)\b",
+        user_message or "",
+    )
+    if do_not_remember:
+        print("NOVA MEMORY: Extraction skipped due to user's no-save request.")
+        return 0
+
     api_key = os.getenv("GEMINI_API_KEY")
 
     if not api_key or SessionLocal is None:
@@ -1548,6 +1601,7 @@ If nothing is worth saving, return [].
                 # Include accepted additions from this same extraction batch
                 # in duplicate checks, not only records already in the database.
                 memory_candidates = list(existing_records)
+                updated_memory_ids = set()
 
                 for item in extracted[:5]:
                     if not isinstance(item, dict):
@@ -1605,7 +1659,16 @@ If nothing is worth saving, return [].
                     )
                     near_duplicate = False
                     if candidate_terms:
+                        requested_memory_id = item.get("memory_id")
                         for saved in memory_candidates:
+                            # Do not let the old version block its own correction.
+                            if (
+                                action == "update"
+                                and isinstance(requested_memory_id, int)
+                                and not isinstance(requested_memory_id, bool)
+                                and saved.id == requested_memory_id
+                            ):
+                                continue
                             saved_category = " ".join(
                                 saved.category.casefold().split()
                             )
@@ -1646,6 +1709,9 @@ If nothing is worth saving, return [].
                             or not isinstance(memory_id, int)
                             or memory_id not in existing_by_id
                         ):
+                            continue
+
+                        if memory_id in updated_memory_ids:
                             continue
 
                         target = existing_by_id[memory_id]
@@ -1689,6 +1755,7 @@ If nothing is worth saving, return [].
                         # Refresh the confirmation time so retrieval can
                         # distinguish this corrected fact from older records.
                         target.created_at = datetime.now(timezone.utc)
+                        updated_memory_ids.add(memory_id)
                         updated_count += 1
                         continue
 
@@ -4964,7 +5031,10 @@ def chat(
         db.commit()
 
         history = get_conversation_history(db, conversation_id)
-        memories = get_saved_memories(db, message)
+        memory_query = build_memory_retrieval_query(
+            db, conversation_id, message
+        )
+        memories = get_saved_memories(db, memory_query)
 
     except Exception as exc:
         db.rollback()
