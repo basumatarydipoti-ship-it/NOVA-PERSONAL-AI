@@ -306,6 +306,10 @@ class AgentEditDocRequest(BaseModel):
     document_id: str
     content: str
 
+class AgentCreateSheetRequest(BaseModel):
+    title: str
+    values: list[list[str]]
+
 class AgentDriveFolderRequest(BaseModel):
     folder_id: str | None = None
 
@@ -2956,6 +2960,152 @@ def agent_google_drive_read_sheet(
         raise HTTPException(
             status_code=502,
             detail="Google Sheets export failed. Check the Drive connection and spreadsheet permissions.",
+        )
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/create-sheet",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_create_sheet(
+    task_id: int,
+    request: AgentCreateSheetRequest,
+    db: Session = Depends(get_database),
+):
+    title = request.title.strip()
+    values = request.values
+    if not title or len(title) > 200:
+        raise HTTPException(
+            status_code=400,
+            detail="Spreadsheet title must contain 1 to 200 characters.",
+        )
+    if not values or len(values) > 200 or any(
+        not isinstance(row, list) or len(row) > 50
+        for row in values
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Provide 1 to 200 rows, with no more than 50 columns per row.",
+        )
+    if sum(len(row) for row in values) > 5000:
+        raise HTTPException(
+            status_code=413,
+            detail="Spreadsheet data is limited to 5,000 cells per request.",
+        )
+    if any(
+        not isinstance(cell, str) or len(cell) > 5000
+        for row in values
+        for cell in row
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Every cell must be text with no more than 5,000 characters.",
+        )
+
+    task = db.scalar(
+        select(AgentTask)
+        .where(AgentTask.id == task_id)
+        .with_for_update()
+    )
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Agent task not found.",
+        )
+    if task.status != "running":
+        raise HTTPException(
+            status_code=409,
+            detail="Task must be explicitly approved and running before creating a spreadsheet.",
+        )
+
+    active_step = db.scalar(
+        select(AgentTaskStep)
+        .where(
+            AgentTaskStep.task_id == task_id,
+            AgentTaskStep.status == "running",
+        )
+        .with_for_update()
+    )
+    if active_step is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Start an approved task step before using this tool.",
+        )
+
+    try:
+        connection, drive_service = get_google_connection(db)
+        credentials = Credentials.from_authorized_user_info(
+            json.loads(connection.credentials_json),
+            scopes=GOOGLE_SCOPES,
+        )
+        if credentials.expired and credentials.refresh_token:
+            credentials.refresh(GoogleRequest())
+            connection.credentials_json = credentials.to_json()
+
+        sheets_service = build(
+            "sheets",
+            "v4",
+            credentials=credentials,
+            cache_discovery=False,
+        )
+        spreadsheet = sheets_service.spreadsheets().create(
+            body={
+                "properties": {"title": title},
+                "sheets": [{"properties": {"title": "Sheet1"}}],
+            },
+            fields="spreadsheetId,spreadsheetUrl,properties.title",
+        ).execute()
+        spreadsheet_id = spreadsheet.get("spreadsheetId")
+        if not spreadsheet_id:
+            raise RuntimeError("Google Sheets did not return a spreadsheet ID")
+
+        sheets_service.spreadsheets().values().update(
+            spreadsheetId=spreadsheet_id,
+            range="Sheet1!A1",
+            valueInputOption="RAW",
+            body={"values": values},
+        ).execute()
+
+        spreadsheet_url = spreadsheet.get(
+            "spreadsheetUrl",
+            "https://docs.google.com/spreadsheets/d/" + spreadsheet_id + "/edit",
+        )
+        active_step.result = json.dumps(
+            {
+                "tool": "google_drive.create_sheet",
+                "spreadsheet_id": spreadsheet_id,
+                "title": title,
+                "url": spreadsheet_url,
+                "status": "created",
+                "rows": len(values),
+                "cells": sum(len(row) for row in values),
+            },
+            ensure_ascii=False,
+        )
+        db.commit()
+
+        return {
+            "task_id": task.id,
+            "step_id": active_step.id,
+            "spreadsheet_id": spreadsheet_id,
+            "title": title,
+            "url": spreadsheet_url,
+            "status": "created",
+            "rows": len(values),
+            "cells": sum(len(row) for row in values),
+            "approval_required": True,
+            "task_was_approved": True,
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE SHEET CREATE ERROR:", repr(exc))
+        raise HTTPException(
+            status_code=502,
+            detail="Google Sheets creation failed. Check the Drive connection and spreadsheet permissions.",
         )
 
 
