@@ -5622,8 +5622,10 @@ def agent_google_drive_download(
 def agent_google_drive_export(
     task_id: int,
     request: AgentDriveExportRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     file_id = request.file_id.strip()
     export_mime = request.export_mime_type.strip().lower()
     allowed_exports = {
@@ -5694,8 +5696,10 @@ def agent_google_drive_export(
 def agent_google_docs_replace_body(
     task_id: int,
     request: AgentReplaceDocBodyRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     document_id = request.document_id.strip()
     content = request.content
     if not document_id or len(document_id) > 255:
@@ -5768,8 +5772,10 @@ def agent_google_docs_replace_body(
 def agent_google_sheets_read_range(
     task_id: int,
     request: AgentReadSheetRangeRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     spreadsheet_id = request.spreadsheet_id.strip()
     cell_range = request.range.strip()
     if not spreadsheet_id or len(spreadsheet_id) > 255:
@@ -5835,8 +5841,10 @@ def agent_google_sheets_read_range(
 def agent_google_sheets_add_worksheet(
     task_id: int,
     request: AgentAddWorksheetRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     spreadsheet_id = request.spreadsheet_id.strip()
     title = request.title.strip()
     if not spreadsheet_id or len(spreadsheet_id) > 255:
@@ -5891,8 +5899,10 @@ def agent_google_sheets_add_worksheet(
 def agent_google_sheets_rename_worksheet(
     task_id: int,
     request: AgentRenameWorksheetRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     spreadsheet_id = request.spreadsheet_id.strip()
     old_title = request.current_title.strip()
     new_title = request.new_title.strip()
@@ -5965,8 +5975,10 @@ def agent_google_sheets_rename_worksheet(
 def agent_google_sheets_append_rows(
     task_id: int,
     request: AgentAppendSheetRowsRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     spreadsheet_id = request.spreadsheet_id.strip()
     sheet_name = request.sheet_name.strip()
     values = request.values
@@ -6041,8 +6053,10 @@ def agent_google_sheets_append_rows(
 def agent_google_slides_replace_text(
     task_id: int,
     request: AgentReplaceSlideTextRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     presentation_id = request.presentation_id.strip()
     find_text = request.find_text
     if not presentation_id or len(presentation_id) > 255:
@@ -6104,8 +6118,10 @@ def agent_google_slides_replace_text(
 def agent_google_slides_duplicate_slide(
     task_id: int,
     request: AgentDuplicateSlideRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     presentation_id = request.presentation_id.strip()
     slide_id = request.slide_id.strip()
     if not presentation_id or len(presentation_id) > 255 or not slide_id or len(slide_id) > 255:
@@ -6160,8 +6176,10 @@ def agent_google_slides_duplicate_slide(
 def agent_google_slides_delete_slide(
     task_id: int,
     request: AgentDeleteSlideRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     presentation_id = request.presentation_id.strip()
     slide_id = request.slide_id.strip()
     if not presentation_id or len(presentation_id) > 255 or not slide_id or len(slide_id) > 255:
@@ -6217,8 +6235,10 @@ def agent_google_slides_delete_slide(
 def agent_google_slides_reorder_slide(
     task_id: int,
     request: AgentReorderSlideRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     presentation_id = request.presentation_id.strip()
     slide_id = request.slide_id.strip()
     if not presentation_id or len(presentation_id) > 255 or not slide_id or len(slide_id) > 255:
