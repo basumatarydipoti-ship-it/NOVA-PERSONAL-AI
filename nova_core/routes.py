@@ -1461,10 +1461,17 @@ def google_restore(db: Session = Depends(get_database)):
 
         backup = json.loads(content.decode("utf-8"))
 
+        if not isinstance(backup, dict):
+            raise HTTPException(
+                status_code=400,
+                detail="The NOVA backup file is malformed.",
+            )
+
         backup_version = backup.get("backup_version")
 
         if (
             backup.get("assistant") != "NOVA"
+            or isinstance(backup_version, bool)
             or backup_version not in (1, 2)
         ):
             raise HTTPException(
@@ -1472,10 +1479,19 @@ def google_restore(db: Session = Depends(get_database)):
                 detail="This is not a supported NOVA backup.",
             )
 
+        messages = backup.get("messages", [])
+        memories = backup.get("memories", [])
+
+        if not isinstance(messages, list) or not isinstance(memories, list):
+            raise HTTPException(
+                status_code=400,
+                detail="The NOVA backup contains invalid message or memory data.",
+            )
+
         restored_messages = 0
         restored_memories = 0
 
-        for item in backup.get("messages", []):
+        for item in messages:
             if not isinstance(item, dict):
                 continue
 
@@ -1515,7 +1531,7 @@ def google_restore(db: Session = Depends(get_database)):
                 )
                 restored_messages += 1
 
-        for item in backup.get("memories", []):
+        for item in memories:
             if not isinstance(item, dict):
                 continue
 
