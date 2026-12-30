@@ -42,7 +42,7 @@ jobs:
           import pathlib
           import re
           source = pathlib.Path("nova_core/index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script(?:\\s[^>]*)?>([\\s\\S]*?)</script>", source, re.IGNORECASE)
+          scripts = re.findall(r"<script(?:\s[^>]*)?>([\s\S]*?)</script>", source, re.IGNORECASE)
           if not scripts:
               raise SystemExit("No inline script blocks found.")
           output = pathlib.Path("/tmp/nova-agent-inline")
