@@ -4884,6 +4884,23 @@ def chat(
 
     explicit_memory = extract_explicit_memory(message)
 
+    # If the current message explicitly asks to save memory and contains a
+    # quoted value, save that exact quoted value without requiring a prefix.
+    if (
+        not explicit_memory
+        and re.search(
+            r"\b(?:save|store|remember|keep)\b.*\b(?:memory|database|permanent|persistent)\b",
+            message,
+            flags=re.I | re.S,
+        )
+    ):
+        quoted_value = re.search(
+            r"""["“']([^"”']{1,2000})["”']""",
+            message,
+        )
+        if quoted_value:
+            explicit_memory = quoted_value.group(1).strip()
+
     # Resolve short follow-ups such as "save it to your persistent memory"
     # from the most recent prior user message in this same conversation.
     if (
@@ -4903,7 +4920,7 @@ def chat(
                 Message.role == "user",
             )
             .order_by(desc(Message.id))
-            .limit(10)
+            .limit(50)
         ).all()
         for previous_message in previous_user_messages:
             explicit_memory = extract_explicit_memory(previous_message.content)
