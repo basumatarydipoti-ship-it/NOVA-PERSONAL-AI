@@ -7276,6 +7276,57 @@ def prepare_agent_step_action(
         raise HTTPException(status_code=502, detail="NOVA could not safely prepare an action proposal. No tool was executed.")
 
 
+@router.post(
+    "/agent/tasks/{task_id}/run-next",
+    dependencies=[Depends(verify_session)],
+)
+def run_next_agent_step(
+    task_id: int,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    """Start the next pending step and prepare its exact action proposal.
+
+    This orchestrates planning-to-proposal only. It never executes a tool;
+    the owner must separately approve the exact proposal and request execution.
+    """
+    task = _get_agent_task_for_owner(db, task_id, owner_id)
+    if task.status not in ("approved", "running"):
+        raise HTTPException(
+            status_code=409,
+            detail="Task must be approved or running before the execution engine can advance it.",
+        )
+
+    started = start_next_agent_step(task_id, owner_id=owner_id, db=db)
+    prepared = prepare_agent_step_action(
+        task_id,
+        started["step_id"],
+        owner_id=owner_id,
+        db=db,
+    )
+    proposal = prepared.get("proposal", {})
+    return {
+        "task_id": task_id,
+        "task_status": "running",
+        "step_id": started["step_id"],
+        "step_number": started["step_number"],
+        "description": started["description"],
+        "step_status": "running",
+        "proposal": proposal,
+        "approval_required": True,
+        "execution_performed": False,
+        "next_endpoint": (
+            f"/agent/tasks/{task_id}/steps/{started['step_id']}/approve-action"
+            if proposal.get("tool_key") is not None
+            else None
+        ),
+        "message": (
+            "NOVA prepared the next step. Review and approve its exact action "
+            "before execution; no external tool has been called."
+        ),
+    }
+
+
 @router.get(
     "/agent/tasks/{task_id}/steps/{step_id}/action-proposal",
     dependencies=[Depends(verify_session)],
@@ -7482,10 +7533,25 @@ def execute_approved_agent_action(
             "result": tool_result,
         }
         step.result = "ACTION_EXECUTION:" + json.dumps(receipt, ensure_ascii=False)
+        step.status = "completed"
+        remaining = db.scalar(
+            select(AgentTaskStep.id)
+            .where(
+                AgentTaskStep.task_id == task_id,
+                AgentTaskStep.status.in_(("pending", "running")),
+                AgentTaskStep.id != step_id,
+            )
+            .limit(1)
+        )
+        if remaining is None:
+            task.status = "completed"
         db.commit()
         return {
             "task_id": task_id, "step_id": step_id,
-            "status": "executed", "tool_key": tool_key,
+            "status": "executed", "step_status": "completed",
+            "task_status": task.status,
+            "task_completed": task.status == "completed",
+            "tool_key": tool_key,
             "read_only": tool_definition.get("risk") == "read_only",
             "files_modified": tool_definition.get("risk") != "read_only",
             "result": tool_result,
