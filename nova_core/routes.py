@@ -2531,8 +2531,10 @@ def fail_agent_step(
     task_id: int,
     step_id: int,
     request: AgentStepCompletionRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     reason = request.result.strip()
     if not reason:
         raise HTTPException(
@@ -2612,8 +2614,10 @@ def fail_agent_step(
 def retry_agent_step(
     task_id: int,
     step_id: int,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     task = db.scalar(
         select(AgentTask)
         .where(AgentTask.id == task_id)
@@ -6674,7 +6678,7 @@ def get_agent_tool_catalog():
         "action_approval_endpoint": "/agent/tasks/{task_id}/steps/{step_id}/approve-action",
         "execution_endpoint": "/agent/tasks/{task_id}/steps/{step_id}/execute-approved-action",
         "proposal_expiry_seconds": 900,
-        "message": "Only the listed fixed handlers can execute. Every action requires approval of its exact proposal.";
+        "message": "Only the listed fixed handlers can execute. Every action requires approval of its exact proposal.",
     }
 
 
@@ -6684,8 +6688,10 @@ def get_agent_tool_catalog():
 )
 def get_agent_execution_context(
     task_id: int,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     task = db.get(AgentTask, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Agent task not found.")
@@ -6728,8 +6734,10 @@ def get_agent_execution_context(
 def prepare_agent_step_action(
     task_id: int,
     step_id: int,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     task, active_step = _get_running_agent_step(db, task_id)
     if active_step.id != step_id:
         raise HTTPException(status_code=409, detail="Only the currently active step can prepare an action.")
@@ -6825,7 +6833,9 @@ def prepare_agent_step_action(
     "/agent/tasks/{task_id}/steps/{step_id}/action-proposal",
     dependencies=[Depends(verify_session)],
 )
-def get_agent_action_proposal(task_id: int, step_id: int, db: Session = Depends(get_database)):
+def get_agent_action_proposal(task_id: int, step_id: int, owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database)):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     task = db.get(AgentTask, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Agent task not found.")
@@ -6851,7 +6861,9 @@ def get_agent_action_proposal(task_id: int, step_id: int, db: Session = Depends(
     "/agent/tasks/{task_id}/steps/{step_id}/approve-action",
     dependencies=[Depends(verify_session)],
 )
-def approve_agent_action(task_id: int, step_id: int, request: AgentActionApprovalRequest, db: Session = Depends(get_database)):
+def approve_agent_action(task_id: int, step_id: int, request: AgentActionApprovalRequest, owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database)):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     task = db.scalar(select(AgentTask).where(AgentTask.id == task_id).with_for_update())
     if task is None:
         raise HTTPException(status_code=404, detail="Agent task not found.")
@@ -6893,7 +6905,9 @@ def approve_agent_action(task_id: int, step_id: int, request: AgentActionApprova
     "/agent/tasks/{task_id}/steps/{step_id}/reject-action",
     dependencies=[Depends(verify_session)],
 )
-def reject_agent_action(task_id: int, step_id: int, db: Session = Depends(get_database)):
+def reject_agent_action(task_id: int, step_id: int, owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database)):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     task = db.scalar(select(AgentTask).where(AgentTask.id == task_id).with_for_update())
     if task is None:
         raise HTTPException(status_code=404, detail="Agent task not found.")
@@ -6928,8 +6942,10 @@ def execute_approved_agent_action(
     task_id: int,
     step_id: int,
     request: AgentActionDispatchRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     # Dispatch uses fixed internal handlers only; model output never supplies a URL or callable.
     task = db.scalar(select(AgentTask).where(AgentTask.id == task_id).with_for_update())
     if task is None:
@@ -7032,8 +7048,10 @@ def execute_approved_agent_action(
 )
 def pause_agent_task(
     task_id: int,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     task = db.scalar(
         select(AgentTask).where(AgentTask.id == task_id).with_for_update()
     )
@@ -7060,8 +7078,10 @@ def pause_agent_task(
 )
 def resume_agent_task(
     task_id: int,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     task = db.scalar(
         select(AgentTask).where(AgentTask.id == task_id).with_for_update()
     )
