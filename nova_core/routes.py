@@ -570,7 +570,7 @@ def get_saved_memories(db: Session, user_message: str = ""):
         "been", "before", "being", "between", "but", "can", "could",
         "did", "does", "doing", "for", "from", "get", "got", "had",
         "has", "have", "her", "here", "him", "his", "how", "into",
-        "its", "just", "like", "make", "many", "more", "most", "much",
+        "its", "just", "like", "many", "more", "most", "much",
         "need", "not", "now", "our", "out", "please", "same", "should",
         "some", "than", "that", "the", "their", "them", "then", "there",
         "these", "they", "this", "those", "through", "want", "was",
