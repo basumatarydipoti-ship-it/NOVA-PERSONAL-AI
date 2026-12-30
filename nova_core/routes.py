@@ -673,6 +673,29 @@ def build_bounded_history(records):
         if len(selected) >= MAX_HISTORY_MESSAGES:
             break
 
+    # Avoid beginning the prompt with an assistant answer whose user
+    # message was dropped by the character budget. That orphaned answer
+    # can mislead the model about what the user actually asked.
+    if selected and selected[0].role == "assistant":
+        selected_oldest_id = selected[0].id
+        preceding_user = next(
+            (
+                item for item in records
+                if item.id < selected_oldest_id
+                and item.role == "user"
+            ),
+            None,
+        )
+
+        if preceding_user:
+            preceding_length = len(preceding_user.content or "")
+            if used_chars + preceding_length <= MAX_HISTORY_CHARS:
+                selected.insert(0, preceding_user)
+                used_chars += preceding_length
+            else:
+                removed = selected.pop(0)
+                used_chars -= len(removed.content or "")
+
     selected.reverse()
 
     history = []
