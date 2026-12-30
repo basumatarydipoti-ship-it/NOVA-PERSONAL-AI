@@ -288,6 +288,9 @@ class LiveCallRequest(BaseModel):
 class AgentTaskRequest(BaseModel):
     goal: str
 
+class AgentStepCompletionRequest(BaseModel):
+    result: str
+
 # ==========================================
 # CONFIGURATION
 # ==========================================
@@ -2239,6 +2242,187 @@ def approve_agent_task(
         "executed": False,
         "message": (
             "Approval recorded. No task steps have been executed."
+        ),
+    }
+
+
+@router.post(
+    "/agent/tasks/{task_id}/steps/next",
+    dependencies=[Depends(verify_session)],
+)
+def start_next_agent_step(
+    task_id: int,
+    db: Session = Depends(get_database),
+):
+    task = db.scalar(
+        select(AgentTask)
+        .where(AgentTask.id == task_id)
+        .with_for_update()
+    )
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Agent task not found.",
+        )
+
+    if task.status not in ("approved", "running"):
+        raise HTTPException(
+            status_code=409,
+            detail="Task must be approved before a step can be started.",
+        )
+
+    active_step = db.scalar(
+        select(AgentTaskStep)
+        .where(
+            AgentTaskStep.task_id == task_id,
+            AgentTaskStep.status == "running",
+        )
+        .with_for_update()
+    )
+    if active_step is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="A task step is already running. Complete it first.",
+        )
+
+    next_step = db.scalar(
+        select(AgentTaskStep)
+        .where(
+            AgentTaskStep.task_id == task_id,
+            AgentTaskStep.status == "pending",
+        )
+        .order_by(AgentTaskStep.step_number.asc())
+        .with_for_update()
+    )
+    if next_step is None:
+        raise HTTPException(
+            status_code=409,
+            detail="No pending steps remain for this task.",
+        )
+
+    next_step.status = "running"
+    task.status = "running"
+    try:
+        db.commit()
+        db.refresh(next_step)
+        db.refresh(task)
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT STEP START ERROR:", repr(exc))
+        raise HTTPException(
+            status_code=503,
+            detail="NOVA could not start the next task step.",
+        )
+
+    return {
+        "task_id": task.id,
+        "task_status": task.status,
+        "step_id": next_step.id,
+        "step_number": next_step.step_number,
+        "description": next_step.description,
+        "step_status": next_step.status,
+        "execution_performed": False,
+        "message": (
+            "Step marked as running. This endpoint does not perform "
+            "the described action."
+        ),
+    }
+
+
+@router.post(
+    "/agent/tasks/{task_id}/steps/{step_id}/complete",
+    dependencies=[Depends(verify_session)],
+)
+def complete_agent_step(
+    task_id: int,
+    step_id: int,
+    request: AgentStepCompletionRequest,
+    db: Session = Depends(get_database),
+):
+    result = request.result.strip()
+    if not result:
+        raise HTTPException(
+            status_code=400,
+            detail="A step result is required.",
+        )
+    if len(result) > 4000:
+        raise HTTPException(
+            status_code=400,
+            detail="Step result is too long. Maximum length is 4000 characters.",
+        )
+
+    task = db.scalar(
+        select(AgentTask)
+        .where(AgentTask.id == task_id)
+        .with_for_update()
+    )
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Agent task not found.",
+        )
+    if task.status != "running":
+        raise HTTPException(
+            status_code=409,
+            detail="Task is not currently running.",
+        )
+
+    step = db.scalar(
+        select(AgentTaskStep)
+        .where(
+            AgentTaskStep.id == step_id,
+            AgentTaskStep.task_id == task_id,
+        )
+        .with_for_update()
+    )
+    if step is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task step not found.",
+        )
+    if step.status != "running":
+        raise HTTPException(
+            status_code=409,
+            detail="Only a running step can be completed.",
+        )
+
+    step.status = "completed"
+    step.result = result
+
+    remaining = db.scalar(
+        select(AgentTaskStep.id)
+        .where(
+            AgentTaskStep.task_id == task_id,
+            AgentTaskStep.status.in_(("pending", "running")),
+        )
+        .limit(1)
+    )
+    if remaining is None:
+        task.status = "completed"
+
+    try:
+        db.commit()
+        db.refresh(task)
+        db.refresh(step)
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT STEP COMPLETE ERROR:", repr(exc))
+        raise HTTPException(
+            status_code=503,
+            detail="NOVA could not save the completed step.",
+        )
+
+    return {
+        "task_id": task.id,
+        "task_status": task.status,
+        "step_id": step.id,
+        "step_status": step.status,
+        "result": step.result,
+        "all_steps_completed": task.status == "completed",
+        "execution_performed": False,
+        "message": (
+            "Step result recorded. The action itself must be performed "
+            "and verified separately."
         ),
     }
 
