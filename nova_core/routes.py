@@ -461,6 +461,12 @@ class AgentUpdateSheetRequest(BaseModel):
 class AgentDriveFolderRequest(BaseModel):
     folder_id: str | None = None
 
+class AgentDriveAdvancedSearchRequest(BaseModel):
+    query: str = ""
+    mime_type: str | None = None
+    folder_id: str | None = None
+
+
 class AgentCreateSlidesRequest(BaseModel):
     title: str
     content: str
@@ -7271,6 +7277,124 @@ def agent_google_sheets_read_csv(
         raise HTTPException(status_code=502, detail="Could not export the Google Sheet as CSV.")
 
 
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/search-advanced",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_search_advanced(
+    task_id: int,
+    request: AgentDriveAdvancedSearchRequest,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    """Search Drive using bounded name, MIME type, and folder filters."""
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
+    query = (request.query or "").strip()
+    mime_type = (request.mime_type or "").strip()
+    folder_id = (request.folder_id or "").strip()
+    if len(query) > 200:
+        raise HTTPException(status_code=400, detail="Search query is too long.")
+    if len(mime_type) > 127 or (mime_type and "/" not in mime_type):
+        raise HTTPException(status_code=400, detail="A valid MIME type is required.")
+    if len(folder_id) > 255:
+        raise HTTPException(status_code=400, detail="Folder ID is too long.")
+    clauses = ["trashed = false"]
+    if query:
+        escaped_query = query.replace("\\", "\\\\").replace("'", "\\'")
+        clauses.append("name contains '" + escaped_query + "'")
+    if mime_type:
+        escaped_mime = mime_type.replace("\\", "\\\\").replace("'", "\\'")
+        clauses.append("mimeType = '" + escaped_mime + "'")
+    if folder_id:
+        escaped_folder = folder_id.replace("\\", "\\\\").replace("'", "\\'")
+        clauses.append("'" + escaped_folder + "' in parents")
+    try:
+        connection, service = get_google_connection(db)
+        response = service.files().list(
+            q=" and ".join(clauses),
+            pageSize=30,
+            orderBy="modifiedTime desc",
+            fields="files(id,name,mimeType,size,modifiedTime,webViewLink)",
+        ).execute()
+        items = [
+            {
+                "id": item.get("id"),
+                "name": item.get("name"),
+                "mime_type": item.get("mimeType"),
+                "size": item.get("size"),
+                "modified_time": item.get("modifiedTime"),
+                "web_view_link": item.get("webViewLink"),
+            }
+            for item in response.get("files", [])
+        ]
+        result = {
+            "tool": "google_drive.search_advanced",
+            "filters": {"query": query, "mime_type": mime_type or None, "folder_id": folder_id or None},
+            "result_count": len(items),
+            "files": items,
+            "read_only": True,
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)[:12000]
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "files_modified": False}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT ADVANCED DRIVE SEARCH ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Advanced Google Drive search failed.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/list-shared-with-me",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_list_shared_with_me(
+    task_id: int,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    """List metadata for files shared with the connected Google account."""
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
+    try:
+        connection, service = get_google_connection(db)
+        response = service.files().list(
+            q="trashed = false and sharedWithMe = true",
+            pageSize=20,
+            orderBy="modifiedTime desc",
+            fields="files(id,name,mimeType,size,modifiedTime,webViewLink,sharedWithMeTime)",
+        ).execute()
+        items = [
+            {
+                "id": item.get("id"),
+                "name": item.get("name"),
+                "mime_type": item.get("mimeType"),
+                "size": item.get("size"),
+                "modified_time": item.get("modifiedTime"),
+                "shared_with_me_time": item.get("sharedWithMeTime"),
+                "web_view_link": item.get("webViewLink"),
+            }
+            for item in response.get("files", [])
+        ]
+        result = {
+            "tool": "google_drive.list_shared_with_me",
+            "result_count": len(items),
+            "files": items,
+            "read_only": True,
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)[:12000]
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "files_modified": False}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT SHARED DRIVE FILES ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Could not list files shared with the connected account.")
+
+
 _AGENT_EXECUTION_TOOL_CATALOG = {
     "google_drive.search": {
         "description": "Search files in the connected Google Drive.",
@@ -7312,6 +7436,18 @@ _AGENT_EXECUTION_TOOL_CATALOG = {
         "description": "Read the first worksheet of a Google Sheet as CSV, up to 1 MB.",
         "endpoint": "/agent/tasks/{task_id}/tools/google-sheets/read-csv",
         "arguments": {"file_id": "string"},
+        "risk": "read_only",
+    },
+    "google_drive.search_advanced": {
+        "description": "Search Drive by name, MIME type, and optional parent folder.",
+        "endpoint": "/agent/tasks/{task_id}/tools/google-drive/search-advanced",
+        "arguments": {"query": "string", "mime_type": "string|null", "folder_id": "string|null"},
+        "risk": "read_only",
+    },
+    "google_drive.list_shared_with_me": {
+        "description": "List up to 20 files shared directly with the connected Google account.",
+        "endpoint": "/agent/tasks/{task_id}/tools/google-drive/list-shared-with-me",
+        "arguments": {},
         "risk": "read_only",
     },
     "google_docs.create": {
@@ -7406,7 +7542,7 @@ def get_agent_tool_catalog():
         ],
         "tool_count": len(_AGENT_EXECUTION_TOOL_CATALOG),
         "execution_enabled": True,
-        "enabled_tool_keys": ["google_drive.search", "google_drive.read_text", "google_drive.list_recent", "google_drive.get_metadata", "google_drive.list_folders", "google_drive.list_folder_contents", "google_sheets.read_csv", "google_docs.create", "google_sheets.create", "google_slides.create"],
+        "enabled_tool_keys": ["google_drive.search", "google_drive.read_text", "google_drive.list_recent", "google_drive.get_metadata", "google_drive.list_folders", "google_drive.list_folder_contents", "google_sheets.read_csv", "google_drive.search_advanced", "google_drive.list_shared_with_me", "google_docs.create", "google_sheets.create", "google_slides.create"],
         "write_actions_require_exact_proposal_approval": True,
         "action_approval_endpoint": "/agent/tasks/{task_id}/steps/{step_id}/approve-action",
         "execution_endpoint": "/agent/tasks/{task_id}/steps/{step_id}/execute-approved-action",
@@ -7812,6 +7948,12 @@ def execute_approved_agent_action(
         ),
         "google_sheets.read_csv": lambda: agent_google_sheets_read_csv(
             task_id, AgentDriveReadRequest(**arguments), owner_id=owner_id, db=db
+        ),
+        "google_drive.search_advanced": lambda: agent_google_drive_search_advanced(
+            task_id, AgentDriveAdvancedSearchRequest(**arguments), owner_id=owner_id, db=db
+        ),
+        "google_drive.list_shared_with_me": lambda: agent_google_drive_list_shared_with_me(
+            task_id, owner_id=owner_id, db=db
         ),
         "google_docs.create": lambda: agent_google_drive_create_doc(
             task_id, AgentCreateDocRequest(**arguments), owner_id=owner_id, db=db
