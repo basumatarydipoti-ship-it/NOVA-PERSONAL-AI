@@ -450,6 +450,11 @@ class LiveCallRequest(BaseModel):
     message: str
     conversation_id: str
 
+class MemoryCreateRequest(BaseModel):
+    category: str = "general"
+    content: str
+
+
 class AgentTaskRequest(BaseModel):
     goal: str
 
@@ -2039,6 +2044,40 @@ def screen_frame_status(owner_id: str = Depends(verify_session)):
         "received_at": _latest_screen_frame_received_at,
         "storage": "memory_only",
     }
+
+
+@router.get("/memory")
+def list_saved_memories(owner_id: str = Depends(verify_session), db: Session = Depends(get_database)):
+    records = db.scalars(select(Memory).order_by(desc(Memory.id)).limit(500)).all()
+    return {"memories": [{"id": item.id, "category": item.category, "content": item.content, "created_at": item.created_at.isoformat() if item.created_at else None} for item in records]}
+
+
+@router.post("/memory")
+def create_saved_memory(request: MemoryCreateRequest, owner_id: str = Depends(verify_session), db: Session = Depends(get_database)):
+    content = request.content.strip()
+    category = request.category.strip()[:100] or "general"
+    if not content:
+        raise HTTPException(status_code=400, detail="Memory cannot be empty.")
+    if len(content) > 2000:
+        raise HTTPException(status_code=400, detail="Memory is too long.")
+    existing = db.scalars(select(Memory).where(Memory.content == content)).first()
+    if existing:
+        return {"status": "already_saved", "memory": {"id": existing.id, "category": existing.category, "content": existing.content}}
+    record = Memory(category=category, content=content)
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    return {"status": "saved", "memory": {"id": record.id, "category": record.category, "content": record.content, "created_at": record.created_at.isoformat() if record.created_at else None}}
+
+
+@router.delete("/memory/{memory_id}")
+def delete_saved_memory(memory_id: int, owner_id: str = Depends(verify_session), db: Session = Depends(get_database)):
+    record = db.get(Memory, memory_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Memory not found.")
+    db.delete(record)
+    db.commit()
+    return {"status": "deleted", "memory_id": memory_id}
 
 
 @router.get("/health")
@@ -4820,10 +4859,38 @@ def chat(
     api_key = os.getenv("GEMINI_API_KEY")
 
     if not api_key:
-        raise HTTPException(
-            status_code=503,
-            detail="Gemini API key is missing.",
-        )
+        raise HTTPException(status_code=503, detail="Gemini API key is missing.")
+
+    explicit_memory = None
+    explicit_patterns = (
+        r"(?is)\\bremember\\s+(?:this|that)\\s+(?:temporary\\s+)?(?:test\\s+)?(?:phrase|memory|fact)?\\s*[:=-]\\s*(.+?)\\s*$",
+        r"(?is)\\bsave\\s+(?:this|that)\\s+(?:to\\s+)?(?:your\\s+)?(?:persistent\\s+)?memory\\s*[:=-]\\s*(.+?)\\s*$",
+        r"(?is)\\bstore\\s+(?:this|that)\\s+(?:in\\s+)?(?:your\\s+)?memory\\s*[:=-]\\s*(.+?)\\s*$",
+    )
+    for pattern in explicit_patterns:
+        match = re.search(pattern, message)
+        if match:
+            candidate = match.group(1).strip().strip(' "“”')
+            candidate = re.split(r"\\s+(?:and\\s+)?(?:tell\\s+me|let\\s+me\\s+know)\\b", candidate, maxsplit=1, flags=re.I)[0].strip()
+            if candidate and len(candidate) <= 2000:
+                explicit_memory = candidate
+                break
+
+    memory_save_result = None
+    if explicit_memory:
+        try:
+            existing_memory = db.scalars(select(Memory).where(Memory.content == explicit_memory)).first()
+            if existing_memory:
+                memory_save_result = {"status": "already_saved", "content": existing_memory.content}
+            else:
+                saved_memory = Memory(category="general", content=explicit_memory)
+                db.add(saved_memory)
+                db.commit()
+                memory_save_result = {"status": "saved", "content": saved_memory.content}
+        except Exception as exc:
+            db.rollback()
+            print("NOVA EXPLICIT MEMORY SAVE ERROR:", repr(exc))
+            memory_save_result = {"status": "failed"}
 
     user_message_record = Message(
         role="user",
@@ -4859,8 +4926,11 @@ def chat(
         + "When Master asks what you remember, use these records "
         + "to answer accurately.\n"
         + "Do not claim that memory is empty when records are provided.\n"
-        + "Do not invent memories that are not present.\n"
-        + "MEMORY MAINTENANCE CAPABILITIES:\n"
+        + "Do not invent memories that are not present.\\n"
+        + "EXPLICIT MEMORY SAVE RESULT: "
+        + json.dumps(memory_save_result, ensure_ascii=False)
+        + "\\nIf the result says saved, confirm it. If already_saved, say it was already present. If failed or null, never claim success.\\n"
+        + "MEMORY MAINTENANCE CAPABILITIES:\\n"
         + "The backend automatically schedules long-term memory extraction "
         + "after a successful Normal Chat response. This background process "
         + "may add a genuinely new durable user fact or update an existing "
