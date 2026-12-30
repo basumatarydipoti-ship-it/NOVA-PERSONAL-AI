@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
 
     private val monitorTick = object : Runnable {
         override fun run() {
-            if (!liveMonitoring || monitorUploadInFlight) return
+            if (!liveMonitoring) return\n            if (monitorUploadInFlight) {\n                monitorHandler.postDelayed(this, 1000L)\n                return\n            }
             val snapshot = ScreenFrameStore.snapshot()
             if (snapshot == null) {
                 status.text = "Live monitoring is waiting for the first captured frame."
@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread {
                     if (liveMonitoring) {
                         status.text = message
-                        monitorHandler.postDelayed(this@object, 4000L)
+                        monitorHandler.postDelayed(monitorTick, 4000L)
                     }
                 }
             }
