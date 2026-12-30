@@ -379,7 +379,9 @@ def generate_speech(request: SpeechRequest):
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
+            "Accept": "audio/mpeg",
             "model": "s3-pro-free",
+            "Connection": "keep-alive",
         },
         method="POST",
     )
@@ -394,7 +396,6 @@ def generate_speech(request: SpeechRequest):
         error_message = exc.read().decode(
             "utf-8", errors="replace"
         )
-
         print("FISH AUDIO ERROR:", error_message)
 
         raise HTTPException(
@@ -413,7 +414,7 @@ def generate_speech(request: SpeechRequest):
     def stream_audio():
         try:
             while True:
-                chunk = result.read(8192)
+                chunk = result.read(4096)
 
                 if not chunk:
                     break
@@ -431,6 +432,7 @@ def generate_speech(request: SpeechRequest):
             "X-Accel-Buffering": "no",
         },
     )
+
 
        
 
