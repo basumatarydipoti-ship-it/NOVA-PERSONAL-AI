@@ -1,0 +1,98 @@
+name: NOVA Phase 4 reliability
+
+on:
+  push:
+    paths:
+      - "nova_core/**"
+      - "nova_android/**"
+      - "tests/**"
+      - ".github/workflows/nova-phase4-reliability.yml"
+  pull_request:
+    paths:
+      - "nova_core/**"
+      - "nova_android/**"
+      - "tests/**"
+      - ".github/workflows/nova-phase4-reliability.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-and-frontend:
+    name: Backend contracts and frontend syntax
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile all backend Python files
+        run: python -m compileall -q nova_core
+
+      - name: Run NOVA reliability contract tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Extract and syntax-check inline JavaScript
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib
+          import re
+
+          html = pathlib.Path("nova_core/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(
+              r"<script(?:\\s[^>]*)?>([\\s\\S]*?)</script>",
+              html,
+              flags=re.IGNORECASE,
+          )
+          if not scripts:
+              raise SystemExit("No script blocks found in nova_core/index.html")
+          out = pathlib.Path("/tmp/nova-inline-js")
+          out.mkdir(exist_ok=True)
+          for i, script in enumerate(scripts):
+              (out / f"script-{i}.js").write_text(script, encoding="utf-8")
+          print(f"Extracted {len(scripts)} script block(s).")
+          PY
+          for file in /tmp/nova-inline-js/*.js; do
+            node --check "$file"
+          done
+
+  android-debug-apk:
+    name: Android Screen Control build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Assemble Android debug APK
+        working-directory: nova_android
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Upload Android debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-screen-control-debug
+          path: nova_android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
