@@ -953,6 +953,40 @@ button:hover{box-shadow:0 0 16px rgba(255,255,255,.13)}
 .top-live-btn:hover{background:rgba(255,255,255,.16)!important;border-color:#fff!important;box-shadow:0 0 22px rgba(255,255,255,.22)!important}
 .top-live-dot{width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 10px #fff}
 @media(max-width:760px){.top-live-btn{height:38px;min-width:66px;padding:0 10px!important;border-radius:13px!important;font-size:10px!important}.top-actions{gap:6px!important}}
+
+/* Clean transparent conversation surface: remove stacked/double message cards. */
+.messages{background:transparent!important}
+.message,.message.assistant,.message.user,.chat-message,.assistant-message,.user-message{
+ background:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border-radius:0!important
+}
+.message .bubble,.message.user .bubble,.message.assistant .bubble,.bubble{
+ background:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;
+ border-radius:0!important;padding:5px 0!important;color:#f2f2f4!important
+}
+.msg-avatar{display:none!important}
+.msg-body{max-width:min(100%,900px)!important;width:100%}
+.msg-name{color:rgba(235,235,240,.52)!important;margin:0 0 5px!important}
+.msg-tools{opacity:.55}
+.topbar{min-width:0;overflow:hidden}
+.top-left{min-width:0;flex:1;gap:9px!important}
+.top-actions{flex:0 0 auto;min-width:0;gap:6px!important}
+.top-actions .status-pill{white-space:nowrap;flex:0 1 auto}
+.top-live-btn{flex:0 0 auto;min-width:0!important;width:auto!important;padding:0 11px!important;white-space:nowrap}
+@media(max-width:760px){
+ .topbar{padding:0 9px!important;gap:5px!important}
+ .top-left{gap:7px!important}
+ .nova-header-mark{width:34px;height:34px;flex:0 0 34px}
+ .nova-header-copy .top-title{font-size:14px!important;letter-spacing:1px!important}
+ .nova-header-copy .top-sub{display:none!important}
+ .top-actions{gap:5px!important}
+ .top-actions .status-pill{font-size:9px!important;padding:7px 8px!important;max-width:105px;overflow:hidden;text-overflow:ellipsis}
+ .top-actions .icon-btn{width:36px;height:36px;flex:0 0 36px}
+ .top-live-btn{height:36px!important;padding:0 8px!important;font-size:9px!important;gap:5px!important}
+ .top-live-dot{width:6px;height:6px}
+}
+@media(max-width:390px){.top-actions .status-pill{display:none!important}}
+
 </style>
 </head>
 
