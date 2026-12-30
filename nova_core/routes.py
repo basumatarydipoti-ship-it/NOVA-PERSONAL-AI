@@ -1200,6 +1200,49 @@ If nothing is worth saving, return [].
                     if duplicate:
                         continue
 
+                    # Catch only near-identical memories with substantially
+                    # overlapping wording. A high threshold avoids merging
+                    # related facts that share a topic but differ in meaning.
+                    candidate_terms = {
+                        term for term in re.findall(
+                            r"\w+", content.casefold(), flags=re.UNICODE
+                        )
+                        if len(term) > 2
+                    }
+                    candidate_category = " ".join(
+                        category.casefold().split()
+                    )
+                    near_duplicate = False
+                    if candidate_terms:
+                        for saved in existing_records:
+                            saved_category = " ".join(
+                                saved.category.casefold().split()
+                            )
+                            if saved_category != candidate_category:
+                                continue
+                            saved_terms = {
+                                term for term in re.findall(
+                                    r"\w+",
+                                    saved.content.casefold(),
+                                    flags=re.UNICODE,
+                                )
+                                if len(term) > 2
+                            }
+                            if not saved_terms:
+                                continue
+                            overlap = len(
+                                candidate_terms.intersection(saved_terms)
+                            )
+                            similarity = overlap / max(
+                                len(candidate_terms), len(saved_terms)
+                            )
+                            if similarity >= 0.90:
+                                near_duplicate = True
+                                break
+
+                    if near_duplicate:
+                        continue
+
                     if action == "update":
                         # Fail closed: the model cannot overwrite a memory
                         # unless the user's message clearly signals a correction.
