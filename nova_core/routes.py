@@ -4889,7 +4889,9 @@ def chat(
     if (
         not explicit_memory
         and re.search(
-            r"\b(?:save|store|remember)\b.*\b(?:it|that|this phrase|the phrase)\b.*\bmemory\b",
+            r"\b(?:save|store|remember)\b"
+            r"(?=.*\b(?:memory|database|permanent|persistent)\b)"
+            r"(?=.*\b(?:it|that|this|phrase|previous|earlier|above)\b)",
             message,
             flags=re.I | re.S,
         )
