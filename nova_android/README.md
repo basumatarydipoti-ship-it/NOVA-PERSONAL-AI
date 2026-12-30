@@ -9,7 +9,7 @@ This is the native Android companion module for NOVA's phone-wide screen-control
 - Keeps the latest captured frame in memory only.
 - Lets the user sign in with the existing NOVA password and manually upload one JPEG frame over HTTPS to an authenticated, memory-only backend endpoint.
 - Lets the user explicitly request Gemini screen understanding for the latest uploaded frame; the server rejects frames older than two minutes and returns a concise description without executing on-screen instructions.
-- Includes an accessibility-service declaration, but the service currently performs no taps, typing, gestures, or text inspection.
+- Includes an accessibility service for user-triggered coordinate taps and swipe gestures; no gesture is dispatched without a button press in the companion app.
 - Does not automatically upload or persist frames; transmission occurs only after pressing **Send latest frame to NOVA**.
 
 ## Build
@@ -26,9 +26,14 @@ Screen capture starts only after the user presses **Start screen capture** and a
 
 ## Not implemented yet
 
-Automatic visual element recognition, tap/swipe/type actions, app navigation, task orchestration, voice commands, and automated recovery are future milestones. Do not treat this scaffold as full phone control.
+Automatic visual element recognition, NOVA-selected actions, text typing, app navigation, task orchestration, voice commands, and automated recovery are future milestones. Do not treat this scaffold as full phone control.
 
 
 ## Explicit tap control
 
 The companion app includes a manually triggered coordinate tap through its user-enabled Android Accessibility Service. Enable the NOVA Accessibility Service from the app's settings shortcut, return to NOVA Screen Control, enter X/Y screen pixel coordinates, and press **Tap at X, Y**. The app validates coordinates against the current display dimensions and sends only one tap gesture per press. This is a low-level foundation for later NOVA-directed actions; it does not yet let Gemini choose or execute taps automatically.
+
+
+## Swipe and scroll control
+
+The companion app supports a manually triggered swipe using start X/Y and end X/Y screen pixel coordinates. Enter a duration from 100 to 2000 milliseconds and press **Swipe from X1, Y1 to X2, Y2**. A vertical swipe can scroll a page; a horizontal swipe can move a carousel or page where the app supports it. The Android Accessibility Service must be enabled by the device owner. Gestures are sent only after the user presses the button; NOVA does not yet autonomously select swipe coordinates.
