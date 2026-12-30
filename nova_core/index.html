@@ -2003,7 +2003,7 @@ function addLiveCallTranscript(speaker, message) {
 }
 
 // NOVA LIVE CALL MESSAGE
-async async function sendLiveCallMessage(message) {
+async function sendLiveCallMessage(message) {
   if (!liveCallActive || liveCallThinking || !message.trim()) return;
 
   // Bind this request to the call that started it. If Master ends or
