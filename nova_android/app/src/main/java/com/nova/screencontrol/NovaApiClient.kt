@@ -42,4 +42,17 @@ object NovaApiClient {
             return JSONObject(body).optString("status", "received")
         }
     }
+    fun clearRemoteFrame(): String {
+        val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
+        val request = Request.Builder()
+            .url("$BASE_URL/screen/frame")
+            .header("Authorization", "Bearer $token")
+            .delete()
+            .build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("Clear failed (" + response.code + ").")
+            return "cleared"
+        }
+    }
+
 }
