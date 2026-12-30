@@ -291,6 +291,9 @@ class AgentTaskRequest(BaseModel):
 class AgentStepCompletionRequest(BaseModel):
     result: str
 
+class AgentDriveSearchRequest(BaseModel):
+    query: str
+
 # ==========================================
 # CONFIGURATION
 # ==========================================
@@ -2580,6 +2583,113 @@ def complete_agent_step(
             "and verified separately."
         ),
     }
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/search",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_search(
+    task_id: int,
+    request: AgentDriveSearchRequest,
+    db: Session = Depends(get_database),
+):
+    query = request.query.strip()
+    if not query:
+        raise HTTPException(
+            status_code=400,
+            detail="Google Drive search query cannot be empty.",
+        )
+    if len(query) > 200:
+        raise HTTPException(
+            status_code=400,
+            detail="Google Drive search query is too long.",
+        )
+
+    task = db.scalar(
+        select(AgentTask)
+        .where(AgentTask.id == task_id)
+        .with_for_update()
+    )
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Agent task not found.",
+        )
+    if task.status != "running":
+        raise HTTPException(
+            status_code=409,
+            detail="Task must be approved and running before using tools.",
+        )
+
+    active_step = db.scalar(
+        select(AgentTaskStep)
+        .where(
+            AgentTaskStep.task_id == task_id,
+            AgentTaskStep.status == "running",
+        )
+        .with_for_update()
+    )
+    if active_step is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Start an approved task step before using a tool.",
+        )
+
+    try:
+        connection, service = get_google_connection(db)
+        escaped_query = query.replace("\\", "\\\\").replace("'", "\\'")
+        drive_query = (
+            "trashed = false and name contains '" + escaped_query + "'"
+        )
+        response = service.files().list(
+            q=drive_query,
+            pageSize=20,
+            orderBy="modifiedTime desc",
+            fields="files(id,name,mimeType,modifiedTime,webViewLink)",
+        ).execute()
+
+        files_found = [
+            {
+                "id": item.get("id"),
+                "name": item.get("name"),
+                "mime_type": item.get("mimeType"),
+                "modified_time": item.get("modifiedTime"),
+                "web_view_link": item.get("webViewLink"),
+            }
+            for item in response.get("files", [])
+        ]
+
+        tool_result = {
+            "tool": "google_drive.search_files",
+            "query": query,
+            "result_count": len(files_found),
+            "files": files_found,
+        }
+        active_step.result = json.dumps(
+            tool_result,
+            ensure_ascii=False,
+        )[:12000]
+        db.commit()
+
+        return {
+            **tool_result,
+            "task_id": task.id,
+            "step_id": active_step.id,
+            "read_only": True,
+            "files_modified": False,
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE DRIVE TOOL ERROR:", repr(exc))
+        raise HTTPException(
+            status_code=502,
+            detail="Google Drive search failed. Check the Drive connection.",
+        )
 
 
 # ==========================================
