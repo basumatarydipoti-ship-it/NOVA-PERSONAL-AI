@@ -7210,6 +7210,67 @@ def agent_google_drive_list_folder_contents(
         raise HTTPException(status_code=502, detail="Could not list Google Drive folder contents.")
 
 
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-sheets/read-csv",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_sheets_read_csv(
+    task_id: int,
+    request: AgentDriveReadRequest,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    """Export the first worksheet of an accessible Google Sheet as bounded CSV."""
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
+    spreadsheet_id = request.file_id.strip()
+    if not spreadsheet_id or len(spreadsheet_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid Google Sheets file ID is required.")
+    try:
+        connection, service = get_google_connection(db)
+        metadata = service.files().get(
+            fileId=spreadsheet_id,
+            fields="id,name,mimeType",
+        ).execute()
+        if metadata.get("mimeType") != "application/vnd.google-apps.spreadsheet":
+            raise HTTPException(status_code=415, detail="The selected file is not a Google Sheets spreadsheet.")
+        raw_content = service.files().export(
+            fileId=spreadsheet_id,
+            mimeType="text/csv",
+        ).execute()
+        if isinstance(raw_content, str):
+            raw_content = raw_content.encode("utf-8")
+        if len(raw_content) > 1_000_000:
+            raise HTTPException(status_code=413, detail="CSV export exceeds the 1 MB reading limit.")
+        try:
+            csv_content = raw_content.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise HTTPException(status_code=415, detail="The exported spreadsheet is not valid UTF-8 CSV.")
+        result = {
+            "tool": "google_sheets.read_csv",
+            "spreadsheet_id": metadata.get("id"),
+            "title": metadata.get("name"),
+            "csv_content": csv_content,
+            "byte_count": len(raw_content),
+            "read_only": True,
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)[:12000]
+        db.commit()
+        return {
+            "task_id": task.id,
+            "step_id": active_step.id,
+            **result,
+            "files_modified": False,
+            "note": "CSV export contains the first worksheet only.",
+        }
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE SHEETS READ ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Could not export the Google Sheet as CSV.")
+
+
 _AGENT_EXECUTION_TOOL_CATALOG = {
     "google_drive.search": {
         "description": "Search files in the connected Google Drive.",
@@ -7245,6 +7306,12 @@ _AGENT_EXECUTION_TOOL_CATALOG = {
         "description": "List up to 50 files and folders inside a Google Drive folder.",
         "endpoint": "/agent/tasks/{task_id}/tools/google-drive/list-folder-contents",
         "arguments": {"folder_id": "string"},
+        "risk": "read_only",
+    },
+    "google_sheets.read_csv": {
+        "description": "Read the first worksheet of a Google Sheet as CSV, up to 1 MB.",
+        "endpoint": "/agent/tasks/{task_id}/tools/google-sheets/read-csv",
+        "arguments": {"file_id": "string"},
         "risk": "read_only",
     },
     "google_docs.create": {
@@ -7339,7 +7406,7 @@ def get_agent_tool_catalog():
         ],
         "tool_count": len(_AGENT_EXECUTION_TOOL_CATALOG),
         "execution_enabled": True,
-        "enabled_tool_keys": ["google_drive.search", "google_drive.read_text", "google_drive.list_recent", "google_drive.get_metadata", "google_drive.list_folders", "google_drive.list_folder_contents", "google_docs.create", "google_sheets.create", "google_slides.create"],
+        "enabled_tool_keys": ["google_drive.search", "google_drive.read_text", "google_drive.list_recent", "google_drive.get_metadata", "google_drive.list_folders", "google_drive.list_folder_contents", "google_sheets.read_csv", "google_docs.create", "google_sheets.create", "google_slides.create"],
         "write_actions_require_exact_proposal_approval": True,
         "action_approval_endpoint": "/agent/tasks/{task_id}/steps/{step_id}/approve-action",
         "execution_endpoint": "/agent/tasks/{task_id}/steps/{step_id}/execute-approved-action",
@@ -7742,6 +7809,9 @@ def execute_approved_agent_action(
         ),
         "google_drive.list_folder_contents": lambda: agent_google_drive_list_folder_contents(
             task_id, AgentDriveFolderRequest(**arguments), owner_id=owner_id, db=db
+        ),
+        "google_sheets.read_csv": lambda: agent_google_sheets_read_csv(
+            task_id, AgentDriveReadRequest(**arguments), owner_id=owner_id, db=db
         ),
         "google_docs.create": lambda: agent_google_drive_create_doc(
             task_id, AgentCreateDocRequest(**arguments), owner_id=owner_id, db=db
