@@ -142,6 +142,24 @@ class Memory(Base):
     )
 
 
+class AgentTask(Base):
+    __tablename__ = "nova_agent_tasks"
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True
+    )
+    goal: Mapped[str] = mapped_column(Text, nullable=False)
+    plan: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(30), nullable=False, default="planned"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+
 class GoogleDriveConnection(Base):
     __tablename__ = "nova_google_drive"
 
@@ -244,6 +262,9 @@ class ChatRequest(BaseModel):
 class LiveCallRequest(BaseModel):
     message: str
     conversation_id: str
+
+class AgentTaskRequest(BaseModel):
+    goal: str
 
 # ==========================================
 # CONFIGURATION
@@ -1962,6 +1983,123 @@ def google_restore(db: Session = Depends(get_database)):
             status_code=500,
             detail="Restore failed. Check Render logs.",
         )
+
+
+# ==========================================
+# AUTONOMOUS AGENT — TASK PLANNING FOUNDATION
+# ==========================================
+
+@router.post(
+    "/agent/tasks",
+    dependencies=[Depends(verify_session)],
+)
+def create_agent_task(
+    request: AgentTaskRequest,
+    db: Session = Depends(get_database),
+):
+    goal = request.goal.strip()
+
+    if not goal:
+        raise HTTPException(
+            status_code=400,
+            detail="Task goal cannot be empty.",
+        )
+
+    if len(goal) > 5000:
+        raise HTTPException(
+            status_code=400,
+            detail="Task goal is too long. Maximum length is 5000 characters.",
+        )
+
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Gemini API key is missing.",
+        )
+
+    planning_instruction = (
+        "You are the task-planning engine for NOVA, a personal AI agent. "
+        "Turn the user's goal into a practical, ordered execution plan. "
+        "Identify prerequisites, required tools or permissions, risks, "
+        "and a clear completion condition. Keep steps concrete and "
+        "independently checkable. Do not claim that any step has been "
+        "executed. Do not invent access to apps, files, accounts, devices, "
+        "or external services. If the goal requires an unavailable tool, "
+        "mark that dependency clearly. Require explicit user approval "
+        "before any external, irreversible, financial, communication, "
+        "or privacy-sensitive action. Return a concise plan with numbered "
+        "steps and sections for dependencies, approval points, and "
+        "completion criteria."
+    )
+
+    try:
+        with genai.Client(api_key=api_key) as client:
+            response = client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=goal,
+                config=types.GenerateContentConfig(
+                    system_instruction=planning_instruction,
+                    max_output_tokens=1800,
+                ),
+            )
+
+        plan = (response.text or "").strip()
+        if not plan:
+            raise ValueError("Gemini returned an empty task plan.")
+
+        task = AgentTask(
+            goal=goal,
+            plan=plan,
+            status="planned",
+        )
+        db.add(task)
+        db.commit()
+        db.refresh(task)
+
+        return {
+            "task_id": task.id,
+            "goal": task.goal,
+            "plan": task.plan,
+            "status": task.status,
+            "created_at": task.created_at.isoformat(),
+            "executed": False,
+        }
+
+    except HTTPException:
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT TASK ERROR:", repr(exc))
+        raise HTTPException(
+            status_code=502,
+            detail="NOVA could not create the task plan.",
+        )
+
+
+@router.get(
+    "/agent/tasks",
+    dependencies=[Depends(verify_session)],
+)
+def list_agent_tasks(
+    db: Session = Depends(get_database),
+):
+    tasks = db.scalars(
+        select(AgentTask).order_by(desc(AgentTask.id)).limit(50)
+    ).all()
+
+    return {
+        "tasks": [
+            {
+                "task_id": task.id,
+                "goal": task.goal,
+                "plan": task.plan,
+                "status": task.status,
+                "created_at": task.created_at.isoformat(),
+            }
+            for task in tasks
+        ]
+    }
 
 
 # ==========================================
