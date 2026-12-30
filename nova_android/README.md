@@ -7,10 +7,10 @@ This is the native Android companion module for NOVA's phone-wide screen-control
 - Requests Android's MediaProjection consent for each capture session.
 - Runs screen capture in a foreground service with an ongoing notification.
 - Keeps the latest captured frame in memory only.
-- Lets the user sign in with the existing NOVA password and manually upload one JPEG frame over HTTPS to an authenticated, memory-only backend endpoint.
+- Lets the user sign in with the existing NOVA password and upload screen frames over HTTPS to an authenticated, memory-only backend endpoint, either manually or during explicitly approved live monitoring.
 - Lets the user explicitly request Gemini screen understanding for the latest uploaded frame; the server rejects frames older than two minutes and returns a concise description without executing on-screen instructions.
 - Includes an accessibility service for user-triggered coordinate taps and swipe gestures; no gesture is dispatched without a button press in the companion app.
-- Does not automatically upload or persist frames; transmission occurs only after pressing **Send latest frame to NOVA**.
+- Keeps screen frames in memory only; automatic repeated transmission occurs only after the user explicitly approves live screen monitoring.
 
 ## Build
 
@@ -26,7 +26,7 @@ Screen capture starts only after the user presses **Start screen capture** and a
 
 ## Not implemented yet
 
-Automatic visual element recognition, NOVA-selected actions, autonomous app launching/switching, AI-planned task orchestration, voice commands, and automated recovery are future milestones. Do not treat this scaffold as full phone control.
+Automatic visual element recognition, NOVA-selected actions, and AI-planned task orchestration remain future milestones. The current controls are a foundation and do not yet provide unrestricted autonomous phone control.
 
 
 ## Explicit tap control
@@ -72,7 +72,7 @@ The NOVA Accessibility Service must be enabled for the task runner. Coordinates 
 
 ## Live screen monitoring
 
-Press **Start live screen monitoring** to opt in to repeated uploads of the latest captured screen frame to NOVA approximately every four seconds. This requires an active NOVA login and an Android MediaProjection capture session approved by the device owner. Unlike the manual single-frame button, monitoring continues to send fresh frames while enabled. Press **Stop live screen monitoring** to stop further uploads; stopping screen capture also ends monitoring. Monitoring also stops when the companion activity is closed. Keep the companion app open while using this milestone. The capture notification remains visible while Android screen capture is active. Do not monitor private screens or apps unless you intend to share their contents with NOVA.
+Press **Start live screen monitoring** to opt in to repeated uploads of the latest captured screen frame to NOVA approximately every four seconds. This requires an active NOVA login and an Android MediaProjection capture session approved by the device owner. Unlike the manual single-frame button, monitoring continues to send fresh frames while enabled. Press **Stop live screen monitoring** to stop further uploads; stopping screen capture also ends monitoring. Monitoring is hosted by a separate foreground service and can continue when the companion activity is closed, subject to Android system and manufacturer background limits. The capture notification remains visible while Android screen capture is active, and the separate monitoring notification provides a **Stop sharing** action. Do not monitor private screens or apps unless you intend to share their contents with NOVA.
 
 
 ## Voice-command integration
@@ -105,3 +105,10 @@ Press **Speak task command** and use Android's speech-recognition interface. NOV
 Live screen monitoring now runs in a dedicated Android foreground service, separate from the app screen. After explicit approval, it can continue uploading while the companion activity is in the background or closed. Android displays an ongoing notification with a **Stop sharing** action; the in-app stop button also stops the service. Screen capture itself remains a separate MediaProjection foreground service and still requires Android's system consent.
 
 The monitoring service checks for an active internet connection before uploading, reports waiting/retry state in its notification, and uses bounded retry delays after network or server failures. It uses the login token held in process memory only. If Android kills the app process or the service is restarted without that token, monitoring will not silently resume; sign in and start it again. The service is not configured for automatic boot startup. Android battery optimisation, manufacturer background limits, notification settings, network availability, and MediaProjection revocation can still stop or interrupt operation. This is a foreground-service foundation, not a guarantee of uninterrupted operation.
+
+
+## Integration build status
+
+A GitHub Actions workflow is configured to build the Android debug APK whenever files under `nova_android/` change. It uses Java 17 and Gradle 8.9 and publishes the APK as a workflow artifact when the build succeeds. The workflow is a build check only; it does not install the APK on a phone or prove MediaProjection, Accessibility, background operation, or backend connectivity on a real device.
+
+On Android 15, data-sync foreground services are subject to system runtime limits. The monitoring service is not designed for unlimited unattended operation and does not auto-start after reboot.
