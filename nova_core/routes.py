@@ -4500,8 +4500,8 @@ def agent_google_drive_read_pdf(
             for page_number, page in enumerate(pdf.pages, start=1):
                 extracted = page.extract_text() or ""
                 if extracted.strip():
-                    page_text.append(f"[Page {page_number}]\\n{extracted}")
-            content = "\\n\\n".join(page_text)
+                    page_text.append(f"[Page {page_number}]\n{extracted}")
+            content = "\n\n".join(page_text)
 
             ocr_performed = False
             if not content.strip():
@@ -4863,15 +4863,15 @@ def chat(
 
     explicit_memory = None
     explicit_patterns = (
-        r"(?is)\\bremember\\s+(?:this|that)\\s+(?:temporary\\s+)?(?:test\\s+)?(?:phrase|memory|fact)?\\s*[:=-]\\s*(.+?)\\s*$",
-        r"(?is)\\bsave\\s+(?:this|that)\\s+(?:to\\s+)?(?:your\\s+)?(?:persistent\\s+)?memory\\s*[:=-]\\s*(.+?)\\s*$",
-        r"(?is)\\bstore\\s+(?:this|that)\\s+(?:in\\s+)?(?:your\\s+)?memory\\s*[:=-]\\s*(.+?)\\s*$",
+        r"(?is)\bremember\s+(?:this|that)\s+(?:temporary\s+)?(?:test\s+)?(?:phrase|memory|fact)?\s*[:=-]\s*(.+?)\s*$",
+        r"(?is)\bsave\s+(?:this|that)\s+(?:to\s+)?(?:your\s+)?(?:persistent\s+)?memory\s*[:=-]\s*(.+?)\s*$",
+        r"(?is)\bstore\s+(?:this|that)\s+(?:in\s+)?(?:your\s+)?memory\s*[:=-]\s*(.+?)\s*$",
     )
     for pattern in explicit_patterns:
         match = re.search(pattern, message)
         if match:
             candidate = match.group(1).strip().strip(' "“”')
-            candidate = re.split(r"\\s+(?:and\\s+)?(?:tell\\s+me|let\\s+me\\s+know)\\b", candidate, maxsplit=1, flags=re.I)[0].strip()
+            candidate = re.split(r"\s+(?:and\s+)?(?:tell\s+me|let\s+me\s+know)\b", candidate, maxsplit=1, flags=re.I)[0].strip()
             if candidate and len(candidate) <= 2000:
                 explicit_memory = candidate
                 break
@@ -4926,11 +4926,11 @@ def chat(
         + "When Master asks what you remember, use these records "
         + "to answer accurately.\n"
         + "Do not claim that memory is empty when records are provided.\n"
-        + "Do not invent memories that are not present.\\n"
+        + "Do not invent memories that are not present.\n"
         + "EXPLICIT MEMORY SAVE RESULT: "
         + json.dumps(memory_save_result, ensure_ascii=False)
-        + "\\nIf the result says saved, confirm it. If already_saved, say it was already present. If failed or null, never claim success.\\n"
-        + "MEMORY MAINTENANCE CAPABILITIES:\\n"
+        + "\nIf the result says saved, confirm it. If already_saved, say it was already present. If failed or null, never claim success.\n"
+        + "MEMORY MAINTENANCE CAPABILITIES:\n"
         + "The backend automatically schedules long-term memory extraction "
         + "after a successful Normal Chat response. This background process "
         + "may add a genuinely new durable user fact or update an existing "
@@ -8090,10 +8090,10 @@ def prepare_agent_step_action(
             response = client.models.generate_content(
                 model=GEMINI_MODEL,
                 contents=(
-                    "Task goal:\\n" + task.goal +
-                    "\\nFull plan:\\n" + task.plan[:10000] +
-                    "\\nCurrent step:\\n" + step.description +
-                    "\\nAvailable tool catalog (the only permitted tool keys):\\n" +
+                    "Task goal:\n" + task.goal +
+                    "\nFull plan:\n" + task.plan[:10000] +
+                    "\nCurrent step:\n" + step.description +
+                    "\nAvailable tool catalog (the only permitted tool keys):\n" +
                     json.dumps(catalog_for_model, ensure_ascii=False)
                 ),
                 config=types.GenerateContentConfig(
