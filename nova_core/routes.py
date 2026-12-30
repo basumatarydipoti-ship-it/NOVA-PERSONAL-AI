@@ -2994,8 +2994,23 @@ def retry_agent_step(
             detail="Only the failed step can be retried.",
         )
 
-    previous_failure = step.result or "No failure details recorded."
-    step.result = "Previous attempt failed: " + previous_failure
+    other_active_step = db.scalar(
+        select(AgentTaskStep.id).where(
+            AgentTaskStep.task_id == task_id,
+            AgentTaskStep.status == "running",
+            AgentTaskStep.id != step_id,
+        ).limit(1)
+    )
+    if other_active_step is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Another task step is still running; refusing to retry concurrently.",
+        )
+
+    previous_failure = (step.result or "No failure details recorded.")[:2000]
+    # Clear the old result so prepare_agent_step_action can safely create
+    # a fresh proposal. The failure is returned to the caller for its log.
+    step.result = None
     step.status = "pending"
     task.status = "approved"
     try:
@@ -3016,9 +3031,14 @@ def retry_agent_step(
         "step_id": step.id,
         "step_status": step.status,
         "retry_ready": True,
+        "retry_queued": False,
+        "previous_failure": previous_failure,
+        "next_endpoint": f"/agent/tasks/{task_id}/run-next-background",
+        "approval_required": True,
+        "external_action_executed": False,
         "message": (
-            "Failed step returned to pending. Start it again through "
-            "the next-step endpoint when ready."
+            "Failed step reset to pending. Queue it again when ready; "
+            "any external action still requires exact proposal approval."
         ),
     }
 
