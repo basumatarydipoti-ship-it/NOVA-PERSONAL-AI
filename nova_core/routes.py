@@ -720,20 +720,49 @@ def get_saved_memories(db: Session, user_message: str = ""):
         memory_context.append((item, memory_line))
         memory_chars += added_chars
 
-    selected = [item for item, _ in memory_context]
-    selected.sort(key=lambda item: item.id)
+    # Organize the selected records into clear category sections so the
+    # model can distinguish preferences, projects, goals, and other topics.
+    # Include section headings in the same character budget.
+    grouped_memories = {}
+    for item, memory_line in memory_context:
+        grouped_memories.setdefault(
+            " ".join(item.category.strip().split()) or "general", []
+        ).append((item, memory_line))
 
+    organized_lines = []
+    organized_chars = 0
+    for category_name in sorted(
+        grouped_memories, key=lambda value: value.casefold()
+    ):
+        heading = f"[{category_name}]"
+        heading_cost = len(heading) + (1 if organized_lines else 0)
+        entries = sorted(
+            grouped_memories[category_name], key=lambda entry: entry[0].id
+        )
+        category_lines = []
+        for _, memory_line in entries:
+            line_cost = len(memory_line) + 1
+            if (
+                organized_chars + heading_cost + line_cost
+                > MAX_MEMORY_CONTEXT_CHARS
+            ):
+                continue
+            category_lines.append(memory_line)
+            organized_chars += line_cost
+        if category_lines:
+            organized_lines.append(heading)
+            organized_lines.extend(category_lines)
+            organized_chars += heading_cost
+
+    selected_count = sum(
+        1 for line in organized_lines if line.startswith("- [")
+    )
     print(
-        f"NOVA MEMORY RETRIEVAL: Selected {len(selected)} of "
+        f"NOVA MEMORY RETRIEVAL: Selected {selected_count} of "
         f"{len(records)} records using {retrieval_mode}."
     )
 
-    memories = "\n".join(
-        memory_line
-        for _, memory_line in sorted(
-            memory_context, key=lambda entry: entry[0].id
-        )
-    )
+    memories = "\n".join(organized_lines)
 
     print(
         f"NOVA MEMORY RETRIEVAL: "
