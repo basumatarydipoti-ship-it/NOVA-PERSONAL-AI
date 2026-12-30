@@ -1205,6 +1205,22 @@ def hello():
     dependencies=[Depends(verify_session)],
 )
 def google_connect(db: Session = Depends(get_database)):
+    # Remove abandoned OAuth attempts so users who close the Google tab
+    # without returning to the callback do not leave rows indefinitely.
+    try:
+        cutoff = datetime.now(timezone.utc) - timedelta(minutes=10)
+        db.execute(
+            text(
+                "DELETE FROM nova_google_oauth_states "
+                "WHERE created_at < :cutoff"
+            ),
+            {"cutoff": cutoff},
+        )
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print("NOVA GOOGLE OAUTH EXPIRY CLEANUP ERROR:", repr(exc))
+
     state = secrets.token_urlsafe(32)
 
     code_verifier = secrets.token_urlsafe(64)
