@@ -2601,6 +2601,102 @@ def list_agent_tasks(
     }
 
 
+
+@router.get(
+    "/agent/tasks/{task_id}/progress",
+    dependencies=[Depends(verify_session)],
+)
+def get_agent_task_progress(
+    task_id: int,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    """Return an owner-scoped live progress snapshot for task polling."""
+    task = _get_agent_task_for_owner(db, task_id, owner_id)
+    steps = db.scalars(
+        select(AgentTaskStep)
+        .where(AgentTaskStep.task_id == task_id)
+        .order_by(AgentTaskStep.step_number.asc())
+    ).all()
+
+    counts = {
+        "total": len(steps),
+        "pending": 0,
+        "running": 0,
+        "completed": 0,
+        "failed": 0,
+    }
+    for step in steps:
+        if step.status in counts:
+            counts[step.status] += 1
+
+    active_step = next((step for step in steps if step.status == "running"), None)
+    failed_step = next((step for step in steps if step.status == "failed"), None)
+    completed_count = counts["completed"]
+    progress_percent = (
+        int((completed_count / counts["total"]) * 100)
+        if counts["total"] else 0
+    )
+    if task.status == "completed":
+        progress_percent = 100
+
+    if active_step is not None:
+        phase = "running"
+        message = "NOVA is preparing or waiting on the active step."
+    elif failed_step is not None or task.status == "failed":
+        phase = "failed"
+        message = "A task step failed and needs recovery."
+    elif task.status == "completed":
+        phase = "completed"
+        message = "All task steps are complete."
+    elif task.status == "approved":
+        phase = "queued"
+        message = "Task is approved and ready to start."
+    elif task.status == "planned":
+        phase = "awaiting_approval"
+        message = "Task is waiting for your approval."
+    else:
+        phase = task.status
+        message = "Task status updated."
+
+    return {
+        "task_id": task.id,
+        "task_status": task.status,
+        "phase": phase,
+        "message": message,
+        "progress_percent": progress_percent,
+        "counts": counts,
+        "active_step": (
+            {
+                "step_id": active_step.id,
+                "step_number": active_step.step_number,
+                "description": active_step.description,
+                "status": active_step.status,
+            }
+            if active_step is not None else None
+        ),
+        "failed_step": (
+            {
+                "step_id": failed_step.id,
+                "step_number": failed_step.step_number,
+                "description": failed_step.description,
+            }
+            if failed_step is not None else None
+        ),
+        "steps": [
+            {
+                "step_id": step.id,
+                "step_number": step.step_number,
+                "description": step.description,
+                "status": step.status,
+            }
+            for step in steps
+        ],
+        "poll_after_seconds": 3 if task.status in ("approved", "running") else None,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
 @router.get(
     "/agent/tasks/{task_id}",
     dependencies=[Depends(verify_session)],
