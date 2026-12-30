@@ -42,6 +42,26 @@ class MainActivity : ComponentActivity() {
         } else status.text = "Screen capture permission was not granted."
     }
 
+    private fun launchInstalledApp(packageName: String) {
+        val normalized = packageName.trim()
+        if (normalized.isEmpty() || !normalized.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+"))) {
+            status.text = "Enter a valid Android package name, for example com.android.chrome."
+            return
+        }
+        val launchIntent = packageManager.getLaunchIntentForPackage(normalized)
+        if (launchIntent == null) {
+            status.text = "No launchable installed app found for: $normalized"
+            return
+        }
+        try {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(launchIntent)
+            status.text = "Opening $normalized."
+        } catch (error: Exception) {
+            status.text = error.message ?: "Android could not open that app."
+        }
+    }
+
     private fun runGlobalNavigation(action: Int, label: String) {
         if (!NovaTapController.isAvailable()) {
             status.text = "Enable NOVA Accessibility Service first, then return here."
@@ -122,6 +142,14 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+        val appPackageInput = EditText(this).apply {
+            hint = "App package (example: com.android.chrome)"
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        val launchApp = Button(this).apply {
+            text = "Open installed app"
+            setOnClickListener { launchInstalledApp(appPackageInput.text.toString()) }
         }
         val back = Button(this).apply {
             text = "Android Back"
@@ -249,7 +277,7 @@ class MainActivity : ComponentActivity() {
             startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
             status.text = "Screen capture stopped."
         } }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(understand); addView(back); addView(home); addView(recents); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(understand); addView(appPackageInput); addView(launchApp); addView(back); addView(home); addView(recents); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
         setContentView(layout)
     }
 
