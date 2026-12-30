@@ -635,6 +635,19 @@ def get_saved_memories(db: Session, user_message: str = ""):
             category_overlap = retrieval_terms.intersection(category_terms)
             score = len(content_overlap) + (2 * len(category_overlap))
 
+            # Reward memories that cover several distinct terms from the
+            # user's actual query, not merely one coincidental keyword.
+            # Use original query terms here so synonym expansion cannot
+            # artificially inflate the coverage denominator or numerator.
+            matched_query_terms = query_terms.intersection(
+                content_terms | category_terms
+            )
+            if query_terms:
+                coverage_bonus = round(
+                    3 * len(matched_query_terms) / len(query_terms)
+                )
+                score += coverage_bonus
+
             query_tokens = re.findall(
                 r"\w+", query_text, flags=re.UNICODE
             )
