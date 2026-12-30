@@ -1962,6 +1962,10 @@ function addLiveCallTranscript(speaker, message) {
 async function sendLiveCallMessage(message) {
   if (!liveCallActive || liveCallThinking || !message.trim()) return;
 
+  // Bind this request to the call that started it. If Master ends or
+  // restarts the call while Gemini is responding, ignore the stale reply.
+  const requestConversationId = liveCallConversationId;
+
   liveCallThinking = true;
   $("liveCallStatus").textContent = "NOVA is thinking...";
 
@@ -1970,9 +1974,13 @@ async function sendLiveCallMessage(message) {
       method: "POST",
       body: JSON.stringify({
         message: message.trim(),
-        conversation_id: liveCallConversationId
+        conversation_id: requestConversationId
       })
     });
+
+    if (!liveCallActive || liveCallConversationId !== requestConversationId) {
+      return;
+    }
 
     if (!data || !data.reply) {
       throw new Error("NOVA returned no reply.");
@@ -1986,10 +1994,15 @@ async function sendLiveCallMessage(message) {
 
   } catch (error) {
     console.error("Live Call error:", error);
-    $("liveCallStatus").textContent = "Error: " + error.message;
+
+    if (liveCallActive && liveCallConversationId === requestConversationId) {
+      $("liveCallStatus").textContent = "Error: " + error.message;
+    }
 
   } finally {
-    liveCallThinking = false;
+    if (liveCallConversationId === requestConversationId) {
+      liveCallThinking = false;
+    }
   }
 }
 
