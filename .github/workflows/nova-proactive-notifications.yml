@@ -14,15 +14,14 @@ jobs:
     steps:
       - name: Ask NOVA to deliver due notifications
         env:
-          NOVA_BACKEND_URL: ${{ secrets.NOVA_BACKEND_URL }}
           NOVA_PROACTIVE_CRON_SECRET: ${{ secrets.NOVA_PROACTIVE_CRON_SECRET }}
         run: |
-          if [ -z "$NOVA_BACKEND_URL" ] || [ -z "$NOVA_PROACTIVE_CRON_SECRET" ]; then
+          if [ -z "$NOVA_PROACTIVE_CRON_SECRET" ]; then
             echo "Required GitHub Actions secrets are missing."
             exit 1
           fi
           curl --fail --silent --show-error \
             --max-time 180 \
-            -X POST "$NOVA_BACKEND_URL/push/dispatch-due" \
+            -X POST "https://nova-personal-ai-10.onrender.com/push/dispatch-due" \
             -H "X-NOVA-CRON: $NOVA_PROACTIVE_CRON_SECRET" \
             -H "Accept: application/json"
