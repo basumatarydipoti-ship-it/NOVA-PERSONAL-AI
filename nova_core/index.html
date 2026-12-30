@@ -1069,6 +1069,54 @@ img.nova-header-mark{
 .message.user .bubble{text-align:right!important}
 .message.user .msg-name{text-align:right!important}
 
+
+/* NOVA monochrome atmosphere: drifting white smoke + softly twinkling stars. */
+#app::before{
+ content:""!important;position:fixed!important;inset:-24%!important;z-index:-1!important;
+ pointer-events:none!important;opacity:.82!important;filter:blur(30px) contrast(112%)!important;
+ background:
+  radial-gradient(ellipse 34% 15% at 12% 30%,rgba(255,255,255,.17),transparent 72%),
+  radial-gradient(ellipse 28% 19% at 83% 23%,rgba(235,238,245,.13),transparent 74%),
+  radial-gradient(ellipse 42% 17% at 58% 75%,rgba(255,255,255,.12),transparent 76%),
+  radial-gradient(ellipse 24% 24% at 25% 88%,rgba(220,224,235,.10),transparent 75%),
+  radial-gradient(ellipse 32% 13% at 91% 91%,rgba(255,255,255,.12),transparent 75%),
+  radial-gradient(ellipse at center,#101013 0%,#050506 58%,#020203 100%)!important;
+ background-size:145% 145%,155% 150%,160% 160%,150% 150%,165% 160%,100% 100%!important;
+ animation:nova-smoke-drift 34s ease-in-out infinite alternate!important;
+}
+#app::after{
+ content:""!important;position:fixed!important;inset:0!important;z-index:-1!important;
+ pointer-events:none!important;opacity:.64!important;filter:none!important;
+ background:
+  radial-gradient(circle at 7% 14%,#fff 0 1px,transparent 1.8px),
+  radial-gradient(circle at 17% 66%,#fff 0 .8px,transparent 1.8px),
+  radial-gradient(circle at 29% 28%,#fff 0 1px,transparent 2px),
+  radial-gradient(circle at 38% 84%,#fff 0 .8px,transparent 1.8px),
+  radial-gradient(circle at 49% 12%,#fff 0 1px,transparent 2px),
+  radial-gradient(circle at 57% 53%,#fff 0 .8px,transparent 1.8px),
+  radial-gradient(circle at 68% 20%,#fff 0 1px,transparent 2px),
+  radial-gradient(circle at 76% 78%,#fff 0 .8px,transparent 1.8px),
+  radial-gradient(circle at 88% 39%,#fff 0 1px,transparent 2px),
+  radial-gradient(circle at 95% 88%,#fff 0 .8px,transparent 1.8px),
+  radial-gradient(circle at 22% 45%,rgba(255,255,255,.7) 0 .6px,transparent 1.5px),
+  radial-gradient(circle at 82% 9%,rgba(255,255,255,.7) 0 .6px,transparent 1.5px)!important;
+ animation:nova-stars-twinkle 5.5s ease-in-out infinite alternate!important;
+}
+@keyframes nova-smoke-drift{
+ 0%{transform:translate3d(-3%,1%,0) scale(1) rotate(-2deg);background-position:0% 10%,100% 0%,30% 100%,0% 80%,100% 90%,center}
+ 50%{transform:translate3d(2%,-2%,0) scale(1.08) rotate(1deg);background-position:45% 35%,45% 30%,70% 55%,35% 45%,60% 40%,center}
+ 100%{transform:translate3d(4%,2%,0) scale(1.04) rotate(3deg);background-position:100% 80%,0% 100%,100% 0%,100% 10%,0% 0%,center}
+}
+@keyframes nova-stars-twinkle{
+ 0%{opacity:.32;filter:brightness(.75)}
+ 35%{opacity:.72;filter:brightness(1.35)}
+ 70%{opacity:.46;filter:brightness(.95)}
+ 100%{opacity:.82;filter:brightness(1.65)}
+}
+@media(prefers-reduced-motion:reduce){
+ #app::before,#app::after{animation:none!important}
+}
+
 </style>
 </head>
 
