@@ -8,6 +8,7 @@ This is the native Android companion module for NOVA's phone-wide screen-control
 - Runs screen capture in a foreground service with an ongoing notification.
 - Keeps the latest captured frame in memory only.
 - Lets the user sign in with the existing NOVA password and manually upload one JPEG frame over HTTPS to an authenticated, memory-only backend endpoint.
+- Lets the user explicitly request Gemini screen understanding for the latest uploaded frame; the server rejects frames older than two minutes and returns a concise description without executing on-screen instructions.
 - Includes an accessibility-service declaration, but the service currently performs no taps, typing, gestures, or text inspection.
 - Does not automatically upload or persist frames; transmission occurs only after pressing **Send latest frame to NOVA**.
 
@@ -25,4 +26,4 @@ Screen capture starts only after the user presses **Start screen capture** and a
 
 ## Not implemented yet
 
-Visual element recognition, tap/swipe/type actions, app navigation, task orchestration, voice commands, and automated recovery are future milestones. Do not treat this scaffold as full phone control.
+Automatic visual element recognition, tap/swipe/type actions, app navigation, task orchestration, voice commands, and automated recovery are future milestones. Do not treat this scaffold as full phone control.
