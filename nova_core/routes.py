@@ -2758,27 +2758,36 @@ def agent_google_drive_read_text(
             "application/json",
         }
         mime_type = metadata.get("mimeType", "")
-        file_size = int(metadata.get("size", 0))
+        file_size = int(metadata.get("size", 0) or 0)
+        google_doc_type = "application/vnd.google-apps.document"
 
-        if mime_type not in allowed_types:
-            raise HTTPException(
-                status_code=415,
-                detail="Only plain text, Markdown, CSV, and JSON files can be read.",
-            )
-        if file_size > 1_000_000:
-            raise HTTPException(
-                status_code=413,
-                detail="File is too large. Maximum supported size is 1 MB.",
-            )
+        if mime_type == google_doc_type:
+            # Export native Google Docs as plain text; this is read-only.
+            raw_content = service.files().export(
+                fileId=file_id,
+                mimeType="text/plain",
+            ).execute()
+            if isinstance(raw_content, str):
+                raw_content = raw_content.encode("utf-8")
+        else:
+            if mime_type not in allowed_types:
+                raise HTTPException(
+                    status_code=415,
+                    detail="Only Google Docs, plain text, Markdown, CSV, and JSON files can be read.",
+                )
+            if file_size > 1_000_000:
+                raise HTTPException(
+                    status_code=413,
+                    detail="File is too large. Maximum supported size is 1 MB.",
+                )
 
-        download_request = service.files().get_media(fileId=file_id)
-        buffer = io.BytesIO()
-        downloader = MediaIoBaseDownload(buffer, download_request)
-        done = False
-        while not done:
-            _, done = downloader.next_chunk()
-
-        raw_content = buffer.getvalue()
+            download_request = service.files().get_media(fileId=file_id)
+            buffer = io.BytesIO()
+            downloader = MediaIoBaseDownload(buffer, download_request)
+            done = False
+            while not done:
+                _, done = downloader.next_chunk()
+            raw_content = buffer.getvalue()
         if len(raw_content) > 1_000_000:
             raise HTTPException(
                 status_code=413,
