@@ -8382,10 +8382,34 @@ def retry_agent_execution_job(
     if task.status not in ("approved", "running", "failed"):
         raise HTTPException(status_code=409, detail="Task is not in a retryable state.")
     if task.status == "failed":
-        raise HTTPException(
-            status_code=409,
-            detail="Retry the failed task step first, then queue a new job.",
+        failed_step = db.scalar(
+            select(AgentTaskStep)
+            .where(
+                AgentTaskStep.task_id == task.id,
+                AgentTaskStep.status == "failed",
+            )
+            .order_by(AgentTaskStep.step_number.asc())
+            .with_for_update()
         )
+        if failed_step is None:
+            raise HTTPException(
+                status_code=409,
+                detail="The failed task has no retryable failed step.",
+            )
+        active_step = db.scalar(
+            select(AgentTaskStep.id).where(
+                AgentTaskStep.task_id == task.id,
+                AgentTaskStep.status == "running",
+            ).limit(1)
+        )
+        if active_step is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="Another task step is running; refusing to retry concurrently.",
+            )
+        failed_step.result = None
+        failed_step.status = "pending"
+        task.status = "approved"
     retry_job = AgentExecutionJob(
         task_id=previous.task_id,
         owner_id=owner_id,
