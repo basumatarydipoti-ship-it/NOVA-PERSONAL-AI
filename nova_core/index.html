@@ -1806,20 +1806,25 @@ async function sendMessage(){
 
   updateChatStore();
 
+  if (activeChatId === chat.id) {
     $("typingMessage")?.remove();
-  addMessageElement(assistantMessage);
+    addMessageElement(assistantMessage);
 
-  if (voiceMode) {
-    speakReply(reply);
+    if (voiceMode) {
+      speakReply(reply);
+    }
+
+    note.textContent = "NOVA can make mistakes. Check important information.";
   }
 
   renderHistory();
 
   setConnection("CONNECTED",true);
-  note.textContent = "NOVA can make mistakes. Check important information.";
 
  }catch(error){
-  $("typingMessage")?.remove();
+  if (chat && activeChatId === chat.id) {
+    $("typingMessage")?.remove();
+  }
 
   const errorText = error?.message || String(error) || "Unknown error";
   console.error("NOVA chat error:",error);
@@ -1842,8 +1847,10 @@ async function sendMessage(){
    console.error("Could not save chat error:",storageError);
   }
 
-  addMessageElement(errorMessage);
-  note.textContent = "Request failed. Check the error above and try again.";
+  if (chat && activeChatId === chat.id) {
+    addMessageElement(errorMessage);
+    note.textContent = "Request failed. Check the error above and try again.";
+  }
   setConnection("ERROR",false);
 
   if(/401|403|token|unauthor/i.test(errorText)){
@@ -1854,11 +1861,13 @@ async function sendMessage(){
   }
 
  }finally{
-  $("typingMessage")?.remove();
+  if (chat && activeChatId === chat.id) {
+    $("typingMessage")?.remove();
+  }
   sending = false;
   sendButton.disabled = false;
 
-  if(!note.textContent || note.textContent === "Preparing your message..."){
+  if(!note.textContent || note.textContent === "Preparing your message..." || note.textContent === "NOVA is thinking..."){
    note.textContent = "NOVA can make mistakes. Check important information.";
   }
 
