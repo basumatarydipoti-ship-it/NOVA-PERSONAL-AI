@@ -2603,6 +2603,7 @@ let novaAudio = null;
 let novaAudioUrl = null;
 let voiceSpeaking = false;
 let liveCallTtsController = null;
+let voiceModeTtsController = null;
 
 
 
@@ -2785,6 +2786,12 @@ async function speakLiveCallReply(text, conversationId) {
 async function speakReply(text) {
   if (!token || !voiceMode) return;
 
+  if (voiceModeTtsController) voiceModeTtsController.abort();
+  const speechController = new AbortController();
+  voiceModeTtsController = speechController;
+  const isCurrentSpeech = () =>
+    voiceMode && voiceModeTtsController === speechController;
+
   voiceSpeaking = true;
 
   try {
@@ -2808,55 +2815,52 @@ async function speakReply(text) {
       },
       body: JSON.stringify({ text: String(text) }),
       cache: "no-store",
-      credentials: "omit"
+      credentials: "omit",
+      signal: speechController.signal
     });
 
     if (!response.ok) {
       throw new Error("Voice request failed.");
     }
 
-    if (!voiceMode) {
-      voiceSpeaking = false;
-      return;
-    }
+    if (!isCurrentSpeech()) return;
 
     const audioBlob = await response.blob();
 
-    if (!audioBlob.size) {
-      throw new Error("NOVA received empty audio.");
-    }
-
-    if (!voiceMode) {
-      voiceSpeaking = false;
-      return;
-    }
+    if (!isCurrentSpeech()) return;
+    if (!audioBlob.size) throw new Error("NOVA received empty audio.");
 
     const audio = new Audio();
     novaAudio = audio;
     novaAudioUrl = URL.createObjectURL(audioBlob);
-    audio.src = novaAudioUrl;
+    const audioUrl = novaAudioUrl;
+    audio.src = audioUrl;
 
     audio.onended = () => {
-      voiceSpeaking = false;
+      if (!isCurrentSpeech()) return;
 
-      if (novaAudioUrl) {
-        URL.revokeObjectURL(novaAudioUrl);
+      voiceSpeaking = false;
+      if (novaAudioUrl === audioUrl) {
+        URL.revokeObjectURL(audioUrl);
         novaAudioUrl = null;
       }
+      voiceModeTtsController = null;
 
-      if (voiceMode) {
-        setTimeout(startVoiceListening, 300);
-      }
+      if (voiceMode) setTimeout(startVoiceListening, 300);
     };
 
     await audio.play();
 
   } catch (error) {
-    console.error("NOVA Voice Mode error:", error);
-    voiceSpeaking = false;
+    if (error.name !== "AbortError") {
+      console.error("NOVA Voice Mode error:", error);
+    }
 
-    if (voiceMode) {
-      setTimeout(startVoiceListening, 300);
+    if (isCurrentSpeech()) {
+      voiceSpeaking = false;
+      voiceModeTtsController = null;
+
+      if (voiceMode) setTimeout(startVoiceListening, 300);
     }
   }
 }
@@ -3495,6 +3499,11 @@ voiceModeBtn.addEventListener("click", () => {
     }
   } else {
     voiceModeBtn.textContent = "🎙️ Voice Mode";
+
+    if (voiceModeTtsController) {
+      voiceModeTtsController.abort();
+      voiceModeTtsController = null;
+    }
 
     novaRecognition.stop();
 
