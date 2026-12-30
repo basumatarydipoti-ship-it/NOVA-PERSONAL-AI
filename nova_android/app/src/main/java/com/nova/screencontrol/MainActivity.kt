@@ -42,6 +42,15 @@ class MainActivity : ComponentActivity() {
         } else status.text = "Screen capture permission was not granted."
     }
 
+    private fun runGlobalNavigation(action: Int, label: String) {
+        if (!NovaTapController.isAvailable()) {
+            status.text = "Enable NOVA Accessibility Service first, then return here."
+            return
+        }
+        val completed = NovaTapController.performNavigationAction(action)
+        status.text = if (completed) "$label command sent to Android." else "Android did not complete $label."
+    }
+
     private fun postTypingNotification(value: String) {
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -113,6 +122,18 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+        val back = Button(this).apply {
+            text = "Android Back"
+            setOnClickListener { runGlobalNavigation(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK, "Back") }
+        }
+        val home = Button(this).apply {
+            text = "Android Home"
+            setOnClickListener { runGlobalNavigation(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME, "Home") }
+        }
+        val recents = Button(this).apply {
+            text = "Android Recent Apps"
+            setOnClickListener { runGlobalNavigation(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS, "Recent Apps") }
         }
         val tapXInput = EditText(this).apply {
             hint = "Tap X coordinate (pixels)"
@@ -228,7 +249,7 @@ class MainActivity : ComponentActivity() {
             startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
             status.text = "Screen capture stopped."
         } }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(understand); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(understand); addView(back); addView(home); addView(recents); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
         setContentView(layout)
     }
 
