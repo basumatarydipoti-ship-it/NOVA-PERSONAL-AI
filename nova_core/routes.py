@@ -583,6 +583,31 @@ def get_saved_memories(db: Session, user_message: str = ""):
         if len(term) > 2 and term not in stop_words
     }
 
+    # Expand common wording variants so a question can retrieve a memory
+    # even when it uses a close synonym rather than the exact stored term.
+    # Keep this expansion conservative; the original query still controls
+    # phrase matching and unrelated memories receive no relevance score.
+    wording_groups = (
+        {"buy", "purchase", "acquire", "acquisition"},
+        {"build", "create", "develop", "make"},
+        {"business", "company", "enterprise", "venture"},
+        {"job", "work", "career", "employment"},
+        {"plan", "strategy", "roadmap", "approach"},
+        {"goal", "target", "objective", "aim"},
+        {"cost", "price", "expense", "budget"},
+        {"income", "earnings", "revenue", "salary"},
+        {"problem", "issue", "bug", "error"},
+        {"fix", "repair", "resolve", "correct"},
+        {"memory", "remember", "recall", "stored"},
+        {"voice", "speech", "audio", "speaking"},
+        {"fast", "quick", "rapid", "speed"},
+        {"family", "relatives", "household"},
+    )
+    retrieval_terms = set(query_terms)
+    for wording_group in wording_groups:
+        if query_terms.intersection(wording_group):
+            retrieval_terms.update(wording_group)
+
     if query_terms:
         ranked = []
         for item in records:
@@ -605,8 +630,8 @@ def get_saved_memories(db: Session, user_message: str = ""):
             # Prefer direct content matches, but give category matches
             # extra weight so memories filed under a relevant topic can
             # still surface when the user phrases the topic differently.
-            content_overlap = query_terms.intersection(content_terms)
-            category_overlap = query_terms.intersection(category_terms)
+            content_overlap = retrieval_terms.intersection(content_terms)
+            category_overlap = retrieval_terms.intersection(category_terms)
             score = len(content_overlap) + (2 * len(category_overlap))
 
             query_tokens = re.findall(
