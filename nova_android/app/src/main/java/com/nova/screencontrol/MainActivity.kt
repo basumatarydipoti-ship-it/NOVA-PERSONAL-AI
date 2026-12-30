@@ -5,65 +5,71 @@ import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
+import android.text.InputType
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
+    private lateinit var passwordInput: EditText
+    private val io = Executors.newSingleThreadExecutor()
 
-    private val capturePermission = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
+    private val capturePermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
                 putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, result.data)
             }
             ContextCompat.startForegroundService(this, serviceIntent)
-            status.text = "Screen capture started. Android shows its ongoing capture indicator."
-        } else {
-            status.text = "Screen capture permission was not granted."
-        }
+            status.text = "Capture active. Frames stay on this phone until you send one."
+        } else status.text = "Screen capture permission was not granted."
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        status = TextView(this).apply {
-            text = "NOVA Screen Control is ready. Capture starts only after your approval."
-            textSize = 16f
-            setPadding(0, 0, 0, 24)
-        }
-
-        val start = Button(this).apply {
-            text = "Start screen capture"
+        status = TextView(this).apply { text = "NOVA Screen Control. Sign in, start capture, then manually send a frame."; textSize = 16f; setPadding(0, 0, 0, 20) }
+        passwordInput = EditText(this).apply { hint = "NOVA login password"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        val login = Button(this).apply {
+            text = "Sign in to NOVA"
             setOnClickListener {
-                val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                capturePermission.launch(manager.createScreenCaptureIntent())
+                val password = passwordInput.text.toString()
+                if (password.isBlank()) { status.text = "Enter your NOVA password."; return@setOnClickListener }
+                isEnabled = false
+                io.execute {
+                    try { val message = NovaApiClient.login(password); runOnUiThread { status.text = message; isEnabled = true; passwordInput.text.clear() } }
+                    catch (error: Exception) { runOnUiThread { status.text = error.message ?: "Login failed."; isEnabled = true } }
+                }
             }
         }
-
-        val stop = Button(this).apply {
-            text = "Stop screen capture"
+        val start = Button(this).apply { text = "Start screen capture"; setOnClickListener {
+            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            capturePermission.launch(manager.createScreenCaptureIntent())
+        } }
+        val send = Button(this).apply {
+            text = "Send latest frame to NOVA"
             setOnClickListener {
-                startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply {
-                    action = ScreenCaptureService.ACTION_STOP
-                })
-                status.text = "Screen capture stopped."
+                val frame = ScreenFrameStore.latest()
+                if (frame == null) { status.text = "No captured frame yet. Start screen capture first."; return@setOnClickListener }
+                isEnabled = false; status.text = "Sending one screen frame..."
+                io.execute {
+                    try { val result = NovaApiClient.uploadFrame(frame, ScreenFrameStore.latestCapturedAt()); runOnUiThread { status.text = "NOVA received the frame (" + result + ")."; isEnabled = true } }
+                    catch (error: Exception) { runOnUiThread { status.text = error.message ?: "Upload failed."; isEnabled = true } }
+                }
             }
         }
-
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(32, 48, 32, 32)
-            addView(status)
-            addView(start)
-            addView(stop)
-        }
+        val stop = Button(this).apply { text = "Stop screen capture"; setOnClickListener {
+            startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
+            status.text = "Screen capture stopped."
+        } }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(stop) }
         setContentView(layout)
     }
+
+    override fun onDestroy() { io.shutdownNow(); super.onDestroy() }
 }
