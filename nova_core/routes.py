@@ -634,6 +634,23 @@ def get_saved_memories(db: Session, user_message: str = ""):
             }
             score += 2 * len(query_phrases.intersection(memory_phrases))
 
+            # When a memory is already relevant to the current question,
+            # modestly prioritize durable preferences, constraints, and
+            # long-term goals over incidental facts. Never surface an
+            # unrelated high-priority memory based on this boost alone.
+            priority_markers = {
+                "always", "never", "preference", "preferences",
+                "constraint", "constraints", "long-term", "goal",
+                "goals", "priority", "important", "remember",
+            }
+            memory_lower = memory_text.casefold()
+            priority_hits = sum(
+                1 for marker in priority_markers
+                if marker in memory_lower
+            )
+            if score > 0:
+                score += min(priority_hits, 2)
+
             if score:
                 ranked.append((score, item.id, item))
 
