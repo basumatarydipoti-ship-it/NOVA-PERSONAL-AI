@@ -269,6 +269,29 @@ def initialize_database():
             )
         )
 
+        duplicate_step = connection.execute(
+            text(
+                "SELECT 1 FROM nova_agent_task_steps "
+                "GROUP BY task_id, step_number "
+                "HAVING COUNT(*) > 1 LIMIT 1"
+            )
+        ).first()
+
+        if duplicate_step is None:
+            connection.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS "
+                    "uq_nova_agent_task_steps_task_number "
+                    "ON nova_agent_task_steps (task_id, step_number)"
+                )
+            )
+        else:
+            print(
+                "NOVA DATABASE WARNING: Duplicate task step numbers "
+                "exist. Unique step index was not created; "
+                "existing data was left unchanged."
+            )
+
     print("NOVA DATABASE: Connected and ready.")
 
 
