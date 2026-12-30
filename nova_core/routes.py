@@ -1084,12 +1084,34 @@ Choose an operation for each extracted fact:
 - "add": genuinely new durable information not already represented.
 - "update": the user clearly corrected, replaced, or explicitly changed
   an existing fact. Set memory_id to the exact ID of the old memory.
-- "ignore": duplicate, uncertain, temporary, or not worth saving.
+- "ignore": duplicate, uncertain, temporary, not worth saving, or a
+  new statement that conflicts with an existing memory without a clear
+  user correction.
+- Never treat an apparent conflict as proof that an older memory is false.
+  The user may be describing a new situation, a changed plan, or a different
+  context.
+- If the user explicitly corrects the same fact and clearly supplies the
+  replacement, use "update" for the exact old memory. Otherwise use "ignore"
+  rather than saving a contradictory "add".
+- Do not store guesses, tentative plans, hypothetical examples, questions,
+  or assistant-generated claims as confirmed user facts.
+- Preserve uncertainty in the wording when the user states something as
+  tentative (for example, "considering", "might", or "not decided"). If the
+  uncertainty cannot be represented accurately in a concise durable memory,
+  use "ignore".
+- Never upgrade an estimate, possibility, or intention into a confirmed
+  decision or completed event.
 
 IMPORTANT MEMORY RULES:
 - Never infer a correction just because a new message mentions a different
   detail. Update only when the user clearly says the old fact is wrong,
   outdated, replaced, or explicitly changed.
+- Before adding a fact, compare it with existing memories about the same
+  subject. If the new statement appears to conflict, do not add it as a
+  second confirmed fact unless the user clearly establishes a separate
+  context or explicitly corrects the previous fact.
+- When the subject or context is unclear, prefer "ignore" over guessing
+  which memory should be changed.
 - For an update, target only the single existing memory that describes
   the same fact. Preserve unrelated details and context.
 - Never update a memory based only on NOVA's own assumption or suggestion.
