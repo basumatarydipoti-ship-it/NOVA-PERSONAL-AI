@@ -2847,7 +2847,10 @@ def agent_google_drive_search(
 
     task = db.scalar(
         select(AgentTask)
-        .where(AgentTask.id == task_id)
+        .where(
+            AgentTask.id == task_id,
+            AgentTask.owner_id == owner_id,
+        )
         .with_for_update()
     )
     if task is None:
