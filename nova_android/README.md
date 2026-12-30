@@ -73,3 +73,8 @@ The NOVA Accessibility Service must be enabled for the task runner. Coordinates 
 ## Live screen monitoring
 
 Press **Start live screen monitoring** to opt in to repeated uploads of the latest captured screen frame to NOVA approximately every four seconds. This requires an active NOVA login and an Android MediaProjection capture session approved by the device owner. Unlike the manual single-frame button, monitoring continues to send fresh frames while enabled. Press **Stop live screen monitoring** to stop further uploads; stopping screen capture also ends monitoring. Monitoring also stops when the companion activity is closed. Keep the companion app open while using this milestone. The capture notification remains visible while Android screen capture is active. Do not monitor private screens or apps unless you intend to share their contents with NOVA.
+
+
+## Voice-command integration
+
+Press **Speak task command** and use Android's speech-recognition interface. NOVA converts only a small set of phrases into task commands: **back**, **home**, **recent apps**, **open Chrome**, **type [text]**, and **wait [1–10] seconds**. The recognised command is added to the task editor for review; speech recognition never runs a device action automatically. Press **Run task sequence** yourself after checking the generated command. Unsupported phrases are shown and are not executed. Speech recognition is provided by the Android speech service available on the device; availability and language support depend on the installed service and device settings.
