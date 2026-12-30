@@ -2549,7 +2549,10 @@ def fail_agent_step(
 
     task = db.scalar(
         select(AgentTask)
-        .where(AgentTask.id == task_id)
+        .where(
+            AgentTask.id == task_id,
+            AgentTask.owner_id == owner_id,
+        )
         .with_for_update()
     )
     if task is None:
@@ -2620,7 +2623,10 @@ def retry_agent_step(
     _get_agent_task_for_owner(db, task_id, owner_id)
     task = db.scalar(
         select(AgentTask)
-        .where(AgentTask.id == task_id)
+        .where(
+            AgentTask.id == task_id,
+            AgentTask.owner_id == owner_id,
+        )
         .with_for_update()
     )
     if task is None:
