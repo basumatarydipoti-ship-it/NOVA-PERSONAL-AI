@@ -155,6 +155,9 @@ class AgentTask(Base):
     status: Mapped[str] = mapped_column(
         String(30), nullable=False, default="planned"
     )
+    owner_id: Mapped[str] = mapped_column(
+        String(100), nullable=False, default="master", index=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -244,6 +247,18 @@ def initialize_database():
                 "ALTER TABLE nova_messages "
                 "ADD COLUMN IF NOT EXISTS conversation_id "
                 "VARCHAR(100) NOT NULL DEFAULT 'legacy'"
+            )
+        )
+        connection.execute(
+            text(
+                "ALTER TABLE nova_agent_tasks "
+                "ADD COLUMN IF NOT EXISTS owner_id VARCHAR(100) NOT NULL DEFAULT 'master'"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_nova_agent_tasks_owner_id "
+                "ON nova_agent_tasks (owner_id, id)"
             )
         )
         connection.execute(
@@ -469,6 +484,7 @@ NOVA_LOGIN_PASSWORD = os.getenv("NOVA_LOGIN_PASSWORD")
 NOVA_SESSION_SECRET = os.getenv("NOVA_SESSION_SECRET")
 
 SESSION_DURATION = 86400
+NOVA_AGENT_OWNER_ID = os.getenv("NOVA_AGENT_OWNER_ID", "master").strip() or "master"
 
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 
@@ -500,6 +516,7 @@ GOOGLE_BACKUP_FILENAME = "NOVA-backup.json"
 
 def create_token():
     payload = {
+        "sub": NOVA_AGENT_OWNER_ID,
         "exp": int(time.time()) + SESSION_DURATION
     }
 
@@ -559,6 +576,8 @@ def verify_session(authorization: str = Header(default="")):
             base64.urlsafe_b64decode(encoded + padding)
         )
 
+        if payload.get("sub") != NOVA_AGENT_OWNER_ID:
+            raise ValueError("Invalid session principal")
         if payload["exp"] < int(time.time()):
             raise ValueError("Token expired")
 
@@ -568,8 +587,19 @@ def verify_session(authorization: str = Header(default="")):
             detail="Invalid or expired session",
         )
 
-    return True
+    return payload["sub"]
 
+
+def _get_agent_task_for_owner(db: Session, task_id: int, owner_id: str):
+    task = db.scalar(
+        select(AgentTask).where(
+            AgentTask.id == task_id,
+            AgentTask.owner_id == owner_id,
+        )
+    )
+    if task is None:
+        raise HTTPException(status_code=404, detail="Agent task not found.")
+    return task
 
 
 # ==========================================
@@ -2190,6 +2220,7 @@ def google_restore(db: Session = Depends(get_database)):
 )
 def create_agent_task(
     request: AgentTaskRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
     goal = request.goal.strip()
@@ -2247,6 +2278,7 @@ def create_agent_task(
             goal=goal,
             plan=plan,
             status="planned",
+            owner_id=owner_id,
         )
         db.add(task)
         db.flush()
@@ -2308,10 +2340,12 @@ def create_agent_task(
     dependencies=[Depends(verify_session)],
 )
 def list_agent_tasks(
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
     tasks = db.scalars(
-        select(AgentTask).order_by(desc(AgentTask.id)).limit(50)
+        select(AgentTask).where(AgentTask.owner_id == owner_id)
+        .order_by(desc(AgentTask.id)).limit(50)
     ).all()
 
     return {
@@ -2334,14 +2368,10 @@ def list_agent_tasks(
 )
 def get_agent_task(
     task_id: int,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
-    task = db.get(AgentTask, task_id)
-    if task is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Agent task not found.",
-        )
+    task = _get_agent_task_for_owner(db, task_id, owner_id)
 
     steps = db.scalars(
         select(AgentTaskStep)
@@ -2375,14 +2405,10 @@ def get_agent_task(
 )
 def approve_agent_task(
     task_id: int,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
-    task = db.get(AgentTask, task_id)
-    if task is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Agent task not found.",
-        )
+    task = _get_agent_task_for_owner(db, task_id, owner_id)
 
     if task.status != "planned":
         raise HTTPException(
@@ -2422,18 +2448,16 @@ def approve_agent_task(
 )
 def start_next_agent_step(
     task_id: int,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
     task = db.scalar(
         select(AgentTask)
-        .where(AgentTask.id == task_id)
+        .where(AgentTask.id == task_id, AgentTask.owner_id == owner_id)
         .with_for_update()
     )
     if task is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Agent task not found.",
-        )
+        raise HTTPException(status_code=404, detail="Agent task not found.")
 
     if task.status not in ("approved", "running"):
         raise HTTPException(
@@ -2662,6 +2686,7 @@ def complete_agent_step(
     task_id: int,
     step_id: int,
     request: AgentStepCompletionRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
     result = request.result.strip()
@@ -2678,7 +2703,7 @@ def complete_agent_step(
 
     task = db.scalar(
         select(AgentTask)
-        .where(AgentTask.id == task_id)
+        .where(AgentTask.id == task_id, AgentTask.owner_id == owner_id)
         .with_for_update()
     )
     if task is None:
