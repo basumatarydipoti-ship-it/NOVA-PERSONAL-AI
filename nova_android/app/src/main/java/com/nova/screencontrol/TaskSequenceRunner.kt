@@ -17,6 +17,7 @@ class TaskSequenceRunner(
     private var commands: List<Command> = emptyList()
     private var index = 0
     private var running = false
+    private var gestureRetryCount = 0
 
     private data class Command(val name: String, val args: List<String>, val sourceLine: Int)
 
@@ -78,7 +79,7 @@ class TaskSequenceRunner(
         val command = commands[index]
         onStatus("Step ${index + 1}/${commands.size}: ${command.name}")
         val a = command.args
-        val succeeded = when (command.name) {
+        val succeeded = try { when (command.name) {
             "WAIT" -> {
                 index++
                 handler.postDelayed({ executeNext() }, a[0].toLong())
@@ -98,12 +99,15 @@ class TaskSequenceRunner(
                 return
             }
             else -> false
-        }
-        if (!succeeded) {
-            running = false
-            onFinished(false, "Task stopped at step ${index + 1}: ${command.name} failed. Check Accessibility permission, app availability, and focused field.")
+        } } catch (error: Exception) {
+            failCurrent("Unexpected error: " + (error.message ?: error.javaClass.simpleName) + ".")
             return
         }
+        if (!succeeded) {
+            failCurrent(commandFailureHint(command))
+            return
+        }
+        gestureRetryCount = 0
         index++
         executeNext()
     }
@@ -111,11 +115,48 @@ class TaskSequenceRunner(
     private fun completeGesture(completed: Boolean) {
         if (!running) return
         if (!completed) {
-            running = false
-            onFinished(false, "Task stopped at step ${index + 1}: Android rejected or cancelled the gesture.")
+            if (gestureRetryCount < 1) {
+                gestureRetryCount++
+                onStatus("Gesture failed. Retrying once...")
+                handler.postDelayed({ executeNextGestureAgain() }, 350L)
+            } else {
+                failCurrent("Android rejected the gesture twice. Check screen coordinates, display size, and Accessibility permission.")
+            }
             return
         }
+        gestureRetryCount = 0
         index++
         handler.post { executeNext() }
+    }
+
+    private fun executeNextGestureAgain() {
+        if (!running || index >= commands.size) return
+        val command = commands[index]
+        val a = command.args
+        try {
+            when (command.name) {
+                "TAP" -> NovaTapController.tap(a[0].toFloat(), a[1].toFloat()) { completeGesture(it) }
+                "SWIPE" -> NovaTapController.swipe(a[0].toFloat(), a[1].toFloat(), a[2].toFloat(), a[3].toFloat(), a[4].toLong()) { completeGesture(it) }
+                else -> failCurrent("Retry was not available for this action.")
+            }
+        } catch (error: Exception) {
+            failCurrent("Gesture retry error: " + (error.message ?: error.javaClass.simpleName) + ".")
+        }
+    }
+
+    private fun commandFailureHint(command: Command): String {
+        val hint = when (command.name) {
+            "OPEN" -> "Check that the app is installed and its package name is correct."
+            "TYPE" -> "Focus an editable text field and check whether the target app allows accessibility text entry."
+            "TAP", "SWIPE" -> "Check screen coordinates and Accessibility permission."
+            else -> "Check Accessibility permission and Android system availability."
+        }
+        return "${command.name} failed. $hint"
+    }
+
+    private fun failCurrent(reason: String) {
+        running = false
+        handler.removeCallbacksAndMessages(null)
+        onFinished(false, "Task stopped at step ${index + 1}: $reason")
     }
 }
