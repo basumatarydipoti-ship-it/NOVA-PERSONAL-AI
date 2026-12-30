@@ -371,6 +371,7 @@ def generate_speech(request: SpeechRequest):
         "reference_id": voice_id,
         "format": "mp3",
         "latency": "balanced",
+        "chunk_length": 100,
     }).encode("utf-8")
 
     api_request = urllib.request.Request(
