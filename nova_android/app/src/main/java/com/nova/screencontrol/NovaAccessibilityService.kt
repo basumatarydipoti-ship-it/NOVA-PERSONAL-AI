@@ -28,6 +28,26 @@ class NovaAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
+    fun swipe(fromX: Float, fromY: Float, toX: Float, toY: Float, durationMs: Long, onResult: (Boolean) -> Unit) {
+        val path = Path().apply {
+            moveTo(fromX, fromY)
+            lineTo(toX, toY)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs))
+            .build()
+        val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                onResult(true)
+            }
+
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                onResult(false)
+            }
+        }, null)
+        if (!accepted) onResult(false)
+    }
+
     fun tapAt(x: Float, y: Float, onResult: (Boolean) -> Unit) {
         val path = Path().apply { moveTo(x, y) }
         val gesture = GestureDescription.Builder()
@@ -66,5 +86,5 @@ object NovaTapController {
         service.tapAt(x, y, onResult)
     }
 
-    fun isAvailable(): Boolean = activeService != null
+    fun swipe(fromX: Float, fromY: Float, toX: Float, toY: Float, durationMs: Long, onResult: (Boolean) -> Unit) {\n        val service = activeService\n        if (service == null) { onResult(false); return }\n        service.swipe(fromX, fromY, toX, toY, durationMs, onResult)\n    }\n\n    fun isAvailable(): Boolean = activeService != null
 }
