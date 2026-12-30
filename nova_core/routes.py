@@ -2951,6 +2951,120 @@ def agent_google_drive_read_sheet(
 
 
 @router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/read-slides",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_read_slides(
+    task_id: int,
+    request: AgentDriveReadRequest,
+    db: Session = Depends(get_database),
+):
+    file_id = request.file_id.strip()
+    if not file_id or len(file_id) > 255:
+        raise HTTPException(
+            status_code=400,
+            detail="A valid Google Slides presentation ID is required.",
+        )
+
+    task = db.scalar(
+        select(AgentTask)
+        .where(AgentTask.id == task_id)
+        .with_for_update()
+    )
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Agent task not found.",
+        )
+    if task.status != "running":
+        raise HTTPException(
+            status_code=409,
+            detail="Task must be approved and running before using tools.",
+        )
+
+    active_step = db.scalar(
+        select(AgentTaskStep)
+        .where(
+            AgentTaskStep.task_id == task_id,
+            AgentTaskStep.status == "running",
+        )
+        .with_for_update()
+    )
+    if active_step is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Start an approved task step before using a tool.",
+        )
+
+    try:
+        connection, service = get_google_connection(db)
+        metadata = service.files().get(
+            fileId=file_id,
+            fields="id,name,mimeType,webViewLink",
+        ).execute()
+        presentation_type = "application/vnd.google-apps.presentation"
+        if metadata.get("mimeType") != presentation_type:
+            raise HTTPException(
+                status_code=415,
+                detail="This tool only reads native Google Slides presentations.",
+            )
+
+        # Plain-text export extracts slide text without changing the presentation.
+        raw_content = service.files().export(
+            fileId=file_id,
+            mimeType="text/plain",
+        ).execute()
+        if isinstance(raw_content, str):
+            raw_content = raw_content.encode("utf-8")
+        if len(raw_content) > 1_000_000:
+            raise HTTPException(
+                status_code=413,
+                detail="Exported presentation is too large. Maximum supported size is 1 MB.",
+            )
+        try:
+            content = raw_content.decode("utf-8")
+        except UnicodeDecodeError:
+            raise HTTPException(
+                status_code=415,
+                detail="Presentation export is not valid UTF-8 text.",
+            )
+
+        tool_result = {
+            "tool": "google_drive.read_google_slides",
+            "file_id": metadata.get("id"),
+            "file_name": metadata.get("name"),
+            "mime_type": metadata.get("mimeType"),
+            "format": "text",
+            "content": content[:12000],
+            "content_truncated": len(content) > 12000,
+        }
+        active_step.result = json.dumps(
+            tool_result,
+            ensure_ascii=False,
+        )[:16000]
+        db.commit()
+
+        return {
+            **tool_result,
+            "task_id": task.id,
+            "step_id": active_step.id,
+            "read_only": True,
+            "files_modified": False,
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE SLIDES READ ERROR:", repr(exc))
+        raise HTTPException(
+            status_code=502,
+            detail="Google Slides export failed. Check the Drive connection and presentation permissions.",
+        )
+
+
+@router.post(
     "/agent/tasks/{task_id}/tools/google-drive/list-folder",
     dependencies=[Depends(verify_session)],
 )
