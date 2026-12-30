@@ -314,7 +314,7 @@ def initialize_database():
         if orphan_step is None:
             connection.execute(
                 text(
-                    "DO $ BEGIN "
+                    "DO $$ BEGIN "
                     "IF NOT EXISTS ("
                     "SELECT 1 FROM pg_constraint "
                     "WHERE conname = 'fk_nova_agent_task_steps_task_id'"
@@ -322,7 +322,7 @@ def initialize_database():
                     "ALTER TABLE nova_agent_task_steps "
                     "ADD CONSTRAINT fk_nova_agent_task_steps_task_id "
                     "FOREIGN KEY (task_id) REFERENCES nova_agent_tasks(id); "
-                    "END IF; END $;"
+                    "END IF; END $$;"
                 )
             )
         else:
@@ -344,14 +344,14 @@ def initialize_database():
         if invalid_task_status is None:
             connection.execute(
                 text(
-                    "DO $ BEGIN "
+                    "DO $$ BEGIN "
                     "IF NOT EXISTS (SELECT 1 FROM pg_constraint "
                     "WHERE conname = 'ck_nova_agent_tasks_status') THEN "
                     "ALTER TABLE nova_agent_tasks "
                     "ADD CONSTRAINT ck_nova_agent_tasks_status "
                     "CHECK (status IN "
                     "('planned', 'approved', 'running', 'paused', 'failed', 'completed')); "
-                    "END IF; END $;"
+                    "END IF; END $$;"
                 )
             )
         else:
@@ -372,14 +372,14 @@ def initialize_database():
         if invalid_step_status is None:
             connection.execute(
                 text(
-                    "DO $ BEGIN "
+                    "DO $$ BEGIN "
                     "IF NOT EXISTS (SELECT 1 FROM pg_constraint "
                     "WHERE conname = 'ck_nova_agent_task_steps_status') THEN "
                     "ALTER TABLE nova_agent_task_steps "
                     "ADD CONSTRAINT ck_nova_agent_task_steps_status "
                     "CHECK (status IN "
                     "('pending', 'running', 'failed', 'completed')); "
-                    "END IF; END $;"
+                    "END IF; END $$;"
                 )
             )
         else:
