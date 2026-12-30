@@ -4863,9 +4863,9 @@ def chat(
 
     explicit_memory = None
     explicit_patterns = (
-        r"(?is)\bremember\s+(?:this|that)\s+(?:temporary\s+)?(?:test\s+)?(?:phrase|memory|fact)?\s*[:=-]\s*(.+?)\s*$",
-        r"(?is)\bsave\s+(?:this|that)\s+(?:to\s+)?(?:your\s+)?(?:persistent\s+)?memory\s*[:=-]\s*(.+?)\s*$",
-        r"(?is)\bstore\s+(?:this|that)\s+(?:in\s+)?(?:your\s+)?memory\s*[:=-]\s*(.+?)\s*$",
+        r"(?is)\bremember\s+(?:this|that)\s+(?:temporary\s+)?(?:test\s+)?(?:phrase|memory|fact)?\s*[:=-]\s*(.+?)(?:[.!?]\s|$)",
+        r"(?is)\bsave\s+(?:this|that)\s+(?:to\s+)?(?:your\s+)?(?:persistent\s+)?memory\s*[:=-]\s*(.+?)(?:[.!?]\s|$)",
+        r"(?is)\bstore\s+(?:this|that)\s+(?:in\s+)?(?:your\s+)?memory\s*[:=-]\s*(.+?)(?:[.!?]\s|$)",
     )
     for pattern in explicit_patterns:
         match = re.search(pattern, message)
