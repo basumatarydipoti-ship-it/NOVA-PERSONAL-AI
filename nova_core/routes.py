@@ -6385,6 +6385,10 @@ def agent_google_slides_set_background(
     db: Session = Depends(get_database),
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
+    raise HTTPException(
+        status_code=403,
+        detail="Direct Google Workspace writes are temporarily disabled. Use NOVA's exact-action approval workflow.",
+    )
     presentation_id = request.presentation_id.strip()
     slide_id = request.slide_id.strip()
     if not presentation_id or len(presentation_id) > 255 or not slide_id or len(slide_id) > 255:
@@ -6520,6 +6524,10 @@ def agent_google_drive_share(
     db: Session = Depends(get_database),
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
+    raise HTTPException(
+        status_code=403,
+        detail="Direct Google Workspace writes are temporarily disabled. Use NOVA's exact-action approval workflow.",
+    )
     file_id = request.file_id.strip()
     email = request.email.strip().lower()
     role = request.role.strip().lower()
@@ -6571,6 +6579,10 @@ def agent_google_drive_update_permission(
     db: Session = Depends(get_database),
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
+    raise HTTPException(
+        status_code=403,
+        detail="Direct Google Workspace writes are temporarily disabled. Use NOVA's exact-action approval workflow.",
+    )
     file_id = request.file_id.strip()
     permission_id = request.permission_id.strip()
     role = request.role.strip().lower()
@@ -6620,6 +6632,10 @@ def agent_google_drive_remove_permission(
     db: Session = Depends(get_database),
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
+    raise HTTPException(
+        status_code=403,
+        detail="Direct Google Workspace writes are temporarily disabled. Use NOVA's exact-action approval workflow.",
+    )
     file_id = request.file_id.strip()
     permission_id = request.permission_id.strip()
     if not file_id or len(file_id) > 255 or not permission_id or len(permission_id) > 255:
@@ -6667,6 +6683,10 @@ def agent_google_drive_create_shortcut(
     db: Session = Depends(get_database),
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
+    raise HTTPException(
+        status_code=403,
+        detail="Direct Google Workspace writes are temporarily disabled. Use NOVA's exact-action approval workflow.",
+    )
     target_id = request.target_file_id.strip()
     name = request.name.strip()
     parent_id = (request.parent_folder_id or "").strip()
