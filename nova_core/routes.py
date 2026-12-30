@@ -6524,3 +6524,252 @@ def agent_google_drive_create_shortcut(
         db.rollback()
         print("NOVA AGENT DRIVE SHORTCUT ERROR:", repr(exc))
         raise HTTPException(status_code=502, detail="Shortcut creation failed. Check target and destination folder access.")
+
+
+# ==========================================
+# AUTONOMOUS AGENT: EXECUTION ENGINE FOUNDATION
+# ==========================================
+
+_AGENT_EXECUTION_TOOL_CATALOG = {
+    "google_drive.search": {
+        "description": "Search files in the connected Google Drive.",
+        "endpoint": "/agent/tasks/{task_id}/tools/google-drive/search",
+        "arguments": {"query": "string"},
+        "risk": "read_only",
+    },
+    "google_drive.read_text": {
+        "description": "Read an accessible text file from Google Drive.",
+        "endpoint": "/agent/tasks/{task_id}/tools/google-drive/read-text",
+        "arguments": {"file_id": "string"},
+        "risk": "read_only",
+    },
+    "google_docs.create": {
+        "description": "Create a Google Doc with a title and text content.",
+        "endpoint": "/agent/tasks/{task_id}/tools/google-drive/create-doc",
+        "arguments": {"title": "string", "content": "string"},
+        "risk": "writes_external_file",
+    },
+    "google_sheets.create": {
+        "description": "Create a Google Sheet with initial cell values.",
+        "endpoint": "/agent/tasks/{task_id}/tools/google-drive/create-sheet",
+        "arguments": {"title": "string", "values": "string[][]"},
+        "risk": "writes_external_file",
+    },
+    "google_slides.create": {
+        "description": "Create a Google Slides presentation.",
+        "endpoint": "/agent/tasks/{task_id}/tools/google-drive/create-slides",
+        "arguments": {"title": "string", "content": "string"},
+        "risk": "writes_external_file",
+    },
+}
+
+
+@router.get(
+    "/agent/tools/catalog",
+    dependencies=[Depends(verify_session)],
+)
+def get_agent_tool_catalog():
+    return {
+        "tools": [
+            {"tool_key": key, **value}
+            for key, value in _AGENT_EXECUTION_TOOL_CATALOG.items()
+        ],
+        "tool_count": len(_AGENT_EXECUTION_TOOL_CATALOG),
+        "execution_enabled": False,
+        "message": "This is the initial allowlisted tool set. Actions are proposed for review; this endpoint does not execute tools.",
+    }
+
+
+@router.get(
+    "/agent/tasks/{task_id}/context",
+    dependencies=[Depends(verify_session)],
+)
+def get_agent_execution_context(
+    task_id: int,
+    db: Session = Depends(get_database),
+):
+    task = db.get(AgentTask, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Agent task not found.")
+    steps = db.scalars(
+        select(AgentTaskStep)
+        .where(AgentTaskStep.task_id == task_id)
+        .order_by(AgentTaskStep.step_number.asc())
+    ).all()
+    completed = []
+    total_chars = 0
+    for item in steps:
+        if item.status != "completed":
+            continue
+        result = (item.result or "")[:3000]
+        remaining = 12000 - total_chars
+        if remaining <= 0:
+            break
+        result = result[:remaining]
+        total_chars += len(result)
+        completed.append({
+            "step_id": item.id,
+            "step_number": item.step_number,
+            "description": item.description,
+            "result": result,
+        })
+    return {
+        "task_id": task.id,
+        "goal": task.goal,
+        "plan": task.plan[:12000],
+        "task_status": task.status,
+        "completed_step_results": completed,
+        "context_truncated": total_chars >= 12000,
+    }
+
+
+@router.post(
+    "/agent/tasks/{task_id}/steps/{step_id}/prepare-action",
+    dependencies=[Depends(verify_session)],
+)
+def prepare_agent_step_action(
+    task_id: int,
+    step_id: int,
+    db: Session = Depends(get_database),
+):
+    task = db.get(AgentTask, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Agent task not found.")
+    if task.status != "running":
+        raise HTTPException(status_code=409, detail="Task must be approved and running before preparing an action.")
+    step = db.scalar(
+        select(AgentTaskStep).where(
+            AgentTaskStep.id == step_id,
+            AgentTaskStep.task_id == task_id,
+        )
+    )
+    if step is None:
+        raise HTTPException(status_code=404, detail="Task step not found.")
+    if step.status != "running":
+        raise HTTPException(status_code=409, detail="Only the active running step can be prepared.")
+    if step.result and not step.result.startswith("ACTION_PROPOSAL:"):
+        raise HTTPException(status_code=409, detail="This step already contains a result; refusing to overwrite it.")
+
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise HTTPException(status_code=503, detail="Gemini API key is missing.")
+    catalog_for_model = {
+        key: {
+            "description": value["description"],
+            "arguments": value["arguments"],
+            "risk": value["risk"],
+        }
+        for key, value in _AGENT_EXECUTION_TOOL_CATALOG.items()
+    }
+    try:
+        with genai.Client(api_key=api_key) as client:
+            response = client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=(
+                    "Task goal:\\n" + task.goal +
+                    "\\nFull plan:\\n" + task.plan[:10000] +
+                    "\\nCurrent step:\\n" + step.description +
+                    "\\nAvailable tool catalog (the only permitted tool keys):\\n" +
+                    json.dumps(catalog_for_model, ensure_ascii=False)
+                ),
+                config=types.GenerateContentConfig(
+                    system_instruction=(
+                        "You prepare one proposed action for an AI agent. Return only valid JSON "
+                        "with keys tool_key, arguments, reason, and requires_user_approval. "
+                        "Choose exactly one tool_key from the supplied catalog. Arguments must "
+                        "match that tool's listed shape. If no listed tool can safely accomplish "
+                        "the step, use tool_key null and empty arguments, and explain why. "
+                        "Never claim the action was executed. Set requires_user_approval true "
+                        "for every action. Do not invent IDs, emails, file contents, or permissions."
+                    ),
+                    response_mime_type="application/json",
+                    max_output_tokens=1000,
+                ),
+            )
+        proposal = json.loads((response.text or "").strip())
+        tool_key = proposal.get("tool_key")
+        if tool_key is not None and tool_key not in _AGENT_EXECUTION_TOOL_CATALOG:
+            raise ValueError("Model selected a tool outside the allowlist.")
+        arguments = proposal.get("arguments", {})
+        if not isinstance(arguments, dict):
+            raise ValueError("Proposed arguments must be an object.")
+        proposal = {
+            "tool_key": tool_key,
+            "arguments": arguments,
+            "reason": str(proposal.get("reason", ""))[:1500],
+            "requires_user_approval": True,
+            "executed": False,
+        }
+        encoded = json.dumps(proposal, ensure_ascii=False)
+        if len(encoded) > 12000:
+            raise ValueError("Proposed action is too large.")
+        step.result = "ACTION_PROPOSAL:" + encoded
+        db.commit()
+        return {
+            "task_id": task.id,
+            "step_id": step.id,
+            "proposal": proposal,
+            "execution_performed": False,
+            "approval_required": True,
+        }
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT ACTION PREPARATION ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="NOVA could not safely prepare an action proposal. No tool was executed.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/pause",
+    dependencies=[Depends(verify_session)],
+)
+def pause_agent_task(
+    task_id: int,
+    db: Session = Depends(get_database),
+):
+    task = db.scalar(
+        select(AgentTask).where(AgentTask.id == task_id).with_for_update()
+    )
+    if task is None:
+        raise HTTPException(status_code=404, detail="Agent task not found.")
+    if task.status not in ("approved", "running"):
+        raise HTTPException(status_code=409, detail="Only approved or running tasks can be paused.")
+    active = db.scalar(
+        select(AgentTaskStep.id).where(
+            AgentTaskStep.task_id == task_id,
+            AgentTaskStep.status == "running",
+        ).limit(1)
+    )
+    if active is not None:
+        raise HTTPException(status_code=409, detail="Finish or fail the active step before pausing the task.")
+    task.status = "paused"
+    db.commit()
+    return {"task_id": task.id, "status": task.status, "paused": True}
+
+
+@router.post(
+    "/agent/tasks/{task_id}/resume",
+    dependencies=[Depends(verify_session)],
+)
+def resume_agent_task(
+    task_id: int,
+    db: Session = Depends(get_database),
+):
+    task = db.scalar(
+        select(AgentTask).where(AgentTask.id == task_id).with_for_update()
+    )
+    if task is None:
+        raise HTTPException(status_code=404, detail="Agent task not found.")
+    if task.status != "paused":
+        raise HTTPException(status_code=409, detail="Only a paused task can be resumed.")
+    task.status = "approved"
+    db.commit()
+    return {
+        "task_id": task.id,
+        "status": task.status,
+        "resumed": True,
+        "next_action": "Start the next pending step when ready.",
+        "execution_performed": False,
+    }
