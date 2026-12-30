@@ -7917,6 +7917,97 @@ def prepare_agent_step_action(
         raise HTTPException(status_code=502, detail="NOVA could not safely prepare an action proposal. No tool was executed.")
 
 
+
+def _run_agent_step_in_background(task_id: int, owner_id: str):
+    """Prepare the next approved task step in a FastAPI background worker.
+
+    External tools are never executed here. The exact proposal still requires
+    the owner's separate approval and execution request.
+    """
+    if SessionLocal is None:
+        print("NOVA AGENT BACKGROUND ERROR: database session factory unavailable")
+        return
+    worker_db = SessionLocal()
+    started_step_id = None
+    try:
+        started = start_next_agent_step(
+            task_id,
+            owner_id=owner_id,
+            db=worker_db,
+        )
+        started_step_id = started.get("step_id")
+        prepare_agent_step_action(
+            task_id,
+            started_step_id,
+            owner_id=owner_id,
+            db=worker_db,
+        )
+    except Exception as exc:
+        worker_db.rollback()
+        print("NOVA AGENT BACKGROUND STEP ERROR:", repr(exc))
+        if started_step_id is not None:
+            try:
+                step = worker_db.scalar(
+                    select(AgentTaskStep).where(
+                        AgentTaskStep.id == started_step_id,
+                        AgentTaskStep.task_id == task_id,
+                    ).with_for_update()
+                )
+                task = worker_db.scalar(
+                    select(AgentTask).where(
+                        AgentTask.id == task_id,
+                        AgentTask.owner_id == owner_id,
+                    ).with_for_update()
+                )
+                if step is not None and step.status == "running" and not step.result:
+                    step.status = "failed"
+                    step.result = json.dumps({
+                        "error": "Background preparation failed. No external action was executed.",
+                        "background": True,
+                    })
+                    if task is not None:
+                        task.status = "failed"
+                    worker_db.commit()
+            except Exception as persist_exc:
+                worker_db.rollback()
+                print("NOVA AGENT BACKGROUND FAILURE RECORD ERROR:", repr(persist_exc))
+    finally:
+        worker_db.close()
+
+
+@router.post(
+    "/agent/tasks/{task_id}/run-next-background",
+    status_code=202,
+    dependencies=[Depends(verify_session)],
+)
+def queue_next_agent_step_background(
+    task_id: int,
+    background_tasks: BackgroundTasks,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    """Queue preparation of the next task step without blocking the request."""
+    task = _get_agent_task_for_owner(db, task_id, owner_id)
+    if task.status not in ("approved", "running"):
+        raise HTTPException(
+            status_code=409,
+            detail="Task must be approved or running before background execution can start.",
+        )
+    background_tasks.add_task(
+        _run_agent_step_in_background,
+        task_id,
+        owner_id,
+    )
+    return {
+        "task_id": task_id,
+        "task_status": task.status,
+        "background_queued": True,
+        "external_action_executed": False,
+        "approval_required": True,
+        "message": "NOVA queued the next step for background preparation.",
+    }
+
+
 @router.post(
     "/agent/tasks/{task_id}/run-next",
     dependencies=[Depends(verify_session)],
