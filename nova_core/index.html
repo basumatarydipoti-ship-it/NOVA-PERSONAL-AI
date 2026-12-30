@@ -902,6 +902,44 @@ button:hover{box-shadow:0 0 16px rgba(255,255,255,.13)}
  .nav-btn,button{transition:none!important}
 }
 
+/* Structural floating workspace layout — reference-inspired, no character art */
+.topbar{margin:12px 14px 0!important;height:72px!important;min-height:72px!important;padding:0 22px!important;border:1px solid rgba(255,255,255,.27)!important;border-radius:24px!important;background:rgba(7,7,9,.82)!important;box-shadow:0 14px 42px rgba(0,0,0,.38),inset 0 1px rgba(255,255,255,.10)!important}
+.nova-header-mark{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:#08080a;font-size:23px;font-weight:800;background:radial-gradient(circle at 32% 25%,#fff,#c7cbd5 48%,#656a76 100%);box-shadow:0 0 18px #fff6,0 0 36px #fff2}
+.nova-header-copy{display:flex;flex-direction:column;gap:4px}
+.nova-header-copy .top-title{font-size:18px!important;letter-spacing:1.8px}
+.nova-verified{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;font-size:10px;letter-spacing:0;vertical-align:2px;background:#f4f5f8;color:#111;margin-left:3px}
+.status-pill{display:flex;align-items:center;gap:8px;font-size:11px!important;padding:9px 15px!important}
+.status-dot{width:8px;height:8px;border-radius:50%;background:#f3f4f6;box-shadow:0 0 10px #fff}
+.top-actions{gap:12px!important}
+.top-actions .icon-btn{width:46px;height:46px;border-radius:16px!important;font-size:23px}
+.sidebar{padding:24px 13px!important;background:rgba(5,5,7,.84)!important}
+.brand-mark{display:none!important}
+.brand{padding:2px 12px 34px!important}
+.brand-name{font-size:24px!important;letter-spacing:1.8px!important}
+.brand-sub{font-size:11px!important;letter-spacing:1px!important}
+.side-label{padding:13px 12px 12px!important;font-size:10px!important}
+.nav{gap:10px!important}
+.nav-btn{min-height:55px!important;padding:14px 16px!important;border-radius:17px!important;font-size:14px!important;gap:14px!important}
+.nav-btn .ico{font-size:20px!important;width:22px!important}
+.profile{min-height:62px;padding:12px 10px!important;margin-top:14px;border:1px solid rgba(255,255,255,.22)!important;border-radius:18px;background:rgba(255,255,255,.045)}
+.profile::before{content:"M";display:grid;place-items:center;flex:0 0 38px;height:38px;border:1px solid rgba(255,255,255,.7);border-radius:50%;color:#fff;font-size:15px;background:rgba(255,255,255,.09)}
+.profile-name{font-size:13px!important}.profile-status{font-size:10px!important;color:#c7c9d0!important}
+.chat-wrap{width:100%!important;max-width:none!important;margin:0!important;padding:0 12px 8px!important}
+.messages{padding:clamp(18px,3vh,34px) clamp(14px,3vw,42px) 18px!important;display:flex;flex-direction:column}
+.welcome{min-height:unset!important;flex:0 0 auto!important;width:min(100%,940px)!important;margin:auto auto 24px!important}
+.message{width:100%;max-width:900px;margin-left:auto!important;margin-right:auto!important}
+.composer-area{flex:0 0 auto!important;width:100%;padding:10px clamp(12px,3vw,38px) 8px!important;display:flex;flex-direction:column;align-items:center;gap:8px;background:linear-gradient(transparent,rgba(0,0,0,.88) 14%)!important}
+.composer{width:min(100%,940px)!important;min-height:68px!important;border-radius:24px!important;padding:10px 14px!important}
+.composer-note{width:100%;min-height:12px!important;padding-top:1px!important}
+.chat-shortcuts{width:min(100%,900px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:4px 0 2px}
+.shortcut-card{min-width:0;min-height:72px;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:5px!important;border:1px solid rgba(255,255,255,.25)!important;border-radius:19px!important;color:#f4f4f7!important;background:rgba(16,16,19,.78)!important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);font-size:12px!important;font-weight:600!important;box-shadow:0 10px 25px rgba(0,0,0,.28),inset 0 1px rgba(255,255,255,.07)!important}
+.shortcut-card:hover,.shortcut-card:focus-visible{border-color:#fff!important;background:rgba(255,255,255,.12)!important;box-shadow:0 0 20px rgba(255,255,255,.15)!important}
+.shortcut-icon{font-size:21px;line-height:1}
+#voiceModeBtn,#liveCallBtn{padding:0!important;margin:0!important}
+#voiceModeBtn{font-size:0!important}#voiceModeBtn::after{content:"Voice";font-size:12px}
+#liveCallBtn{font-size:0!important}#liveCallBtn::after{content:"Live";font-size:12px}
+@media(max-width:760px){.topbar{margin:7px 7px 0!important;height:62px!important;min-height:62px!important;padding:0 12px!important}.nova-header-mark{width:36px;height:36px}.nova-header-copy .top-title{font-size:15px!important}.top-sub{font-size:9px!important}.top-actions{gap:6px!important}.top-actions .icon-btn{width:38px;height:38px;font-size:20px}.status-pill{padding:7px 9px!important;font-size:9px!important}.chat-wrap{padding:0 5px 5px!important}.messages{padding:14px 9px 12px!important}.welcome{margin-bottom:15px!important}.composer-area{padding:7px 8px max(8px,env(safe-area-inset-bottom))!important;gap:5px}.composer{min-height:57px!important}.chat-shortcuts{gap:6px;padding-top:2px}.shortcut-card{min-height:59px;border-radius:15px!important;font-size:10px!important}.shortcut-icon{font-size:18px}#voiceModeBtn::after,#liveCallBtn::after{font-size:10px}}
+@media(max-width:360px){.chat-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}.shortcut-card{min-height:52px}}
 </style>
 </head>
 
@@ -935,13 +973,14 @@ button:hover{box-shadow:0 0 16px rgba(255,255,255,.13)}
 <header class="topbar">
  <div class="top-left">
   <button class="icon-btn mobile-only" id="menuBtn" aria-label="Open menu">☰</button>
-  <div>
-   <div class="top-title" id="pageTitle">Chat</div>
+  <div class="nova-header-mark" aria-hidden="true">✦</div>
+  <div class="nova-header-copy">
+   <div class="top-title" id="pageTitle">NOVA <span class="nova-verified">✓</span></div>
    <div class="top-sub" id="pageSubtitle">Your personal AI companion</div>
   </div>
  </div>
  <div class="top-actions">
-  <span class="status-pill" id="connectionStatus">● CONNECTING</span>
+  <span class="status-pill" id="connectionStatus"><span class="status-dot"></span> ONLINE</span>
   <button class="icon-btn" id="newChatBtn" aria-label="New chat">＋</button>
  </div>
 </header>
@@ -968,6 +1007,12 @@ button:hover{box-shadow:0 0 16px rgba(255,255,255,.13)}
   <button class="send-btn" id="sendBtn" aria-label="Send message">➤</button>
    </div>
    <div class="composer-note" id="composerNote">NOVA can make mistakes. Check important information.</div>
+   <div class="chat-shortcuts" id="chatShortcuts" aria-label="Chat shortcuts">
+    <button class="shortcut-card" type="button" data-shortcut-view="memory"><span class="shortcut-icon">♧</span><span>Memory</span></button>
+    <button class="shortcut-card" type="button" data-shortcut-view="settings"><span class="shortcut-icon">⚙</span><span>Settings</span></button>
+    <button class="shortcut-card" type="button" data-shortcut-slot="voice"><span class="shortcut-icon">◉</span><span>Voice</span></button>
+    <button class="shortcut-card" type="button" data-shortcut-slot="live"><span class="shortcut-icon">◖</span><span>Live</span></button>
+   </div>
   </div>
  </div>
 </section>
@@ -4236,6 +4281,27 @@ liveCallBtn.addEventListener("click", () => {
   }
 
   startLiveCall();
+});
+
+// Move the existing working voice controls into the floating shortcut dock.
+const shortcutDock = document.getElementById("chatShortcuts");
+const voiceShortcutSlot = shortcutDock?.querySelector('[data-shortcut-slot="voice"]');
+const liveShortcutSlot = shortcutDock?.querySelector('[data-shortcut-slot="live"]');
+if (voiceShortcutSlot) {
+  voiceShortcutSlot.replaceWith(voiceModeBtn);
+  voiceModeBtn.classList.add("shortcut-card");
+  voiceModeBtn.innerHTML = '<span class="shortcut-icon">◉</span><span>Voice</span>';
+}
+if (liveShortcutSlot) {
+  liveShortcutSlot.replaceWith(liveCallBtn);
+  liveCallBtn.classList.add("shortcut-card");
+  liveCallBtn.innerHTML = '<span class="shortcut-icon">◖</span><span>Live</span>';
+}
+shortcutDock?.querySelectorAll("[data-shortcut-view]").forEach(button => {
+  button.addEventListener("click", () => {
+    const target = button.dataset.shortcutView;
+    document.querySelector('.nav-btn[data-view="' + target + '"]')?.click();
+  });
 });
 let voiceMode = false;
 
