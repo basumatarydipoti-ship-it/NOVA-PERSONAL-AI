@@ -1161,6 +1161,9 @@ If nothing is worth saving, return [].
 
                 added_count = 0
                 updated_count = 0
+                # Include accepted additions from this same extraction batch
+                # in duplicate checks, not only records already in the database.
+                memory_candidates = list(existing_records)
 
                 for item in extracted[:5]:
                     if not isinstance(item, dict):
@@ -1214,7 +1217,7 @@ If nothing is worth saving, return [].
                     )
                     near_duplicate = False
                     if candidate_terms:
-                        for saved in existing_records:
+                        for saved in memory_candidates:
                             saved_category = " ".join(
                                 saved.category.casefold().split()
                             )
@@ -1301,12 +1304,12 @@ If nothing is worth saving, return [].
                         updated_count += 1
                         continue
 
-                    db.add(
-                        Memory(
-                            category=category,
-                            content=content,
-                        )
+                    new_memory = Memory(
+                        category=category,
+                        content=content,
                     )
+                    db.add(new_memory)
+                    memory_candidates.append(new_memory)
                     added_count += 1
 
                 db.commit()
