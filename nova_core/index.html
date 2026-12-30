@@ -1114,7 +1114,7 @@ function normalizeData(){
 
  chats = (Array.isArray(rawChats) ? rawChats : [])
   .filter(c => c && typeof c === "object")
-  .slice(-LIMITS.chatCount)
+  .slice(0,LIMITS.chatCount)
   .map(c => ({
    ...c,
    id:String(c.id || makeId()),
