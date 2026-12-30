@@ -1575,15 +1575,14 @@ def chat(
             detail="Gemini API key is missing.",
         )
 
-    try:
-        db.add(
-            Message(
-                role="user",
-                content=message,
-                conversation_id=conversation_id,
-            )
-        )
+    user_message_record = Message(
+        role="user",
+        content=message,
+        conversation_id=conversation_id,
+    )
 
+    try:
+        db.add(user_message_record)
         db.commit()
 
         history = get_conversation_history(db, conversation_id)
@@ -1685,6 +1684,17 @@ def chat(
                 time.sleep(RETRY_DELAYS[attempt])
 
     print("GEMINI FINAL ERROR:", repr(last_error))
+
+    # Do not leave an unanswered user turn in permanent chat history.
+    try:
+        db.delete(user_message_record)
+        db.commit()
+    except Exception as cleanup_error:
+        db.rollback()
+        print(
+            "NOVA CHAT CLEANUP ERROR:",
+            repr(cleanup_error),
+        )
 
     if last_error and is_retryable_error(last_error):
         raise HTTPException(
