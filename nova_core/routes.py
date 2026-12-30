@@ -2788,8 +2788,10 @@ def complete_agent_step(
 def agent_google_drive_search(
     task_id: int,
     request: AgentDriveSearchRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     query = request.query.strip()
     if not query:
         raise HTTPException(
@@ -2895,8 +2897,10 @@ def agent_google_drive_search(
 def agent_google_drive_read_text(
     task_id: int,
     request: AgentDriveReadRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     file_id = request.file_id.strip()
     if not file_id or len(file_id) > 255:
         raise HTTPException(
@@ -3032,8 +3036,10 @@ def agent_google_drive_read_text(
 def agent_google_drive_read_sheet(
     task_id: int,
     request: AgentDriveReadRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     file_id = request.file_id.strip()
     if not file_id or len(file_id) > 255:
         raise HTTPException(
@@ -3147,8 +3153,10 @@ def agent_google_drive_read_sheet(
 def agent_google_drive_update_sheet(
     task_id: int,
     request: AgentUpdateSheetRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     spreadsheet_id = request.spreadsheet_id.strip()
     cell_range = request.range.strip()
     values = request.values
@@ -3313,8 +3321,10 @@ def agent_google_drive_update_sheet(
 def agent_google_drive_create_sheet(
     task_id: int,
     request: AgentCreateSheetRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     title = request.title.strip()
     values = request.values
     if not title or len(title) > 200:
@@ -3459,8 +3469,10 @@ def agent_google_drive_create_sheet(
 def agent_google_drive_append_doc(
     task_id: int,
     request: AgentEditDocRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     document_id = request.document_id.strip()
     content = request.content.strip()
     if not document_id or len(document_id) > 255:
@@ -3606,8 +3618,10 @@ def agent_google_drive_append_doc(
 def agent_google_drive_create_doc(
     task_id: int,
     request: AgentCreateDocRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     title = request.title.strip()
     content = request.content.strip()
     if not title or len(title) > 200:
@@ -3736,8 +3750,10 @@ def agent_google_drive_create_doc(
 def agent_google_drive_read_image(
     task_id: int,
     request: AgentDriveReadRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     file_id = request.file_id.strip()
     if not file_id or len(file_id) > 255:
         raise HTTPException(
@@ -3899,8 +3915,10 @@ def agent_google_drive_read_image(
 def agent_google_drive_read_pdf(
     task_id: int,
     request: AgentDriveReadRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     file_id = request.file_id.strip()
     if not file_id or len(file_id) > 255:
         raise HTTPException(
@@ -4089,8 +4107,10 @@ def agent_google_drive_read_pdf(
 def agent_google_drive_read_slides(
     task_id: int,
     request: AgentDriveReadRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     file_id = request.file_id.strip()
     if not file_id or len(file_id) > 255:
         raise HTTPException(
