@@ -1936,6 +1936,15 @@ def receive_screen_frame(request: ScreenFrameRequest, owner_id: str = Depends(ve
     }
 
 
+@router.delete("/screen/frame")
+def clear_screen_frame(owner_id: str = Depends(verify_session)):
+    global _latest_screen_frame, _latest_screen_frame_captured_at, _latest_screen_frame_received_at
+    _latest_screen_frame = None
+    _latest_screen_frame_captured_at = None
+    _latest_screen_frame_received_at = None
+    return {"status": "cleared", "storage": "memory_only"}
+
+
 @router.get("/screen/frame/status")
 def screen_frame_status(owner_id: str = Depends(verify_session)):
     return {
