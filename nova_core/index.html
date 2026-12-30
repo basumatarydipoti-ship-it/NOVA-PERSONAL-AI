@@ -1624,7 +1624,8 @@ async function enableAgentNotifications(){
 
 function renderAgentActionProposal(task){
  const panel = $("agentActionPanel");
- const step = (task.steps || []).find(item=>item.status==="running" && (item.action_proposal || item.execution_receipt));
+ const step = (task.steps || []).find(item=>item.status==="running" && item.action_proposal) ||
+  (task.steps || []).find(item=>item.execution_receipt);
  if(!step){
   panel.style.display="none";
   return;
@@ -1743,10 +1744,10 @@ async function refreshAgentJobs(){
   meta.className="item-meta";
   meta.textContent=job.last_error || ("Created "+new Date(job.created_at).toLocaleString());
   row.append(info,meta);
-  if(job.status==="queued"){
+  if(job.status==="queued" || job.status==="running"){
    const cancel=document.createElement("button");
    cancel.className="btn danger";
-   cancel.textContent="Cancel queued job";
+   cancel.textContent=job.status==="running" ? "Request cancellation" : "Cancel queued job";
    cancel.addEventListener("click",()=>cancelAgentJob(job.job_id));
    row.append(cancel);
   }
