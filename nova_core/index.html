@@ -1036,6 +1036,27 @@ button:hover{box-shadow:0 0 16px rgba(255,255,255,.13)}
  .message.user .bubble{padding:11px 14px!important}
 }
 
+
+/* Restore NOVA and Master avatars while preserving the current chat layout. */
+.nova-avatar,.nova-avatar-large,.nova-header-avatar,.nova-message-avatar,
+.profile img{
+ display:block!important;flex:0 0 auto!important;object-fit:cover!important;
+ border-radius:50%!important;visibility:visible!important;opacity:1!important;
+}
+.profile{gap:12px!important}
+.profile::before{display:none!important}
+.message{gap:12px!important}
+.message .msg-avatar{
+ display:block!important;visibility:visible!important;opacity:1!important;
+ width:34px!important;height:34px!important;min-width:34px!important;
+ flex:0 0 34px!important;object-fit:cover!important;border-radius:50%!important;
+ border:1px solid rgba(255,255,255,.55)!important;
+ background:rgba(255,255,255,.08)!important;
+ box-shadow:0 0 12px rgba(255,255,255,.12)!important;
+}
+.message.assistant .msg-avatar{align-self:flex-start}
+#novaPfpPreview{max-width:100%;object-fit:cover}
+
 </style>
 </head>
 
