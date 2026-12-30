@@ -1,0 +1,58 @@
+name: NOVA agent code checks
+
+on:
+  push:
+    paths:
+      - "nova_core/routes.py"
+      - "nova_core/index.html"
+      - ".github/workflows/nova-agent-check.yml"
+  pull_request:
+    paths:
+      - "nova_core/routes.py"
+      - "nova_core/index.html"
+      - ".github/workflows/nova-agent-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile backend syntax
+        run: python -m py_compile nova_core/routes.py
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Check inline frontend JavaScript syntax
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib
+          import re
+          source = pathlib.Path("nova_core/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script(?:\\s[^>]*)?>([\\s\\S]*?)</script>", source, re.IGNORECASE)
+          if not scripts:
+              raise SystemExit("No inline script blocks found.")
+          output = pathlib.Path("/tmp/nova-agent-inline")
+          output.mkdir(exist_ok=True)
+          for index, script in enumerate(scripts):
+              path = output / f"script-{index}.js"
+              path.write_text(script, encoding="utf-8")
+              print(f"Checking {path}")
+          print(f"Extracted {len(scripts)} inline script block(s).")
+          PY
+          for file in /tmp/nova-agent-inline/*.js; do
+            node --check "$file"
+          done
