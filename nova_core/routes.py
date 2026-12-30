@@ -299,6 +299,62 @@ def initialize_database():
                 "existing data was left unchanged."
             )
 
+        invalid_task_status = connection.execute(
+            text(
+                "SELECT 1 FROM nova_agent_tasks "
+                "WHERE status NOT IN "
+                "('planned', 'approved', 'running', 'paused', 'failed', 'completed') "
+                "LIMIT 1"
+            )
+        ).first()
+
+        if invalid_task_status is None:
+            connection.execute(
+                text(
+                    "DO $ BEGIN "
+                    "IF NOT EXISTS (SELECT 1 FROM pg_constraint "
+                    "WHERE conname = 'ck_nova_agent_tasks_status') THEN "
+                    "ALTER TABLE nova_agent_tasks "
+                    "ADD CONSTRAINT ck_nova_agent_tasks_status "
+                    "CHECK (status IN "
+                    "('planned', 'approved', 'running', 'paused', 'failed', 'completed')); "
+                    "END IF; END $;"
+                )
+            )
+        else:
+            print(
+                "NOVA DATABASE WARNING: Unknown agent task statuses exist. "
+                "Task status constraint was not created."
+            )
+
+        invalid_step_status = connection.execute(
+            text(
+                "SELECT 1 FROM nova_agent_task_steps "
+                "WHERE status NOT IN "
+                "('pending', 'running', 'failed', 'completed') "
+                "LIMIT 1"
+            )
+        ).first()
+
+        if invalid_step_status is None:
+            connection.execute(
+                text(
+                    "DO $ BEGIN "
+                    "IF NOT EXISTS (SELECT 1 FROM pg_constraint "
+                    "WHERE conname = 'ck_nova_agent_task_steps_status') THEN "
+                    "ALTER TABLE nova_agent_task_steps "
+                    "ADD CONSTRAINT ck_nova_agent_task_steps_status "
+                    "CHECK (status IN "
+                    "('pending', 'running', 'failed', 'completed')); "
+                    "END IF; END $;"
+                )
+            )
+        else:
+            print(
+                "NOVA DATABASE WARNING: Unknown agent task-step statuses exist. "
+                "Task-step status constraint was not created."
+            )
+
         duplicate_step = connection.execute(
             text(
                 "SELECT 1 FROM nova_agent_task_steps "
