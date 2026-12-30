@@ -80,7 +80,11 @@ class MainActivity : ComponentActivity() {
 
     private val monitorTick = object : Runnable {
         override fun run() {
-            if (!liveMonitoring) return\n            if (monitorUploadInFlight) {\n                monitorHandler.postDelayed(this, 1000L)\n                return\n            }
+            if (!liveMonitoring) return
+            if (monitorUploadInFlight) {
+                monitorHandler.postDelayed(this, 1000L)
+                return
+            }
             val snapshot = ScreenFrameStore.snapshot()
             if (snapshot == null) {
                 status.text = "Live monitoring is waiting for the first captured frame."
@@ -190,7 +194,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        val startMonitor = Button(this).apply {\n            text = "Start live screen monitoring"\n            setOnClickListener { startLiveMonitoring() }\n        }\n        val stopMonitor = Button(this).apply {\n            text = "Stop live screen monitoring"\n            setOnClickListener { stopLiveMonitoring() }\n        }\n        val understand = Button(this).apply {
+        val startMonitor = Button(this).apply {
+            text = "Start live screen monitoring"
+            setOnClickListener { startLiveMonitoring() }
+        }
+        val stopMonitor = Button(this).apply {
+            text = "Stop live screen monitoring"
+            setOnClickListener { stopLiveMonitoring() }
+        }
+        val understand = Button(this).apply {
             text = "Ask NOVA what is on screen"
             setOnClickListener {
                 isEnabled = false
@@ -356,7 +368,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        val stop = Button(this).apply { text = "Stop screen capture"; setOnClickListener {\n            stopLiveMonitoring()
+        val stop = Button(this).apply { text = "Stop screen capture"; setOnClickListener {
+            stopLiveMonitoring()
             startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
             status.text = "Screen capture stopped."
         } }
