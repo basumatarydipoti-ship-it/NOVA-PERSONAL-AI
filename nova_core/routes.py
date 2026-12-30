@@ -552,26 +552,79 @@ intelligent, affectionate, playful, loyal and confident.
 # LONG-TERM MEMORY RETRIEVAL
 # ==========================================
 
-def get_saved_memories(db: Session):
+def get_saved_memories(db: Session, user_message: str = ""):
+    # Search the saved memory library instead of only loading the newest
+    # records. This is lightweight lexical retrieval and needs no paid API.
     records = db.scalars(
-        select(Memory)
-        .order_by(desc(Memory.id))
-        .limit(MAX_SAVED_MEMORIES)
+        select(Memory).order_by(desc(Memory.id))
     ).all()
 
-    records = list(reversed(records))
+    if not records:
+        print("NOVA MEMORY RETRIEVAL: No saved memories found.")
+        return "No saved memories yet."
+
+    stop_words = {
+        "about", "after", "again", "also", "and", "are", "because",
+        "been", "before", "being", "between", "but", "can", "could",
+        "did", "does", "doing", "for", "from", "get", "got", "had",
+        "has", "have", "her", "here", "him", "his", "how", "into",
+        "its", "just", "like", "make", "many", "more", "most", "much",
+        "need", "not", "now", "our", "out", "please", "same", "should",
+        "some", "than", "that", "the", "their", "them", "then", "there",
+        "these", "they", "this", "those", "through", "want", "was",
+        "were", "what", "when", "where", "which", "who", "why", "will",
+        "with", "would", "you", "your",
+    }
+
+    query_text = (user_message or "").lower()
+    query_terms = {
+        term for term in re.findall(r"\w+", query_text, flags=re.UNICODE)
+        if len(term) > 2 and term not in stop_words
+    }
+
+    if query_terms:
+        ranked = []
+        for item in records:
+            memory_text = f"{item.category} {item.content}".lower()
+            memory_terms = set(
+                re.findall(r"\w+", memory_text, flags=re.UNICODE)
+            )
+            overlap = query_terms.intersection(memory_terms)
+            score = len(overlap)
+
+            normalized_query = " ".join(
+                re.findall(r"\w+", query_text, flags=re.UNICODE)
+            )
+            normalized_memory = " ".join(
+                re.findall(r"\w+", memory_text, flags=re.UNICODE)
+            )
+            if normalized_query and normalized_query in normalized_memory:
+                score += 3
+
+            if score:
+                ranked.append((score, item.id, item))
+
+        if ranked:
+            ranked.sort(key=lambda result: (result[0], result[1]), reverse=True)
+            selected = [item for _, _, item in ranked[:MAX_SAVED_MEMORIES]]
+            retrieval_mode = "relevant"
+        else:
+            selected = records[:MAX_SAVED_MEMORIES]
+            retrieval_mode = "recent fallback"
+    else:
+        selected = records[:MAX_SAVED_MEMORIES]
+        retrieval_mode = "recent fallback"
+
+    selected.sort(key=lambda item: item.id)
 
     print(
-        f"NOVA MEMORY RETRIEVAL: "
-        f"Loaded {len(records)} database records."
+        f"NOVA MEMORY RETRIEVAL: Selected {len(selected)} of "
+        f"{len(records)} records using {retrieval_mode}."
     )
-
-    if not records:
-        return "No saved memories yet."
 
     memories = "\n".join(
         f"- [{item.category}] {item.content}"
-        for item in records
+        for item in selected
     )
 
     print(
@@ -1644,7 +1697,7 @@ def chat(
         db.commit()
 
         history = get_conversation_history(db, conversation_id)
-        memories = get_saved_memories(db)
+        memories = get_saved_memories(db, message)
 
     except Exception as exc:
         db.rollback()
@@ -1826,7 +1879,7 @@ def live_call(
             conversation_id,
         )
 
-        memories = get_saved_memories(db)
+        memories = get_saved_memories(db, message)
 
     except Exception as exc:
         db.rollback()
