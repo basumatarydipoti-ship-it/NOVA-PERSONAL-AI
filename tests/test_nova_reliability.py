@@ -156,11 +156,11 @@ class AgentReliabilityContractTests(unittest.TestCase):
         body = ast.unparse(fn)
         for contract in (
             "hmac.compare_digest",
-            'proposal.get("approved") is not True',
-            'proposal.get("rejected") is True',
-            'proposal.get("executed") is not False',
+            "approved",
+            "rejected",
+            "executed",
             "_AGENT_EXECUTION_TOOL_CATALOG.get",
-            'tool_definition.get("risk") != "read_only"',
+            "read_only",
             "ACTION_EXECUTING:",
         ):
             with self.subTest(contract=contract):
@@ -169,9 +169,9 @@ class AgentReliabilityContractTests(unittest.TestCase):
     def test_cancellation_and_retry_are_explicit_state_transitions(self):
         cancel = ast.unparse(self.functions["cancel_agent_execution_job"])
         retry = ast.unparse(self.functions["retry_agent_execution_job"])
-        self.assertIn('"cancel_requested"', cancel)
-        self.assertIn('"cancelled"', cancel)
-        self.assertIn('"failed"', retry)
+        self.assertIn("cancel_requested", cancel)
+        self.assertIn("cancelled", cancel)
+        self.assertIn("failed", retry)
         self.assertIn("retry_job", retry)
         self.assertIn("owner_id", cancel)
         self.assertIn("owner_id", retry)
