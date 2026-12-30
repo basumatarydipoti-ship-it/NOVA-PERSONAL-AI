@@ -1,0 +1,45 @@
+package com.nova.screencontrol
+
+import android.graphics.Bitmap
+import android.util.Base64
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.TimeUnit
+
+object NovaApiClient {
+    private const val BASE_URL = "https://nova-personal-ai-10.onrender.com"
+    private val http = OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS).build()
+    @Volatile var accessToken: String? = null
+        private set
+
+    fun login(password: String): String {
+        val payload = JSONObject().put("password", password).toString()
+        val request = Request.Builder().url("$BASE_URL/login").post(payload.toRequestBody("application/json".toMediaType())).build()
+        http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException("Login failed (" + response.code + ").")
+            val token = JSONObject(body).optString("access_token")
+            if (token.isBlank()) throw IllegalStateException("NOVA did not return a session token.")
+            accessToken = token
+            return "Authenticated with NOVA."
+        }
+    }
+
+    fun uploadFrame(bitmap: Bitmap, capturedAt: Long): String {
+        val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
+        val output = ByteArrayOutputStream()
+        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 55, output)) throw IllegalStateException("Could not encode screen frame.")
+        val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+        val payload = JSONObject().put("image_base64", encoded).put("captured_at", capturedAt / 1000L).toString()
+        val request = Request.Builder().url("$BASE_URL/screen/frame").header("Authorization", "Bearer $token").post(payload.toRequestBody("application/json".toMediaType())).build()
+        http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException("Frame upload failed (" + response.code + ").")
+            return JSONObject(body).optString("status", "received")
+        }
+    }
+}
