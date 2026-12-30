@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
     private val monitorHandler = Handler(Looper.getMainLooper())
     @Volatile private var liveMonitoring = false
     @Volatile private var monitorUploadInFlight = false
+    @Volatile private var monitorFailureCount = 0
     private var pendingTextForNotification: String? = null
     private var taskScriptEditor: EditText? = null
     private val voiceCommandLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -133,9 +134,13 @@ class MainActivity : ComponentActivity() {
             monitorUploadInFlight = true
             io.execute {
                 var message = "Live monitoring: frame sent to NOVA."
+                var failed = false
                 try {
                     NovaApiClient.uploadFrame(snapshot.first, snapshot.second)
+                    monitorFailureCount = 0
                 } catch (error: Exception) {
+                    failed = true
+                    monitorFailureCount = (monitorFailureCount + 1).coerceAtMost(4)
                     message = error.message ?: "Live monitoring upload failed."
                 } finally {
                     if (!snapshot.first.isRecycled) snapshot.first.recycle()
@@ -143,8 +148,9 @@ class MainActivity : ComponentActivity() {
                 }
                 runOnUiThread {
                     if (liveMonitoring) {
-                        status.text = message
-                        monitorHandler.postDelayed(monitorTick, 4000L)
+                        status.text = if (failed) "$message Retrying automatically; failure ${monitorFailureCount}/4." else message
+                        val delay = if (failed) (4000L * (1L shl (monitorFailureCount - 1))).coerceAtMost(30000L) else 4000L
+                        monitorHandler.postDelayed(monitorTick, delay)
                     }
                 }
             }
@@ -174,6 +180,7 @@ class MainActivity : ComponentActivity() {
 
     private fun stopLiveMonitoring() {
         liveMonitoring = false
+        monitorFailureCount = 0
         monitorHandler.removeCallbacks(monitorTick)
         status.text = "Live monitoring stopped. No further frames will be sent."
     }
