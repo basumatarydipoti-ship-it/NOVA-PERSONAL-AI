@@ -1930,6 +1930,7 @@ $("newChatBtn").addEventListener("click",() => {
 let liveCallActive = false;
 let liveCallConversationId = crypto.randomUUID();
 let liveCallThinking = false;
+let liveCallMicPaused = false;
 
 // Add readable speaker-labelled text to the Live Call transcript.
 function addLiveCallTranscript(speaker, message) {
@@ -2014,6 +2015,7 @@ function startLiveCall() {
   }
 
   liveCallActive = true;
+  liveCallMicPaused = false;
   liveCallConversationId = crypto.randomUUID();
 
   $("liveCall").classList.add("active");
@@ -2030,6 +2032,7 @@ function endLiveCall() {
   }
 
   liveCallActive = false;
+  liveCallMicPaused = true;
   liveCallThinking = false;
   liveCallConversationId = null;
 
@@ -2052,9 +2055,14 @@ function endLiveCall() {
 $("liveCallMicBtn").addEventListener("click", () => {
   if (!liveCallActive || !novaRecognition) return;
 
-  if (novaListening) {
-    novaRecognition.stop();
+  liveCallMicPaused = !liveCallMicPaused;
+
+  if (liveCallMicPaused) {
+    if (novaListening) novaRecognition.stop();
+    $("liveCallStatus").textContent = "Microphone paused.";
+    $("liveCallMicBtn").setAttribute("aria-label", "Resume microphone");
   } else {
+    $("liveCallMicBtn").setAttribute("aria-label", "Mute microphone");
     startLiveCallListening();
   }
 });
@@ -2080,6 +2088,7 @@ $("liveCallInterruptBtn").addEventListener("click", () => {
   voiceSpeaking = false;
 
   if (liveCallActive) {
+    liveCallMicPaused = false;
     $("liveCallStatus").textContent = "Listening...";
     startLiveCallListening();
   }
@@ -2572,8 +2581,10 @@ if (SpeechRecognitionAPI) {
   novaRecognition.onend = () => {
     novaListening = false;
 
-    if (liveCallActive && !liveCallThinking && !voiceSpeaking) {
-      setTimeout(startLiveCallListening, 300);
+    if (liveCallActive && !liveCallMicPaused && !liveCallThinking && !voiceSpeaking) {
+      setTimeout(() => {
+        if (liveCallActive && !liveCallMicPaused) startLiveCallListening();
+      }, 300);
     } else if (voiceMode && !sending && !voiceSpeaking) {
       setTimeout(startVoiceListening, 300);
     }
@@ -3448,6 +3459,7 @@ function startVoiceListening() {
 function startLiveCallListening() {
   if (
     !liveCallActive ||
+    liveCallMicPaused ||
     !novaRecognition ||
     novaListening ||
     liveCallThinking ||
