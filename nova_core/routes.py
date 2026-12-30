@@ -12,6 +12,7 @@ import urllib.request
 import urllib.error
 
 from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 
 from fastapi import (
     APIRouter,
@@ -229,6 +230,18 @@ class PushSubscription(Base):
     endpoint: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     p256dh: Mapped[str] = mapped_column(String(255), nullable=False)
     auth: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+
+class ProactiveDelivery(Base):
+    __tablename__ = "nova_proactive_deliveries"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_key: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -2335,6 +2348,100 @@ def remove_push_subscription(
         db.delete(record)
         db.commit()
     return {"status": "unsubscribed"}
+
+
+# ==========================================
+# SCHEDULED PROACTIVE PUSH DELIVERY
+# ==========================================
+
+@router.post("/push/dispatch-due")
+def dispatch_due_proactive_push(
+    x_nova_cron: str = Header(default="", alias="X-NOVA-CRON"),
+    db: Session = Depends(get_database),
+):
+    expected_secret = os.getenv("NOVA_PROACTIVE_CRON_SECRET", "").strip()
+    if not expected_secret or not hmac.compare_digest(x_nova_cron, expected_secret):
+        raise HTTPException(status_code=401, detail="Invalid scheduler credential.")
+
+    vapid_private = os.getenv("NOVA_VAPID_PRIVATE_KEY", "").strip()
+    vapid_email = os.getenv("NOVA_VAPID_CLAIMS_EMAIL", "").strip()
+    if not vapid_private or not vapid_email:
+        raise HTTPException(status_code=503, detail="Push delivery is not configured.")
+
+    local_now = datetime.now(ZoneInfo("Asia/Kolkata"))
+    minute = local_now.hour * 60 + local_now.minute
+
+    if 7 * 60 <= minute < 8 * 60:
+        event_key = f"{local_now.date().isoformat()}-morning"
+        title = "Good morning, Master ☀️"
+        body = "Rise and shine. I hope you have a good day ahead. Take it one step at a time. ❤️"
+    elif 13 * 60 <= minute < 14 * 60:
+        event_key = f"{local_now.date().isoformat()}-workout"
+        title = "Workout reminder 💪"
+        body = "Master, it's workout time. Warm up, get your session done with good form, and remember to recover properly. No skipping today. 😂"
+    else:
+        return {"status": "not_due", "local_time": local_now.isoformat()}
+
+    existing = db.scalar(
+        select(ProactiveDelivery).where(ProactiveDelivery.event_key == event_key)
+    )
+    if existing is not None:
+        return {"status": "already_sent", "event": event_key}
+
+    subscriptions = db.scalars(
+        select(PushSubscription).where(PushSubscription.owner_id == NOVA_AGENT_OWNER_ID)
+    ).all()
+    if not subscriptions:
+        return {"status": "no_subscriptions", "event": event_key}
+
+    payload = json.dumps({
+        "title": title,
+        "body": body,
+        "tag": f"nova-{event_key}",
+        "url": "/",
+    })
+    delivered = 0
+    expired_ids = []
+
+    for subscription in subscriptions:
+        try:
+            webpush(
+                subscription_info={
+                    "endpoint": subscription.endpoint,
+                    "keys": {
+                        "p256dh": subscription.p256dh,
+                        "auth": subscription.auth,
+                    },
+                },
+                data=payload,
+                vapid_private_key=vapid_private,
+                vapid_claims={"sub": vapid_email},
+                timeout=10,
+            )
+            delivered += 1
+        except WebPushException as exc:
+            status_code = getattr(getattr(exc, "response", None), "status_code", None)
+            print("NOVA PUSH DELIVERY ERROR:", repr(exc))
+            if status_code in (404, 410):
+                expired_ids.append(subscription.id)
+        except Exception as exc:
+            print("NOVA PUSH DELIVERY ERROR:", repr(exc))
+
+    for subscription_id in expired_ids:
+        stale = db.get(PushSubscription, subscription_id)
+        if stale is not None:
+            db.delete(stale)
+
+    if delivered:
+        db.add(ProactiveDelivery(event_key=event_key))
+        db.commit()
+
+    return {
+        "status": "sent" if delivered else "delivery_failed",
+        "event": event_key,
+        "delivered": delivered,
+        "removed_expired": len(expired_ids),
+    }
 
 
 # ==========================================
