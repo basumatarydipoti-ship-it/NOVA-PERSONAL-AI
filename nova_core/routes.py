@@ -5498,6 +5498,10 @@ def agent_google_drive_copy(
     db: Session = Depends(get_database),
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
+    raise HTTPException(
+        status_code=403,
+        detail="Direct Google Workspace writes are temporarily disabled. Use NOVA's exact-action approval workflow.",
+    )
     file_id = request.file_id.strip()
     new_name = (request.new_name or "").strip()
     destination_id = (request.destination_folder_id or "").strip()
@@ -5559,6 +5563,10 @@ def agent_google_drive_trash(
     db: Session = Depends(get_database),
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
+    raise HTTPException(
+        status_code=403,
+        detail="Direct Google Workspace writes are temporarily disabled. Use NOVA's exact-action approval workflow.",
+    )
     file_id = request.file_id.strip()
     if not file_id or len(file_id) > 255:
         raise HTTPException(status_code=400, detail="A valid Drive file ID is required.")
@@ -5740,6 +5748,10 @@ def agent_google_docs_replace_body(
     db: Session = Depends(get_database),
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
+    raise HTTPException(
+        status_code=403,
+        detail="Direct Google Workspace writes are temporarily disabled. Use NOVA's exact-action approval workflow.",
+    )
     document_id = request.document_id.strip()
     content = request.content
     if not document_id or len(document_id) > 255:
@@ -5885,6 +5897,10 @@ def agent_google_sheets_add_worksheet(
     db: Session = Depends(get_database),
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
+    raise HTTPException(
+        status_code=403,
+        detail="Direct Google Workspace writes are temporarily disabled. Use NOVA's exact-action approval workflow.",
+    )
     spreadsheet_id = request.spreadsheet_id.strip()
     title = request.title.strip()
     if not spreadsheet_id or len(spreadsheet_id) > 255:
@@ -5943,6 +5959,10 @@ def agent_google_sheets_rename_worksheet(
     db: Session = Depends(get_database),
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
+    raise HTTPException(
+        status_code=403,
+        detail="Direct Google Workspace writes are temporarily disabled. Use NOVA's exact-action approval workflow.",
+    )
     spreadsheet_id = request.spreadsheet_id.strip()
     old_title = request.current_title.strip()
     new_title = request.new_title.strip()
@@ -6019,6 +6039,10 @@ def agent_google_sheets_append_rows(
     db: Session = Depends(get_database),
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
+    raise HTTPException(
+        status_code=403,
+        detail="Direct Google Workspace writes are temporarily disabled. Use NOVA's exact-action approval workflow.",
+    )
     spreadsheet_id = request.spreadsheet_id.strip()
     sheet_name = request.sheet_name.strip()
     values = request.values
@@ -6097,6 +6121,10 @@ def agent_google_slides_replace_text(
     db: Session = Depends(get_database),
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
+    raise HTTPException(
+        status_code=403,
+        detail="Direct Google Workspace writes are temporarily disabled. Use NOVA's exact-action approval workflow.",
+    )
     presentation_id = request.presentation_id.strip()
     find_text = request.find_text
     if not presentation_id or len(presentation_id) > 255:
@@ -6162,6 +6190,10 @@ def agent_google_slides_duplicate_slide(
     db: Session = Depends(get_database),
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
+    raise HTTPException(
+        status_code=403,
+        detail="Direct Google Workspace writes are temporarily disabled. Use NOVA's exact-action approval workflow.",
+    )
     presentation_id = request.presentation_id.strip()
     slide_id = request.slide_id.strip()
     if not presentation_id or len(presentation_id) > 255 or not slide_id or len(slide_id) > 255:
@@ -6220,6 +6252,10 @@ def agent_google_slides_delete_slide(
     db: Session = Depends(get_database),
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
+    raise HTTPException(
+        status_code=403,
+        detail="Direct Google Workspace writes are temporarily disabled. Use NOVA's exact-action approval workflow.",
+    )
     presentation_id = request.presentation_id.strip()
     slide_id = request.slide_id.strip()
     if not presentation_id or len(presentation_id) > 255 or not slide_id or len(slide_id) > 255:
@@ -6279,6 +6315,10 @@ def agent_google_slides_reorder_slide(
     db: Session = Depends(get_database),
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
+    raise HTTPException(
+        status_code=403,
+        detail="Direct Google Workspace writes are temporarily disabled. Use NOVA's exact-action approval workflow.",
+    )
     presentation_id = request.presentation_id.strip()
     slide_id = request.slide_id.strip()
     if not presentation_id or len(presentation_id) > 255 or not slide_id or len(slide_id) > 255:
