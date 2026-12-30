@@ -2558,6 +2558,41 @@ $("exportFilesBtn").addEventListener("click",async() => {
 ========================================================= */
 let novaRecognition = null;
 let novaListening = false;
+let micButtonActive = false;
+
+const micButton = $("micBtn");
+function resetMicButton(){
+  micButtonActive = false;
+  micButton.textContent = "🎙️";
+  micButton.setAttribute("aria-label", "Speak to NOVA");
+}
+
+micButton.addEventListener("click", () => {
+  if (!novaRecognition) {
+    toast("Voice input is not supported here. Try Chrome.");
+    return;
+  }
+
+  if (voiceMode || liveCallActive) {
+    toast("Stop Voice Mode or Live Call before using the microphone button.");
+    return;
+  }
+
+  if (micButtonActive) {
+    novaRecognition.stop();
+    return;
+  }
+
+  try {
+    micButtonActive = true;
+    micButton.textContent = "⏹️";
+    micButton.setAttribute("aria-label", "Stop voice input");
+    novaRecognition.start();
+  } catch (error) {
+    resetMicButton();
+    toast("Could not start the microphone. Please try again.");
+  }
+});
 
 const SpeechRecognitionAPI =
   window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -2597,6 +2632,7 @@ if (SpeechRecognitionAPI) {
 
   novaRecognition.onend = () => {
     novaListening = false;
+    if (micButtonActive) resetMicButton();
 
     if (liveCallActive && !liveCallMicPaused && !liveCallThinking && !voiceSpeaking) {
       setTimeout(() => {
