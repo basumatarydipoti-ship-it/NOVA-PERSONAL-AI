@@ -356,7 +356,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        val stop = Button(this).apply { text = "Stop screen capture"; setOnClickListener {
+        val stop = Button(this).apply { text = "Stop screen capture"; setOnClickListener {\n            stopLiveMonitoring()
             startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
             status.text = "Screen capture stopped."
         } }
