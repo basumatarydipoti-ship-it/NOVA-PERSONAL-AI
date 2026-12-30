@@ -26,7 +26,7 @@ Screen capture starts only after the user presses **Start screen capture** and a
 
 ## Not implemented yet
 
-Automatic visual element recognition, NOVA-selected actions, text typing, app navigation, task orchestration, voice commands, and automated recovery are future milestones. Do not treat this scaffold as full phone control.
+Automatic visual element recognition, NOVA-selected actions, app navigation, task orchestration, voice commands, and automated recovery are future milestones. Do not treat this scaffold as full phone control.
 
 
 ## Explicit tap control
@@ -37,3 +37,8 @@ The companion app includes a manually triggered coordinate tap through its user-
 ## Swipe and scroll control
 
 The companion app supports a manually triggered swipe using start X/Y and end X/Y screen pixel coordinates. Enter a duration from 100 to 2000 milliseconds and press **Swipe from X1, Y1 to X2, Y2**. A vertical swipe can scroll a page; a horizontal swipe can move a carousel or page where the app supports it. The Android Accessibility Service must be enabled by the device owner. Gestures are sent only after the user presses the button; NOVA does not yet autonomously select swipe coordinates.
+
+
+## Text typing
+
+The companion app can prepare a one-time **TYPE** notification containing text entered by the device owner. Switch to the destination app, focus its editable text field, then tap **TYPE** in the notification. The Accessibility Service uses Android's focused editable node and the standard set-text accessibility action. The target app may reject this action, and secure/password fields are not guaranteed to accept it. The text is held in the notification action payload until used or dismissed; avoid placing passwords or other secrets in it. This action is explicit and is not triggered automatically by NOVA.
