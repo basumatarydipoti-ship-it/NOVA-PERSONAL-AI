@@ -1244,15 +1244,31 @@ def google_callback(
     code = request.query_params.get("code")
     oauth_error = request.query_params.get("error")
 
-    if oauth_error:
-        return HTMLResponse(
-            "<h2>NOVA: Google authorization was cancelled or denied.</h2>",
-            status_code=400,
-        )
+    if oauth_error or not state or not code:
+        # Google may redirect here after the user denies access. Remove the
+        # matching one-time OAuth state so abandoned attempts do not accumulate.
+        if state:
+            try:
+                pending_state = db.scalars(
+                    select(GoogleOAuthState).where(
+                        GoogleOAuthState.state == state
+                    )
+                ).first()
 
-    if not state or not code:
+                if pending_state:
+                    db.delete(pending_state)
+                    db.commit()
+            except Exception as exc:
+                db.rollback()
+                print("NOVA GOOGLE OAUTH STATE CLEANUP ERROR:", repr(exc))
+
+        if oauth_error:
+            message = "Google authorization was cancelled or denied."
+        else:
+            message = "Google authorization was cancelled or failed."
+
         return HTMLResponse(
-            "<h2>NOVA: Google authorization was cancelled or failed.</h2>",
+            f"<h2>NOVA: {message}</h2>",
             status_code=400,
         )
 
