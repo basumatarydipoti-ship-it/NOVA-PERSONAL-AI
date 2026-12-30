@@ -6609,7 +6609,14 @@ def _validate_agent_action_proposal(proposal):
     encoded = json.dumps(proposal, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     if len(encoded) > 12000:
         raise HTTPException(status_code=400, detail="Action proposal exceeds the size limit.")
-    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    immutable_proposal = {
+        key: value for key, value in proposal.items()
+        if key not in {"approved", "approved_at", "rejected", "rejected_at", "executed", "executed_at"}
+    }
+    fingerprint_payload = json.dumps(
+        immutable_proposal, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
+    return hashlib.sha256(fingerprint_payload.encode("utf-8")).hexdigest()
 
 def _load_agent_action_proposal(step):
     raw = step.result or ""
@@ -6636,10 +6643,13 @@ def get_agent_tool_catalog():
             for key, value in _AGENT_EXECUTION_TOOL_CATALOG.items()
         ],
         "tool_count": len(_AGENT_EXECUTION_TOOL_CATALOG),
-        "execution_enabled": False,
+        "execution_enabled": True,
+        "enabled_tool_keys": ["google_drive.search", "google_drive.read_text", "google_docs.create", "google_sheets.create", "google_slides.create"],
+        "write_actions_require_exact_proposal_approval": True,
         "action_approval_endpoint": "/agent/tasks/{task_id}/steps/{step_id}/approve-action",
+        "execution_endpoint": "/agent/tasks/{task_id}/steps/{step_id}/execute-approved-action",
         "proposal_expiry_seconds": 900,
-        "message": "Actions can be proposed and explicitly approved, but this endpoint does not execute tools.",
+        "message": "Only the listed fixed handlers can execute. Every action requires approval of its exact proposal.";
     }
 
 
@@ -6895,7 +6905,7 @@ def execute_approved_agent_action(
     request: AgentActionDispatchRequest,
     db: Session = Depends(get_database),
 ):
-    # Dispatch is deliberately limited to the two existing read-only Drive tools.
+    # Dispatch uses fixed internal handlers only; model output never supplies a URL or callable.
     task = db.scalar(select(AgentTask).where(AgentTask.id == task_id).with_for_update())
     if task is None:
         raise HTTPException(status_code=404, detail="Agent task not found.")
@@ -6928,13 +6938,35 @@ def execute_approved_agent_action(
     if tool_definition.get("risk") != "read_only":
         raise HTTPException(status_code=403, detail="This execution batch supports read-only tools only. Write actions remain disabled.")
     arguments = proposal["arguments"]
-    # Never accept an endpoint or callable from model output; dispatch only by fixed keys.
+    # Persist a one-way execution lock before invoking any Google API. If the
+    # process stops mid-action, the proposal cannot be replayed automatically.
+    step.result = "ACTION_EXECUTING:" + json.dumps({
+        "tool_key": tool_key,
+        "proposal_hash": current_hash,
+        "started_at": time.time(),
+    }, ensure_ascii=False)
+    try:
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT EXECUTION LOCK ERROR:", repr(exc))
+        raise HTTPException(status_code=503, detail="NOVA could not secure this action against duplicate execution.")
+    # Fixed-key dispatch only. Each handler rechecks the running task and step.
     dispatch = {
         "google_drive.search": lambda: agent_google_drive_search(
             task_id, AgentDriveSearchRequest(**arguments), db
         ),
         "google_drive.read_text": lambda: agent_google_drive_read_text(
             task_id, AgentDriveReadRequest(**arguments), db
+        ),
+        "google_docs.create": lambda: agent_google_drive_create_doc(
+            task_id, AgentCreateDocRequest(**arguments), db
+        ),
+        "google_sheets.create": lambda: agent_google_drive_create_sheet(
+            task_id, AgentCreateSheetRequest(**arguments), db
+        ),
+        "google_slides.create": lambda: agent_google_drive_create_slides(
+            task_id, AgentCreateSlidesRequest(**arguments), db
         ),
     }
     handler = dispatch.get(tool_key)
@@ -6948,8 +6980,8 @@ def execute_approved_agent_action(
             "proposal_hash": current_hash,
             "approved_at": proposal.get("approved_at"),
             "executed_at": time.time(),
-            "read_only": True,
-            "files_modified": False,
+            "read_only": tool_definition.get("risk") == "read_only",
+            "files_modified": tool_definition.get("risk") != "read_only",
             "result": tool_result,
         }
         step.result = "ACTION_EXECUTION:" + json.dumps(receipt, ensure_ascii=False)
@@ -6957,7 +6989,8 @@ def execute_approved_agent_action(
         return {
             "task_id": task_id, "step_id": step_id,
             "status": "executed", "tool_key": tool_key,
-            "read_only": True, "files_modified": False,
+            "read_only": tool_definition.get("risk") == "read_only",
+            "files_modified": tool_definition.get("risk") != "read_only",
             "result": tool_result,
         }
     except HTTPException:
