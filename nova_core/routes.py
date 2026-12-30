@@ -53,6 +53,11 @@ from sqlalchemy.orm import (
 
 router = APIRouter()
 
+# Latest explicitly uploaded Android screen frame; memory-only and single-owner.
+_latest_screen_frame = None
+_latest_screen_frame_captured_at = None
+_latest_screen_frame_received_at = None
+
 
 # ==========================================
 # DATABASE CONFIGURATION
@@ -401,6 +406,11 @@ def get_database():
 
 class LoginRequest(BaseModel):
     password: str
+
+
+class ScreenFrameRequest(BaseModel):
+    image_base64: str
+    captured_at: int
 
 
 class ChatRequest(BaseModel):
@@ -1893,6 +1903,48 @@ def login(request: LoginRequest):
 # ==========================================
 # HEALTH CHECK
 # ==========================================
+
+@router.post("/screen/frame")
+def receive_screen_frame(request: ScreenFrameRequest, owner_id: str = Depends(verify_session)):
+    global _latest_screen_frame, _latest_screen_frame_captured_at, _latest_screen_frame_received_at
+
+    # Reject oversized payloads before decoding (maximum decoded JPEG: 768 KiB).
+    if not request.image_base64 or len(request.image_base64) > 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Screen frame is too large.")
+
+    try:
+        frame_bytes = base64.b64decode(request.image_base64, validate=True)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid screen frame encoding.")
+
+    if not frame_bytes or len(frame_bytes) > 768 * 1024:
+        raise HTTPException(status_code=413, detail="Screen frame is too large.")
+
+    if not frame_bytes.startswith(b"\xff\xd8\xff"):
+        raise HTTPException(status_code=415, detail="Only JPEG screen frames are accepted.")
+
+    _latest_screen_frame = frame_bytes
+    _latest_screen_frame_captured_at = request.captured_at
+    _latest_screen_frame_received_at = int(time.time())
+
+    return {
+        "status": "received",
+        "bytes": len(frame_bytes),
+        "captured_at": _latest_screen_frame_captured_at,
+        "received_at": _latest_screen_frame_received_at,
+        "storage": "memory_only",
+    }
+
+
+@router.get("/screen/frame/status")
+def screen_frame_status(owner_id: str = Depends(verify_session)):
+    return {
+        "status": "available" if _latest_screen_frame is not None else "empty",
+        "captured_at": _latest_screen_frame_captured_at,
+        "received_at": _latest_screen_frame_received_at,
+        "storage": "memory_only",
+    }
+
 
 @router.get("/health")
 def health():
