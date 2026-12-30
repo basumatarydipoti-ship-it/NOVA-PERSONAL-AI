@@ -2024,6 +2024,11 @@ function startLiveCall() {
 }
 
 function endLiveCall() {
+  if (liveCallTtsController) {
+    liveCallTtsController.abort();
+    liveCallTtsController = null;
+  }
+
   liveCallActive = false;
   liveCallThinking = false;
   liveCallConversationId = null;
@@ -2062,6 +2067,11 @@ $("liveCallBackBtn").addEventListener("click", endLiveCall);
 
 // INTERRUPT BUTTON
 $("liveCallInterruptBtn").addEventListener("click", () => {
+  if (liveCallTtsController) {
+    liveCallTtsController.abort();
+    liveCallTtsController = null;
+  }
+
   if (novaAudio) {
     novaAudio.pause();
     novaAudio.currentTime = 0;
@@ -2581,6 +2591,7 @@ if (SpeechRecognitionAPI) {
 let novaAudio = null;
 let novaAudioUrl = null;
 let voiceSpeaking = false;
+let liveCallTtsController = null;
 
 
 
@@ -2590,6 +2601,12 @@ async function speakLiveCallReply(text, conversationId) {
     liveCallActive && liveCallConversationId === conversationId;
 
   if (!token || !isCurrentCall()) return;
+
+  if (liveCallTtsController) liveCallTtsController.abort();
+  const speechController = new AbortController();
+  liveCallTtsController = speechController;
+  const isCurrentSpeech = () =>
+    isCurrentCall() && liveCallTtsController === speechController;
 
   voiceSpeaking = true;
 
@@ -2614,20 +2631,21 @@ async function speakLiveCallReply(text, conversationId) {
       },
       body: JSON.stringify({ text: String(text) }),
       cache: "no-store",
-      credentials: "omit"
+      credentials: "omit",
+      signal: speechController.signal
     });
 
     if (!response.ok) {
       throw new Error("Live Call voice request failed.");
     }
 
-    if (!isCurrentCall()) return;
+    if (!isCurrentSpeech()) return;
 
     const audio = new Audio();
     novaAudio = audio;
 
     audio.onended = () => {
-      if (!isCurrentCall()) return;
+      if (!isCurrentSpeech()) return;
 
       voiceSpeaking = false;
 
@@ -2638,7 +2656,7 @@ async function speakLiveCallReply(text, conversationId) {
 
       $("liveCallStatus").textContent = "Listening...";
       setTimeout(() => {
-        if (isCurrentCall()) startLiveCallListening();
+        if (isCurrentSpeech()) startLiveCallListening();
       }, 300);
     };
 
@@ -2650,7 +2668,7 @@ async function speakLiveCallReply(text, conversationId) {
     ) {
       const blob = await response.blob();
 
-      if (!isCurrentCall()) return;
+      if (!isCurrentSpeech()) return;
       if (!blob.size) throw new Error("NOVA received empty audio.");
 
       novaAudioUrl = URL.createObjectURL(blob);
@@ -2669,7 +2687,7 @@ async function speakLiveCallReply(text, conversationId) {
       mediaSource.addEventListener("error", reject, { once: true });
     });
 
-    if (!isCurrentCall()) return;
+    if (!isCurrentSpeech()) return;
 
     const sourceBuffer = mediaSource.addSourceBuffer("audio/mpeg");
     const reader = response.body.getReader();
@@ -2691,7 +2709,7 @@ async function speakLiveCallReply(text, conversationId) {
     }
 
     while (true) {
-      if (!isCurrentCall()) {
+      if (!isCurrentSpeech()) {
         await reader.cancel();
         audio.pause();
         return;
@@ -2700,7 +2718,7 @@ async function speakLiveCallReply(text, conversationId) {
       const { done, value } = await reader.read();
       if (done) break;
 
-      if (!isCurrentCall()) {
+      if (!isCurrentSpeech()) {
         await reader.cancel();
         audio.pause();
         return;
@@ -2710,7 +2728,7 @@ async function speakLiveCallReply(text, conversationId) {
         receivedAudio = true;
         await appendChunk(value);
 
-        if (!isCurrentCall()) {
+        if (!isCurrentSpeech()) {
           audio.pause();
           return;
         }
@@ -2733,16 +2751,19 @@ async function speakLiveCallReply(text, conversationId) {
         });
       }
 
-      if (isCurrentCall()) mediaSource.endOfStream();
+      if (isCurrentSpeech()) mediaSource.endOfStream();
     }
 
-    if (!isCurrentCall()) audio.pause();
+    if (!isCurrentSpeech()) audio.pause();
 
   } catch (error) {
-    console.error("Live Call voice error:", error);
+    if (error.name !== "AbortError") {
+      console.error("Live Call voice error:", error);
+    }
 
-    if (isCurrentCall()) {
+    if (isCurrentSpeech()) {
       voiceSpeaking = false;
+      liveCallTtsController = null;
       $("liveCallStatus").textContent = "Voice error. Try again.";
     }
   }
