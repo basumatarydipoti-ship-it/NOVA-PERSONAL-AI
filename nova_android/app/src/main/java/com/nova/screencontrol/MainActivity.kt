@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.app.role.RoleManager
 import android.net.Uri
 import android.speech.RecognizerIntent
 import android.media.projection.MediaProjectionManager
@@ -30,6 +31,15 @@ class MainActivity : ComponentActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private var pendingTextForNotification: String? = null
     private var taskScriptEditor: EditText? = null
+    private val dialerRoleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val roleManager = getSystemService(RoleManager::class.java)
+        status.text = if (roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true) {
+            "NOVA is now the default phone app. Incoming calls can appear in NOVA."
+        } else {
+            "Default phone role was not granted. Samsung Phone remains your default."
+        }
+    }
+
     private val voiceCommandLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
         if (result.resultCode != Activity.RESULT_OK || spoken.isBlank()) {
@@ -250,6 +260,26 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        val enableIncomingCalls = Button(this).apply {
+            text = "Make NOVA default phone app"
+            setOnClickListener {
+                val roleManager = getSystemService(RoleManager::class.java)
+                if (roleManager == null || !roleManager.isRoleAvailable(RoleManager.ROLE_DIALER)) {
+                    status.text = "Android does not offer the default phone role on this device."
+                } else if (roleManager.isRoleHeld(RoleManager.ROLE_DIALER)) {
+                    status.text = "NOVA is already the default phone app."
+                } else {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Set NOVA as your phone app?")
+                        .setMessage("Android will ask you to choose NOVA as the default phone app. NOVA can then show incoming SIM calls and provide answer/reject controls. You can switch back to Samsung Phone in Android Settings. This first version does not record calls or send AI speech into the call.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Continue") { _, _ ->
+                            dialerRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER))
+                        }
+                        .show()
+                }
+            }
+        }
         val callNumberInput = EditText(this).apply {
             hint = "Phone number to call (with country code if needed)"
             inputType = InputType.TYPE_CLASS_PHONE
@@ -464,7 +494,7 @@ class MainActivity : ComponentActivity() {
             startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
             status.text = "Screen capture stopped."
         } }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(startMonitor); addView(stopMonitor); addView(understand); addView(callNumberInput); addView(callMessageInput); addView(prepareSimCall); addView(appPackageInput); addView(launchApp); addView(taskScriptInput); addView(speakTask); addView(runTask); addView(stopTask); addView(back); addView(home); addView(recents); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(startMonitor); addView(stopMonitor); addView(understand); addView(enableIncomingCalls); addView(callNumberInput); addView(callMessageInput); addView(prepareSimCall); addView(appPackageInput); addView(launchApp); addView(taskScriptInput); addView(speakTask); addView(runTask); addView(stopTask); addView(back); addView(home); addView(recents); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
         setContentView(layout)
     }
 
