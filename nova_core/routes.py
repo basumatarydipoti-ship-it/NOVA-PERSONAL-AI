@@ -878,6 +878,34 @@ def extract_and_save_memories(
             item.id: item for item in existing_records
         }
 
+        # Updates are more destructive than additions. Require an explicit
+        # correction signal in the user's own message before allowing one.
+        correction_patterns = (
+            r"\\bactually\\b",
+            r"\\bcorrection\\b",
+            r"\\bi meant\\b",
+            r"\\bi was wrong\\b",
+            r"\\bthat(?:'s| is) wrong\\b",
+            r"\\bno longer\\b",
+            r"\\binstead\\b",
+            r"\\bfrom now on\\b",
+            r"\\bchange .{1,80} to\\b",
+            r"\\breplace .{1,80} with\\b",
+            r"\\bupdate .{1,80} to\\b",
+            r"\\bnot .{1,80} anymore\\b",
+        )
+        user_text_for_correction = user_message.casefold()
+        has_explicit_correction = any(
+            re.search(pattern, user_text_for_correction)
+            for pattern in correction_patterns
+        )
+        user_terms = {
+            term for term in re.findall(
+                r"\\w+", user_text_for_correction, flags=re.UNICODE
+            )
+            if len(term) > 2
+        }
+
         existing_context = [
             {
                 "id": item.id,
@@ -1005,6 +1033,11 @@ If nothing is worth saving, return [].
                         continue
 
                     if action == "update":
+                        # Fail closed: the model cannot overwrite a memory
+                        # unless the user's message clearly signals a correction.
+                        if not has_explicit_correction:
+                            continue
+
                         memory_id = item.get("memory_id")
                         if (
                             isinstance(memory_id, bool)
@@ -1021,8 +1054,20 @@ If nothing is worth saving, return [].
                         if target_normalized == normalized_content:
                             continue
 
-                        # Update only the exact existing record selected
-                        # from the context supplied to the extractor.
+                        target_terms = {
+                            term for term in re.findall(
+                                r"\\w+",
+                                f"{target.category} {target.content}".casefold(),
+                                flags=re.UNICODE,
+                            )
+                            if len(term) > 2
+                        }
+
+                        # The correction must also refer to the same subject
+                        # as the old record, reducing wrong-record updates.
+                        if not user_terms.intersection(target_terms):
+                            continue
+
                         target.category = category
                         target.content = content
                         updated_count += 1
