@@ -946,6 +946,13 @@ button:hover{box-shadow:0 0 16px rgba(255,255,255,.13)}
 .mic-icon-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
 .mic-icon-btn:hover{background:rgba(255,255,255,.10)!important}
 @media(max-width:760px){.mic-icon-btn{flex-basis:42px;width:42px;height:42px}}
+
+/* Live Call moved to the top-right header; remove the bottom shortcut dock. */
+.chat-shortcuts{display:none!important}
+.top-live-btn{height:42px;min-width:82px;padding:0 14px!important;display:inline-flex!important;align-items:center;justify-content:center;gap:8px;border:1px solid rgba(255,255,255,.58)!important;border-radius:16px!important;background:rgba(255,255,255,.08)!important;color:#fff!important;font-size:11px!important;font-weight:750!important;letter-spacing:1px;box-shadow:0 0 18px rgba(255,255,255,.10),inset 0 1px rgba(255,255,255,.10)!important}
+.top-live-btn:hover{background:rgba(255,255,255,.16)!important;border-color:#fff!important;box-shadow:0 0 22px rgba(255,255,255,.22)!important}
+.top-live-dot{width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 10px #fff}
+@media(max-width:760px){.top-live-btn{height:38px;min-width:66px;padding:0 10px!important;border-radius:13px!important;font-size:10px!important}.top-actions{gap:6px!important}}
 </style>
 </head>
 
@@ -1013,10 +1020,6 @@ button:hover{box-shadow:0 0 16px rgba(255,255,255,.13)}
   <button class="send-btn" id="sendBtn" aria-label="Send message">➤</button>
    </div>
    <div class="composer-note" id="composerNote">NOVA can make mistakes. Check important information.</div>
-   <div class="chat-shortcuts" id="chatShortcuts" aria-label="Chat shortcuts">
-    <button class="shortcut-card" type="button" data-shortcut-slot="voice"><span class="shortcut-icon">◉</span><span>Voice</span></button>
-    <button class="shortcut-card" type="button" data-shortcut-slot="live"><span class="shortcut-icon">◖</span><span>Live</span></button>
-   </div>
   </div>
  </div>
 </section>
@@ -4259,11 +4262,8 @@ voiceModeBtn.className = "btn";
 
 const composer = document.querySelector(".composer");
 
-if (composer) {
-  composer.appendChild(voiceModeBtn);
-} else {
-  console.error("NOVA: Composer not found!");
-}
+// Voice Mode remains available through its existing controls, but is not shown as a bottom shortcut.
+voiceModeBtn.hidden = true;
  
 const liveCallBtn = document.createElement("button");
 
@@ -4272,10 +4272,13 @@ liveCallBtn.type = "button";
 liveCallBtn.textContent = "📞 Live Call";
 liveCallBtn.className = "btn";
  
-if (composer) {
-  composer.appendChild(liveCallBtn);
+const topActions = document.querySelector(".top-actions");
+if (topActions) {
+  liveCallBtn.className = "top-live-btn";
+  liveCallBtn.innerHTML = '<span class="top-live-dot"></span><span>LIVE</span>';
+  topActions.appendChild(liveCallBtn);
 } else {
-  console.error("NOVA: Composer not found!");
+  console.error("NOVA: Top actions not found!");
 }
 
 liveCallBtn.addEventListener("click", () => {
@@ -4287,26 +4290,7 @@ liveCallBtn.addEventListener("click", () => {
   startLiveCall();
 });
 
-// Move the existing working voice controls into the floating shortcut dock.
-const shortcutDock = document.getElementById("chatShortcuts");
-const voiceShortcutSlot = shortcutDock?.querySelector('[data-shortcut-slot="voice"]');
-const liveShortcutSlot = shortcutDock?.querySelector('[data-shortcut-slot="live"]');
-if (voiceShortcutSlot) {
-  voiceShortcutSlot.replaceWith(voiceModeBtn);
-  voiceModeBtn.classList.add("shortcut-card");
-  voiceModeBtn.innerHTML = '<span class="shortcut-icon">◉</span><span>Voice</span>';
-}
-if (liveShortcutSlot) {
-  liveShortcutSlot.replaceWith(liveCallBtn);
-  liveCallBtn.classList.add("shortcut-card");
-  liveCallBtn.innerHTML = '<span class="shortcut-icon">◖</span><span>Live</span>';
-}
-shortcutDock?.querySelectorAll("[data-shortcut-view]").forEach(button => {
-  button.addEventListener("click", () => {
-    const target = button.dataset.shortcutView;
-    document.querySelector('.nav-btn[data-view="' + target + '"]')?.click();
-  });
-});
+
 let voiceMode = false;
 
 function startVoiceListening() {
