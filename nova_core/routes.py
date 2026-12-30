@@ -733,29 +733,15 @@ def get_saved_memories(db: Session, user_message: str = ""):
         ).append((item, memory_line))
 
     organized_lines = []
-    organized_chars = 0
-    for category_name in sorted(
-        grouped_memories, key=lambda value: value.casefold()
-    ):
-        heading = f"[{category_name}]"
-        heading_cost = len(heading) + (1 if organized_lines else 0)
-        # Preserve retrieval ranking within each category; memory_context
-        # is already ordered by relevance and recency.
-        entries = grouped_memories[category_name]
-        category_lines = []
-        for _, memory_line in entries:
-            line_cost = len(memory_line) + 1
-            if (
-                organized_chars + heading_cost + line_cost
-                > MAX_MEMORY_CONTEXT_CHARS
-            ):
-                continue
-            category_lines.append(memory_line)
-            organized_chars += line_cost
-        if category_lines:
-            organized_lines.append(heading)
-            organized_lines.extend(category_lines)
-            organized_chars += heading_cost
+    # memory_context has already enforced the content budget in global
+    # relevance/recency order. Keep category groups in order of their first
+    # ranked memory and do not apply a second category-by-category budget,
+    # which could otherwise discard stronger matches from later categories.
+    for category_name, entries in grouped_memories.items():
+        organized_lines.append(f"[{category_name}]")
+        organized_lines.extend(
+            memory_line for _, memory_line in entries
+        )
 
     selected_count = sum(
         1 for line in organized_lines if line.startswith("- [")
