@@ -344,6 +344,29 @@ class AgentDriveUploadTextRequest(BaseModel):
     content: str
     mime_type: str = "text/plain"
 
+class AgentDriveCreateFolderRequest(BaseModel):
+    name: str
+    parent_folder_id: str | None = None
+
+
+class AgentDriveCopyRequest(BaseModel):
+    file_id: str
+    new_name: str | None = None
+    destination_folder_id: str | None = None
+
+
+class AgentDriveTrashRequest(BaseModel):
+    file_id: str
+
+
+class AgentDriveDownloadRequest(BaseModel):
+    file_id: str
+
+
+class AgentDriveExportRequest(BaseModel):
+    file_id: str
+    export_mime_type: str = "application/pdf"
+
 # ==========================================
 # CONFIGURATION
 # ==========================================
@@ -5212,3 +5235,286 @@ def agent_google_drive_upload_text(
         db.rollback()
         print("NOVA AGENT GOOGLE DRIVE UPLOAD ERROR:", repr(exc))
         raise HTTPException(status_code=502, detail="Drive text upload failed. Check the Drive connection and available storage.")
+
+
+# ==========================================
+# AUTONOMOUS AGENT: DRIVE FILE MANAGEMENT
+# ==========================================
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/create-folder",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_create_folder(
+    task_id: int,
+    request: AgentDriveCreateFolderRequest,
+    db: Session = Depends(get_database),
+):
+    name = request.name.strip()
+    parent_id = (request.parent_folder_id or "").strip()
+    if not name or len(name) > 200 or "/" in name or "\\" in name:
+        raise HTTPException(status_code=400, detail="Folder name must contain 1 to 200 characters and cannot contain path separators.")
+    if parent_id and len(parent_id) > 255:
+        raise HTTPException(status_code=400, detail="Invalid parent folder ID.")
+
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, service = get_google_connection(db)
+        parents = []
+        if parent_id:
+            parent = service.files().get(fileId=parent_id, fields="id,mimeType").execute()
+            if parent.get("mimeType") != "application/vnd.google-apps.folder":
+                raise HTTPException(status_code=415, detail="Parent must be a Google Drive folder.")
+            parents = [parent_id]
+        created = service.files().create(
+            body={"name": name, "mimeType": "application/vnd.google-apps.folder", "parents": parents},
+            fields="id,name,mimeType,parents,webViewLink",
+        ).execute()
+        result = {
+            "tool": "google_drive.create_folder",
+            "file_id": created.get("id"),
+            "name": created.get("name"),
+            "parents": created.get("parents", []),
+            "url": created.get("webViewLink"),
+            "status": "created",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT DRIVE CREATE FOLDER ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Google Drive folder creation failed. Check connection and permissions.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/copy",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_copy(
+    task_id: int,
+    request: AgentDriveCopyRequest,
+    db: Session = Depends(get_database),
+):
+    file_id = request.file_id.strip()
+    new_name = (request.new_name or "").strip()
+    destination_id = (request.destination_folder_id or "").strip()
+    if not file_id or len(file_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid source file ID is required.")
+    if new_name and (len(new_name) > 200 or "/" in new_name or "\\" in new_name):
+        raise HTTPException(status_code=400, detail="New name must be 1 to 200 characters without path separators.")
+    if destination_id and len(destination_id) > 255:
+        raise HTTPException(status_code=400, detail="Invalid destination folder ID.")
+
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, service = get_google_connection(db)
+        source = service.files().get(fileId=file_id, fields="id,name,mimeType").execute()
+        body = {}
+        if new_name:
+            body["name"] = new_name
+        if destination_id:
+            folder = service.files().get(fileId=destination_id, fields="id,mimeType").execute()
+            if folder.get("mimeType") != "application/vnd.google-apps.folder":
+                raise HTTPException(status_code=415, detail="Destination must be a Google Drive folder.")
+            body["parents"] = [destination_id]
+        copied = service.files().copy(
+            fileId=file_id,
+            body=body,
+            fields="id,name,mimeType,parents,webViewLink",
+        ).execute()
+        result = {
+            "tool": "google_drive.copy_file",
+            "source_file_id": file_id,
+            "source_name": source.get("name"),
+            "file_id": copied.get("id"),
+            "name": copied.get("name"),
+            "mime_type": copied.get("mimeType"),
+            "parents": copied.get("parents", []),
+            "url": copied.get("webViewLink"),
+            "status": "copied",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT DRIVE COPY ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Google Drive file copy failed. Check source access and permissions.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/trash",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_trash(
+    task_id: int,
+    request: AgentDriveTrashRequest,
+    db: Session = Depends(get_database),
+):
+    file_id = request.file_id.strip()
+    if not file_id or len(file_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid Drive file ID is required.")
+
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, service = get_google_connection(db)
+        metadata = service.files().get(fileId=file_id, fields="id,name,mimeType,trashed").execute()
+        if metadata.get("trashed"):
+            raise HTTPException(status_code=409, detail="File is already in the trash.")
+        service.files().update(fileId=file_id, body={"trashed": True}).execute()
+        result = {
+            "tool": "google_drive.move_to_trash",
+            "file_id": file_id,
+            "name": metadata.get("name"),
+            "mime_type": metadata.get("mimeType"),
+            "status": "trashed",
+            "recoverable_from_drive_trash": True,
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT DRIVE TRASH ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Moving the Drive file to trash failed. Check permissions.")
+
+
+def _agent_download_bytes(service, request_builder, max_bytes=10_000_000):
+    output = io.BytesIO()
+    downloader = MediaIoBaseDownload(output, request_builder, chunksize=256 * 1024)
+    done = False
+    while not done:
+        _, done = downloader.next_chunk()
+        if output.tell() > max_bytes:
+            raise HTTPException(status_code=413, detail="Downloaded file exceeds the 10 MB agent limit.")
+    return output.getvalue()
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/download",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_download(
+    task_id: int,
+    request: AgentDriveDownloadRequest,
+    db: Session = Depends(get_database),
+):
+    file_id = request.file_id.strip()
+    if not file_id or len(file_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid Drive file ID is required.")
+
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, service = get_google_connection(db)
+        metadata = service.files().get(
+            fileId=file_id, fields="id,name,mimeType,size,webViewLink,trashed"
+        ).execute()
+        if metadata.get("trashed"):
+            raise HTTPException(status_code=410, detail="Cannot download a file in the Drive trash.")
+        if metadata.get("size") and int(metadata["size"]) > 10_000_000:
+            raise HTTPException(status_code=413, detail="Downloaded file exceeds the 10 MB agent limit.")
+        raw = _agent_download_bytes(
+            service, service.files().get_media(fileId=file_id)
+        )
+        result = {
+            "tool": "google_drive.download_file",
+            "file_id": file_id,
+            "name": metadata.get("name"),
+            "mime_type": metadata.get("mimeType"),
+            "size": len(raw),
+            "url": metadata.get("webViewLink"),
+            "status": "downloaded",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        safe_name = re.sub(r'[^A-Za-z0-9._-]+', '_', metadata.get("name") or "drive-file")
+        return Response(
+            content=raw,
+            media_type=metadata.get("mimeType") or "application/octet-stream",
+            headers={"Content-Disposition": 'attachment; filename="' + safe_name[:180] + '"'},
+        )
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT DRIVE DOWNLOAD ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Google Drive download failed. Check file access and permissions.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/export",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_export(
+    task_id: int,
+    request: AgentDriveExportRequest,
+    db: Session = Depends(get_database),
+):
+    file_id = request.file_id.strip()
+    export_mime = request.export_mime_type.strip().lower()
+    allowed_exports = {
+        "application/pdf": ".pdf",
+        "text/plain": ".txt",
+        "text/csv": ".csv",
+    }
+    if not file_id or len(file_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid Google Workspace file ID is required.")
+    if export_mime not in allowed_exports:
+        raise HTTPException(status_code=415, detail="Supported exports are PDF, plain text and CSV.")
+    if export_mime == "text/csv":
+        raise HTTPException(status_code=415, detail="CSV export is only supported for Google Sheets; use the spreadsheet reader.")
+
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, service = get_google_connection(db)
+        metadata = service.files().get(
+            fileId=file_id, fields="id,name,mimeType,webViewLink,trashed"
+        ).execute()
+        if metadata.get("trashed"):
+            raise HTTPException(status_code=410, detail="Cannot export a file in the Drive trash.")
+        if metadata.get("mimeType") not in {
+            "application/vnd.google-apps.document",
+            "application/vnd.google-apps.presentation",
+        }:
+            raise HTTPException(status_code=415, detail="Export currently supports Google Docs and Slides.")
+        raw = _agent_download_bytes(
+            service,
+            service.files().export_media(fileId=file_id, mimeType=export_mime),
+        )
+        result = {
+            "tool": "google_drive.export_workspace_file",
+            "file_id": file_id,
+            "name": metadata.get("name"),
+            "source_mime_type": metadata.get("mimeType"),
+            "export_mime_type": export_mime,
+            "size": len(raw),
+            "url": metadata.get("webViewLink"),
+            "status": "exported",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        base_name = re.sub(r'[^A-Za-z0-9._-]+', '_', metadata.get("name") or "workspace-file")
+        filename = base_name[:160] + allowed_exports[export_mime]
+        return Response(
+            content=raw,
+            media_type=export_mime,
+            headers={"Content-Disposition": 'attachment; filename="' + filename + '"'},
+        )
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT WORKSPACE EXPORT ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Google Workspace export failed. Check file type and permissions.")
