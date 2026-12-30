@@ -940,6 +940,12 @@ button:hover{box-shadow:0 0 16px rgba(255,255,255,.13)}
 #liveCallBtn{font-size:0!important}#liveCallBtn::after{content:"Live";font-size:12px}
 @media(max-width:760px){.topbar{margin:7px 7px 0!important;height:62px!important;min-height:62px!important;padding:0 12px!important}.nova-header-mark{width:36px;height:36px}.nova-header-copy .top-title{font-size:15px!important}.top-sub{font-size:9px!important}.top-actions{gap:6px!important}.top-actions .icon-btn{width:38px;height:38px;font-size:20px}.status-pill{padding:7px 9px!important;font-size:9px!important}.chat-wrap{padding:0 5px 5px!important}.messages{padding:14px 9px 12px!important}.welcome{margin-bottom:15px!important}.composer-area{padding:7px 8px max(8px,env(safe-area-inset-bottom))!important;gap:5px}.composer{min-height:57px!important}.chat-shortcuts{gap:6px;padding-top:2px}.shortcut-card{min-height:59px;border-radius:15px!important;font-size:10px!important}.shortcut-icon{font-size:18px}#voiceModeBtn::after,#liveCallBtn::after{font-size:10px}}
 @media(max-width:360px){.chat-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}.shortcut-card{min-height:52px}}
+
+/* Crisp monochrome microphone icon (no emoji glyph) */
+.mic-icon-btn{display:grid!important;place-items:center!important;flex:0 0 46px;width:46px;height:46px;padding:0!important;color:#f4f5f8!important}
+.mic-icon-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
+.mic-icon-btn:hover{background:rgba(255,255,255,.10)!important}
+@media(max-width:760px){.mic-icon-btn{flex-basis:42px;width:42px;height:42px}}
 </style>
 </head>
 
@@ -1003,7 +1009,7 @@ button:hover{box-shadow:0 0 16px rgba(255,255,255,.13)}
   <div class="composer-area">
    <div class="composer">
   <textarea id="chatInput" rows="1" placeholder="Message NOVA..." maxlength="12000" aria-label="Message NOVA"></textarea>
-  <button class="icon-btn" id="micBtn" aria-label="Speak to NOVA">🎙️</button>
+  <button class="icon-btn mic-icon-btn" id="micBtn" aria-label="Speak to NOVA"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"></rect><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7"></path></svg></button>
   <button class="send-btn" id="sendBtn" aria-label="Send message">➤</button>
    </div>
    <div class="composer-note" id="composerNote">NOVA can make mistakes. Check important information.</div>
@@ -3339,7 +3345,7 @@ let micButtonActive = false;
 const micButton = $("micBtn");
 function resetMicButton(){
   micButtonActive = false;
-  micButton.textContent = "🎙️";
+  micButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"></rect><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7"></path></svg>';
   micButton.setAttribute("aria-label", "Speak to NOVA");
 }
 
