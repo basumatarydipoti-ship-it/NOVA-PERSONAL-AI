@@ -660,7 +660,7 @@ def build_bounded_history(records):
     selected = []
     used_chars = 0
 
-    for item in reversed(records):
+    for item in records:
         content = item.content or ""
         content_length = len(content)
 
