@@ -6569,36 +6569,43 @@ _AGENT_EXECUTION_TOOL_CATALOG = {
 }
 
 
-@router.get(
-    "/agent/tools/catalog",
-    dependencies=[Depends(verify_session)],
-)
 def _validate_agent_action_proposal(proposal):
     if not isinstance(proposal, dict):
         raise HTTPException(status_code=409, detail="No valid action proposal is available.")
+    if proposal.get("requires_user_approval") is not True or proposal.get("executed") is not False:
+        raise HTTPException(status_code=409, detail="Proposal approval and execution flags are invalid.")
+    reason = proposal.get("reason", "")
+    if not isinstance(reason, str) or len(reason) > 1500:
+        raise HTTPException(status_code=400, detail="Proposal reason is invalid.")
     tool_key = proposal.get("tool_key")
-    if not isinstance(tool_key, str) or tool_key not in _AGENT_EXECUTION_TOOL_CATALOG:
-        raise HTTPException(status_code=409, detail="This proposal does not select an executable allowlisted tool.")
     arguments = proposal.get("arguments")
     if not isinstance(arguments, dict):
         raise HTTPException(status_code=409, detail="Action arguments must be an object.")
-    expected = _AGENT_EXECUTION_TOOL_CATALOG[tool_key]["arguments"]
-    if set(arguments) != set(expected):
-        raise HTTPException(status_code=409, detail="Action arguments do not match the exact tool schema.")
-    for name, kind in expected.items():
-        value = arguments[name]
-        if kind == "string" and (not isinstance(value, str) or not value.strip() or len(value) > 12000):
-            raise HTTPException(status_code=400, detail="Invalid string argument: " + name)
-        if kind == "string[][]":
-            if not isinstance(value, list) or not value or len(value) > 100:
-                raise HTTPException(status_code=400, detail="Invalid rows argument.")
-            if any(not isinstance(row, list) or not row or len(row) > 50 or any(not isinstance(cell, str) or len(cell) > 2000 for cell in row) for row in value):
-                raise HTTPException(status_code=400, detail="Invalid spreadsheet cell values.")
+    if tool_key is None:
+        if arguments:
+            raise HTTPException(status_code=409, detail="A no-tool proposal cannot contain arguments.")
+    else:
+        if not isinstance(tool_key, str) or tool_key not in _AGENT_EXECUTION_TOOL_CATALOG:
+            raise HTTPException(status_code=409, detail="This proposal does not select an executable allowlisted tool.")
+        expected = _AGENT_EXECUTION_TOOL_CATALOG[tool_key]["arguments"]
+        if set(arguments) != set(expected):
+            raise HTTPException(status_code=409, detail="Action arguments do not match the exact tool schema.")
+        for name, kind in expected.items():
+            value = arguments[name]
+            if kind == "string" and (not isinstance(value, str) or not value.strip() or len(value) > 12000):
+                raise HTTPException(status_code=400, detail="Invalid string argument: " + name)
+            if kind == "string[][]":
+                if not isinstance(value, list) or not value or len(value) > 100:
+                    raise HTTPException(status_code=400, detail="Invalid rows argument.")
+                if any(not isinstance(row, list) or not row or len(row) > 50 or any(not isinstance(cell, str) or len(cell) > 2000 for cell in row) for row in value):
+                    raise HTTPException(status_code=400, detail="Invalid spreadsheet cell values.")
+    created_at = proposal.get("created_at")
+    if not isinstance(created_at, (int, float)) or created_at <= 0:
+        raise HTTPException(status_code=409, detail="Proposal creation timestamp is invalid.")
     encoded = json.dumps(proposal, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     if len(encoded) > 12000:
         raise HTTPException(status_code=400, detail="Action proposal exceeds the size limit.")
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
-
 
 def _load_agent_action_proposal(step):
     raw = step.result or ""
@@ -6609,9 +6616,15 @@ def _load_agent_action_proposal(step):
     except Exception:
         raise HTTPException(status_code=409, detail="Stored action proposal is invalid.")
     proposal_hash = _validate_agent_action_proposal(proposal)
+    if proposal.get("rejected") is True:
+        raise HTTPException(status_code=409, detail="This action proposal was rejected.")
     return proposal, proposal_hash
 
 
+@router.get(
+    "/agent/tools/catalog",
+    dependencies=[Depends(verify_session)],
+)
 def get_agent_tool_catalog():
     return {
         "tools": [
