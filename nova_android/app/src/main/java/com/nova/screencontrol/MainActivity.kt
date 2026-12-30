@@ -1,6 +1,7 @@
 package com.nova.screencontrol
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -159,9 +160,16 @@ class MainActivity : ComponentActivity() {
             status.text = "Live monitoring is already running."
             return
         }
-        liveMonitoring = true
-        status.text = "Live monitoring started. Screen frames are sent to NOVA approximately every 4 seconds. Press Stop to end."
-        monitorHandler.post(monitorTick)
+        AlertDialog.Builder(this)
+            .setTitle("Allow live screen sharing?")
+            .setMessage("While enabled, NOVA will receive a new screen image approximately every 4 seconds. Notifications, messages, account details and other visible content may be included. Keep this off on private screens. You can stop sharing at any time.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Start sharing") { _, _ ->
+                liveMonitoring = true
+                status.text = "Live monitoring started. Press Stop to end screen sharing."
+                monitorHandler.post(monitorTick)
+            }
+            .show()
     }
 
     private fun stopLiveMonitoring() {
@@ -286,13 +294,41 @@ class MainActivity : ComponentActivity() {
         val runTask = Button(this).apply {
             text = "Run task sequence"
             setOnClickListener {
+                val script = taskScriptInput.text.toString()
+                if (script.length > 4000) {
+                    status.text = "Task script is too long. Keep it under 4000 characters."
+                    return@setOnClickListener
+                }
                 if (!NovaTapController.isAvailable()) {
                     status.text = "Enable NOVA Accessibility Service before running a task sequence."
                     return@setOnClickListener
                 }
-                isEnabled = false
-                taskRunner.start(taskScriptInput.text.toString())
-                isEnabled = true
+                val commandCount = script.lines().count { it.trim().isNotEmpty() && !it.trim().startsWith("#") }
+                if (commandCount == 0 || commandCount > 20) {
+                    status.text = "Review the task: it must contain 1–20 commands."
+                    return@setOnClickListener
+                }
+                val containsTyping = script.lines().any { it.trim().startsWith("TYPE ", ignoreCase = true) }
+                val warning = if (containsTyping) {
+                    "This task includes text entry. Check the destination app and focused field. Taps may also activate purchases, send messages, or delete content. Run only commands you have reviewed.\n\n"
+                } else {
+                    "Taps and navigation can change app state or activate buttons. Run only commands you have reviewed.\n\n"
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Review before NOVA acts")
+                    .setMessage(warning + script.take(1400))
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Run reviewed task") { _, _ ->
+                        if (!NovaTapController.isAvailable()) {
+                            status.text = "Accessibility service is no longer available."
+                        } else {
+                            isEnabled = false
+                            val started = taskRunner.start(script)
+                            isEnabled = true
+                            if (!started) status.text = "Task was not started. Check the validation message."
+                        }
+                    }
+                    .show()
             }
         }
         val stopTask = Button(this).apply {
