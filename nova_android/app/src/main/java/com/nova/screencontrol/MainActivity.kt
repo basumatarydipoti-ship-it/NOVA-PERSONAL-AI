@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
+import android.provider.Settings
 import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
@@ -79,6 +80,42 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        val tapXInput = EditText(this).apply {
+            hint = "Tap X coordinate (pixels)"
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        val tapYInput = EditText(this).apply {
+            hint = "Tap Y coordinate (pixels)"
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        val enableAccessibility = Button(this).apply {
+            text = "Enable NOVA accessibility service"
+            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }
+        val tap = Button(this).apply {
+            text = "Tap at X, Y"
+            setOnClickListener {
+                val x = tapXInput.text.toString().toFloatOrNull()
+                val y = tapYInput.text.toString().toFloatOrNull()
+                val metrics = resources.displayMetrics
+                if (x == null || y == null || x < 0f || y < 0f || x >= metrics.widthPixels || y >= metrics.heightPixels) {
+                    status.text = "Enter valid screen coordinates. Screen size: ${metrics.widthPixels} × ${metrics.heightPixels} pixels."
+                    return@setOnClickListener
+                }
+                if (!NovaTapController.isAvailable()) {
+                    status.text = "Enable NOVA Accessibility Service first, then return here."
+                    return@setOnClickListener
+                }
+                isEnabled = false
+                status.text = "Sending one tap at (${x.toInt()}, ${y.toInt()})..."
+                NovaTapController.tap(x, y) { completed ->
+                    runOnUiThread {
+                        status.text = if (completed) "Tap gesture completed at (${x.toInt()}, ${y.toInt()})." else "Android did not complete the tap gesture."
+                        isEnabled = true
+                    }
+                }
+            }
+        }
         val clearRemote = Button(this).apply {
             text = "Clear frame stored by NOVA"
             setOnClickListener {
@@ -97,7 +134,7 @@ class MainActivity : ComponentActivity() {
             startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
             status.text = "Screen capture stopped."
         } }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(understand); addView(clearRemote); addView(stop) }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(understand); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(clearRemote); addView(stop) }
         setContentView(layout)
     }
 
