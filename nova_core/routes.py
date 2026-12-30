@@ -260,6 +260,7 @@ MAX_GEMINI_ATTEMPTS = 3
 RETRY_DELAYS = [2, 5, 10]
 
 MAX_HISTORY_MESSAGES = 30
+MAX_HISTORY_CHARS = 24000
 MAX_SAVED_MEMORIES = 50
 
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
@@ -650,18 +651,42 @@ def get_conversation_history(
         .limit(MAX_HISTORY_MESSAGES)
     ).all()
 
-    records = list(reversed(records))
+    return build_bounded_history(records)
+
+
+def build_bounded_history(records):
+    # Keep the newest context within a character budget while always
+    # retaining the newest message (the current user turn).
+    selected = []
+    used_chars = 0
+
+    for item in reversed(records):
+        content = item.content or ""
+        content_length = len(content)
+
+        if selected and used_chars + content_length > MAX_HISTORY_CHARS:
+            break
+
+        selected.append(item)
+        used_chars += content_length
+
+        if len(selected) >= MAX_HISTORY_MESSAGES:
+            break
+
+    selected.reverse()
 
     history = []
-
-    for item in records:
+    for item in selected:
         role = "model" if item.role == "assistant" else "user"
-
         history.append({
             "role": role,
             "parts": [{"text": item.content}],
         })
 
+    print(
+        "NOVA HISTORY: Included "
+        f"{len(history)} messages / {used_chars} characters."
+    )
     return history
 
 
@@ -837,19 +862,7 @@ def get_live_call_history(
         .limit(MAX_HISTORY_MESSAGES)
     ).all()
 
-    records = list(reversed(records))
-
-    history = []
-
-    for item in records:
-        role = "model" if item.role == "assistant" else "user"
-
-        history.append({
-            "role": role,
-            "parts": [{"text": item.content}],
-        })
-
-    return history
+    return build_bounded_history(records)
 
 
 # ==========================================
