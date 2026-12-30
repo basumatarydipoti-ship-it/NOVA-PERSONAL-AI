@@ -587,20 +587,52 @@ def get_saved_memories(db: Session, user_message: str = ""):
         ranked = []
         for item in records:
             memory_text = f"{item.category} {item.content}".lower()
-            memory_terms = set(
-                re.findall(r"\w+", memory_text, flags=re.UNICODE)
+            memory_tokens = re.findall(
+                r"\w+", memory_text, flags=re.UNICODE
             )
-            overlap = query_terms.intersection(memory_terms)
-            score = len(overlap)
+            memory_terms = set(memory_tokens)
+            content_terms = set(
+                re.findall(
+                    r"\w+", item.content.lower(), flags=re.UNICODE
+                )
+            )
+            category_terms = set(
+                re.findall(
+                    r"\w+", item.category.lower(), flags=re.UNICODE
+                )
+            )
 
-            normalized_query = " ".join(
-                re.findall(r"\w+", query_text, flags=re.UNICODE)
+            # Prefer direct content matches, but give category matches
+            # extra weight so memories filed under a relevant topic can
+            # still surface when the user phrases the topic differently.
+            content_overlap = query_terms.intersection(content_terms)
+            category_overlap = query_terms.intersection(category_terms)
+            score = len(content_overlap) + (2 * len(category_overlap))
+
+            query_tokens = re.findall(
+                r"\w+", query_text, flags=re.UNICODE
             )
-            normalized_memory = " ".join(
-                re.findall(r"\w+", memory_text, flags=re.UNICODE)
-            )
+            normalized_query = " ".join(query_tokens)
+            normalized_memory = " ".join(memory_tokens)
             if normalized_query and normalized_query in normalized_memory:
                 score += 3
+
+            # Reward meaningful two-word phrases shared by the question
+            # and memory, helping distinguish related topics from isolated
+            # matches on common individual words.
+            query_phrases = {
+                " ".join(query_tokens[index:index + 2])
+                for index in range(len(query_tokens) - 1)
+                if all(
+                    len(token) > 2 and token not in stop_words
+                    for token in query_tokens[index:index + 2]
+                )
+            }
+            memory_phrases = {
+                " ".join(memory_tokens[index:index + 2])
+                for index in range(len(memory_tokens) - 1)
+            }
+            score += 2 * len(query_phrases.intersection(memory_phrases))
 
             if score:
                 ranked.append((score, item.id, item))
