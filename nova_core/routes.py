@@ -906,6 +906,14 @@ def extract_and_save_memories(
             r"\breplace .{1,80} with\b",
             r"\bupdate .{1,80} to\b",
             r"\bnot .{1,80} anymore\b",
+            r"\byou got that wrong\b",
+            r"\bthat's incorrect\b",
+            r"\bthat is incorrect\b",
+            r"\bnot what i said\b",
+            r"\byou misunderstood\b",
+            r"\bplease remember that\b",
+            r"\bdon't make that mistake\b",
+            r"\bdo not make that mistake\b",
         )
         user_text_for_correction = user_message.casefold()
         has_explicit_correction = any(
@@ -955,6 +963,12 @@ IMPORTANT MEMORY RULES:
 - For an update, target only the single existing memory that describes
   the same fact. Preserve unrelated details and context.
 - Never update a memory based only on NOVA's own assumption or suggestion.
+- Treat clear user feedback about a factual mistake as a correction only
+  when the user also identifies the correct fact or clearly states what
+  should replace the old fact. Do not guess the intended correction.
+- Learn the corrected durable fact, not the emotional tone or criticism.
+  Do not save generic praise, complaints, ratings, or one-time feedback
+  as long-term personal memories.
 - Do not create duplicate memories when an existing record already says it.
 - Do not delete memories.
 - Do not save passwords, API keys, tokens, secrets, speculation,
