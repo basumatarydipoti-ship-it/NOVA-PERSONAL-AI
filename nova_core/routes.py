@@ -701,9 +701,12 @@ def get_saved_memories(db: Session, user_message: str = ""):
             ]
             retrieval_mode = "relevant"
         else:
-            selected = records[:MAX_SAVED_MEMORIES]
-            retrieval_mode = "recent fallback"
+            # A meaningful query with no lexical match should not receive
+            # unrelated recent memories as if they were relevant context.
+            selected = []
+            retrieval_mode = "no relevant match"
     else:
+        # With no usable query terms, retain the recent-memory fallback.
         selected = records[:MAX_SAVED_MEMORIES]
         retrieval_mode = "recent fallback"
 
