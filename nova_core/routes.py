@@ -3054,6 +3054,47 @@ def agent_google_drive_read_pdf(
                 if extracted.strip():
                     page_text.append(f"[Page {page_number}]\\n{extracted}")
             content = "\\n\\n".join(page_text)
+
+            ocr_performed = False
+            if not content.strip():
+                api_key = os.getenv("GEMINI_API_KEY")
+                if not api_key:
+                    raise HTTPException(
+                        status_code=503,
+                        detail="Gemini API key is required for scanned PDF OCR.",
+                    )
+                try:
+                    with genai.Client(api_key=api_key) as client:
+                        ocr_response = client.models.generate_content(
+                            model=GEMINI_MODEL,
+                            contents=[
+                                types.Part.from_bytes(
+                                    data=raw_content,
+                                    mime_type="application/pdf",
+                                ),
+                                (
+                                    "Extract all readable text from this scanned PDF. "
+                                    "Preserve page order and label each page. "
+                                    "Do not summarize, infer missing words, or invent text. "
+                                    "Mark unreadable portions as [unreadable]."
+                                ),
+                            ],
+                            config=types.GenerateContentConfig(
+                                max_output_tokens=6000,
+                            ),
+                        )
+                    content = (ocr_response.text or "").strip()
+                    if not content:
+                        raise ValueError("OCR returned no text")
+                    ocr_performed = True
+                except HTTPException:
+                    raise
+                except Exception as exc:
+                    print("NOVA AGENT PDF OCR ERROR:", repr(exc))
+                    raise HTTPException(
+                        status_code=502,
+                        detail="Scanned PDF OCR failed. Check Gemini availability and try again.",
+                    )
         except HTTPException:
             raise
         except Exception as exc:
@@ -3072,7 +3113,7 @@ def agent_google_drive_read_pdf(
             "text_page_count": len(page_text),
             "content": content[:12000],
             "content_truncated": len(content) > 12000,
-            "ocr_performed": False,
+            "ocr_performed": ocr_performed,
         }
         active_step.result = json.dumps(
             tool_result,
