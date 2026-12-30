@@ -7395,6 +7395,67 @@ def agent_google_drive_list_shared_with_me(
         raise HTTPException(status_code=502, detail="Could not list files shared with the connected account.")
 
 
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/list-permissions",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_list_permissions(
+    task_id: int,
+    request: AgentDrivePermissionsRequest,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    """Read sharing permissions for one accessible Drive file."""
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
+    file_id = request.file_id.strip()
+    if not file_id or len(file_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid Google Drive file ID is required.")
+    try:
+        connection, service = get_google_connection(db)
+        metadata = service.files().get(
+            fileId=file_id,
+            fields="id,name,mimeType,trashed",
+        ).execute()
+        if metadata.get("trashed"):
+            raise HTTPException(status_code=410, detail="Cannot inspect permissions for a file in the Drive trash.")
+        response = service.permissions().list(
+            fileId=file_id,
+            pageSize=100,
+            fields="permissions(id,type,role,emailAddress,domain,displayName,allowFileDiscovery,expirationTime)",
+        ).execute()
+        permissions = [
+            {
+                "id": item.get("id"),
+                "type": item.get("type"),
+                "role": item.get("role"),
+                "email": item.get("emailAddress"),
+                "domain": item.get("domain"),
+                "display_name": item.get("displayName"),
+                "allow_file_discovery": item.get("allowFileDiscovery"),
+                "expiration_time": item.get("expirationTime"),
+            }
+            for item in response.get("permissions", [])
+        ]
+        result = {
+            "tool": "google_drive.list_permissions",
+            "file_id": metadata.get("id"),
+            "file_name": metadata.get("name"),
+            "permission_count": len(permissions),
+            "permissions": permissions,
+            "read_only": True,
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)[:12000]
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "files_modified": False}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT DRIVE PERMISSIONS ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Could not read Google Drive file permissions.")
+
+
 _AGENT_EXECUTION_TOOL_CATALOG = {
     "google_drive.search": {
         "description": "Search files in the connected Google Drive.",
@@ -7448,6 +7509,12 @@ _AGENT_EXECUTION_TOOL_CATALOG = {
         "description": "List up to 20 files shared directly with the connected Google account.",
         "endpoint": "/agent/tasks/{task_id}/tools/google-drive/list-shared-with-me",
         "arguments": {},
+        "risk": "read_only",
+    },
+    "google_drive.list_permissions": {
+        "description": "Read the sharing permissions for one accessible Drive file.",
+        "endpoint": "/agent/tasks/{task_id}/tools/google-drive/list-permissions",
+        "arguments": {"file_id": "string"},
         "risk": "read_only",
     },
     "google_docs.create": {
@@ -7542,7 +7609,7 @@ def get_agent_tool_catalog():
         ],
         "tool_count": len(_AGENT_EXECUTION_TOOL_CATALOG),
         "execution_enabled": True,
-        "enabled_tool_keys": ["google_drive.search", "google_drive.read_text", "google_drive.list_recent", "google_drive.get_metadata", "google_drive.list_folders", "google_drive.list_folder_contents", "google_sheets.read_csv", "google_drive.search_advanced", "google_drive.list_shared_with_me", "google_docs.create", "google_sheets.create", "google_slides.create"],
+        "enabled_tool_keys": ["google_drive.search", "google_drive.read_text", "google_drive.list_recent", "google_drive.get_metadata", "google_drive.list_folders", "google_drive.list_folder_contents", "google_sheets.read_csv", "google_drive.search_advanced", "google_drive.list_shared_with_me", "google_drive.list_permissions", "google_docs.create", "google_sheets.create", "google_slides.create"],
         "write_actions_require_exact_proposal_approval": True,
         "action_approval_endpoint": "/agent/tasks/{task_id}/steps/{step_id}/approve-action",
         "execution_endpoint": "/agent/tasks/{task_id}/steps/{step_id}/execute-approved-action",
@@ -7954,6 +8021,9 @@ def execute_approved_agent_action(
         ),
         "google_drive.list_shared_with_me": lambda: agent_google_drive_list_shared_with_me(
             task_id, owner_id=owner_id, db=db
+        ),
+        "google_drive.list_permissions": lambda: agent_google_drive_list_permissions(
+            task_id, AgentDrivePermissionsRequest(**arguments), owner_id=owner_id, db=db
         ),
         "google_docs.create": lambda: agent_google_drive_create_doc(
             task_id, AgentCreateDocRequest(**arguments), owner_id=owner_id, db=db
