@@ -1118,6 +1118,20 @@ If nothing is worth saving, return [].
                         if not user_terms.intersection(target_terms):
                             continue
 
+                        # The user's correction must also mention the
+                        # replacement fact. Matching only the old memory
+                        # could otherwise let an unrelated "actually" update it.
+                        replacement_terms = {
+                            term for term in re.findall(
+                                r"\w+",
+                                f"{category} {content}".casefold(),
+                                flags=re.UNICODE,
+                            )
+                            if len(term) > 2
+                        }
+                        if not user_terms.intersection(replacement_terms):
+                            continue
+
                         target.category = category
                         target.content = content
                         updated_count += 1
