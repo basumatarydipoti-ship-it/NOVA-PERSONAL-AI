@@ -4867,13 +4867,49 @@ def chat(
         r"(?is)\bsave\s+(?:this|that)\s+(?:to\s+)?(?:your\s+)?(?:persistent\s+)?memory\s*[:=-]\s*(.+?)(?:[.!?]\s|$)",
         r"(?is)\bstore\s+(?:this|that)\s+(?:in\s+)?(?:your\s+)?memory\s*[:=-]\s*(.+?)(?:[.!?]\s|$)",
     )
-    for pattern in explicit_patterns:
-        match = re.search(pattern, message)
-        if match:
-            candidate = match.group(1).strip().strip(' "“”')
-            candidate = re.split(r"\s+(?:and\s+)?(?:tell\s+me|let\s+me\s+know)\b", candidate, maxsplit=1, flags=re.I)[0].strip()
-            if candidate and len(candidate) <= 2000:
-                explicit_memory = candidate
+    def extract_explicit_memory(text):
+        for pattern in explicit_patterns:
+            match = re.search(pattern, text or "")
+            if match:
+                candidate = match.group(1).strip().strip(' "“”')
+                candidate = re.split(
+                    r"\s+(?:and\s+)?(?:tell\s+me|let\s+me\s+know)\b",
+                    candidate,
+                    maxsplit=1,
+                    flags=re.I,
+                )[0].strip()
+                if candidate and len(candidate) <= 2000:
+                    return candidate
+        return None
+
+    explicit_memory = extract_explicit_memory(message)
+
+    # Resolve short follow-ups such as "save it to your persistent memory"
+    # from the most recent prior user message in this same conversation.
+    if (
+        not explicit_memory
+        and re.search(
+            r"\b(?:save|store|remember)\b.*\b(?:it|that|this phrase|the phrase)\b.*\bmemory\b",
+            message,
+            flags=re.I | re.S,
+        )
+    ):
+        previous_user_messages = db.scalars(
+            select(Message)
+            .where(
+                Message.conversation_id == conversation_id,
+                Message.role == "user",
+            )
+            .order_by(desc(Message.id))
+            .limit(10)
+        ).all()
+        for previous_message in previous_user_messages:
+            explicit_memory = extract_explicit_memory(previous_message.content)
+            if explicit_memory:
+                print(
+                    "NOVA MEMORY SAVE: Resolved referenced phrase "
+                    "from prior user message."
+                )
                 break
 
     memory_save_result = None
@@ -4887,6 +4923,12 @@ def chat(
                 db.add(saved_memory)
                 db.commit()
                 memory_save_result = {"status": "saved", "content": saved_memory.content}
+            print(
+                "NOVA MEMORY SAVE RESULT:",
+                memory_save_result["status"],
+                "content_length=",
+                len(explicit_memory),
+            )
         except Exception as exc:
             db.rollback()
             print("NOVA EXPLICIT MEMORY SAVE ERROR:", repr(exc))
