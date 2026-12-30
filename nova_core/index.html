@@ -2708,72 +2708,84 @@ function renderHistory(){
 }
 
 /* =========================================================
-   BROWSER MEMORY
+   SERVER-SAVED MEMORY
 ========================================================= */
 
-function renderMemories(){
+async function renderMemories(){
  const list = $("memoryList");
- list.innerHTML = "";
-
- if(!Array.isArray(memories) || !memories.length){
-  list.innerHTML = '<div class="empty-note">No memories saved yet. Add your first one above.</div>';
+ list.innerHTML = '<div class="empty-note">Loading saved memories...</div>';
+ if(!token){
+  list.innerHTML = '<div class="empty-note">Log in to view permanent memories.</div>';
   return;
  }
-
- memories.forEach(memory => {
-  const item = document.createElement("div");
-  item.className = "memory-item";
-
-  const text = document.createElement("div");
-  text.className = "item-text";
-  text.style.flex = "1";
-  text.textContent = String(memory.text ?? "");
-
-  const del = document.createElement("button");
-  del.className = "btn danger";
-  del.textContent = "Delete";
-
-  del.addEventListener("click",() => {
-   memories = memories.filter(m => m.id !== memory.id);
-   saveStore(KEYS.memories,memories);
-   renderMemories();
-   toast("Browser memory deleted.");
+ try{
+  const data = await api("/memory",{method:"GET"});
+  memories = Array.isArray(data?.memories) ? data.memories.map(item=>({
+   id:String(item.id),
+   serverId:Number(item.id),
+   category:String(item.category || "general"),
+   text:String(item.content || ""),
+   created:item.created_at ? Date.parse(item.created_at) : Date.now()
+  })) : [];
+  saveStore(KEYS.memories,memories);
+  list.innerHTML = "";
+  if(!memories.length){
+   list.innerHTML = '<div class="empty-note">No permanent memories saved yet.</div>';
+   return;
+  }
+  memories.forEach(memory=>{
+   const item=document.createElement("div");
+   item.className="memory-item";
+   const text=document.createElement("div");
+   text.className="item-text";
+   text.style.flex="1";
+   text.textContent="["+memory.category+"] "+memory.text;
+   const del=document.createElement("button");
+   del.className="btn danger";
+   del.textContent="Delete";
+   del.addEventListener("click",async()=>{
+    if(!confirm("Delete this permanent memory?")) return;
+    del.disabled=true;
+    try{
+     await api("/memory/"+encodeURIComponent(memory.serverId),{method:"DELETE"});
+     await renderMemories();
+     toast("Permanent memory deleted.");
+    }catch(error){
+     del.disabled=false;
+     toast(error.message || "Could not delete memory.");
+    }
+   });
+   item.append(text,del);
+   list.append(item);
   });
-
-  item.append(text,del);
-  list.append(item);
- });
+ }catch(error){
+  list.innerHTML = '<div class="empty-note">Could not load server memories: '+String(error.message || "Connection error").replace(/[<>&"]/g,"")+'</div>';
+ }
 }
 
-$("saveMemoryBtn").addEventListener("click",() => {
- const input = $("memoryInput");
- const text = input.value.trim();
-
+$("saveMemoryBtn").addEventListener("click",async()=>{
+ const input=$("memoryInput");
+ const text=input.value.trim();
  if(!text) return;
-
- if(text.length > LIMITS.memory){
+ if(text.length>LIMITS.memory){
   toast("Memory is too long.");
   return;
  }
-
- if(memories.some(m => m.text.toLowerCase() === text.toLowerCase())){
-  toast("That memory is already saved.");
-  return;
+ const button=$("saveMemoryBtn");
+ button.disabled=true;
+ try{
+  const data=await api("/memory",{
+   method:"POST",
+   body:JSON.stringify({category:"general",content:text})
+  });
+  input.value="";
+  await renderMemories();
+  toast(data?.status==="already_saved" ? "That memory was already saved." : "Permanent memory saved to NOVA's database.");
+ }catch(error){
+  toast(error.message || "Memory could not be saved.");
+ }finally{
+  button.disabled=false;
  }
-
- memories.unshift({
-  id:makeId(),
-  text,
-  created:Date.now()
- });
-
- memories = memories.slice(0,500);
-
- if(!saveStore(KEYS.memories,memories)) return;
-
- input.value = "";
- renderMemories();
- toast("Memory saved on this device.");
 });
 
 /* =========================================================
