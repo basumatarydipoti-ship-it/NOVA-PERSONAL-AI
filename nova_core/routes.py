@@ -399,6 +399,33 @@ class AgentDriveExportRequest(BaseModel):
     export_mime_type: str = "application/pdf"
 
 
+class AgentDrivePermissionsRequest(BaseModel):
+    file_id: str
+
+
+class AgentDriveShareRequest(BaseModel):
+    file_id: str
+    email: str
+    role: str = "reader"
+
+
+class AgentDriveUpdatePermissionRequest(BaseModel):
+    file_id: str
+    permission_id: str
+    role: str
+
+
+class AgentDriveRemovePermissionRequest(BaseModel):
+    file_id: str
+    permission_id: str
+
+
+class AgentDriveShortcutRequest(BaseModel):
+    target_file_id: str
+    name: str
+    parent_folder_id: str | None = None
+
+
 class AgentReplaceDocBodyRequest(BaseModel):
     document_id: str
     content: str
@@ -6240,3 +6267,260 @@ def agent_google_slides_set_background(
         db.rollback()
         print("NOVA AGENT GOOGLE SLIDES BACKGROUND ERROR:", repr(exc))
         raise HTTPException(status_code=502, detail="Slide background update failed. Check slide ID and presentation permissions.")
+
+
+# ==========================================
+# AUTONOMOUS AGENT: DRIVE SHARING AND SHORTCUTS
+# ==========================================
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/list-permissions",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_list_permissions(
+    task_id: int,
+    request: AgentDrivePermissionsRequest,
+    db: Session = Depends(get_database),
+):
+    file_id = request.file_id.strip()
+    if not file_id or len(file_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid Drive file ID is required.")
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, service = get_google_connection(db)
+        metadata = service.files().get(fileId=file_id, fields="id,name,mimeType").execute()
+        response = service.permissions().list(
+            fileId=file_id,
+            fields="permissions(id,type,role,emailAddress,domain,displayName,deleted,pendingOwner)",
+            pageSize=100,
+        ).execute()
+        permissions = [
+            {
+                "id": item.get("id"),
+                "type": item.get("type"),
+                "role": item.get("role"),
+                "email": item.get("emailAddress"),
+                "domain": item.get("domain"),
+                "display_name": item.get("displayName"),
+                "deleted": item.get("deleted", False),
+                "pending_owner": item.get("pendingOwner", False),
+            }
+            for item in response.get("permissions", [])
+        ]
+        result = {
+            "tool": "google_drive.list_permissions",
+            "file_id": file_id,
+            "file_name": metadata.get("name"),
+            "permissions": permissions,
+            "permission_count": len(permissions),
+            "status": "read",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)[:16000]
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "read_only": True, "files_modified": False}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT DRIVE PERMISSIONS LIST ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Drive permission listing failed. Check file access and permissions.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/share",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_share(
+    task_id: int,
+    request: AgentDriveShareRequest,
+    db: Session = Depends(get_database),
+):
+    file_id = request.file_id.strip()
+    email = request.email.strip().lower()
+    role = request.role.strip().lower()
+    if not file_id or len(file_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid Drive file ID is required.")
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email) or len(email) > 254:
+        raise HTTPException(status_code=400, detail="A valid email address is required.")
+    if role not in {"reader", "commenter", "writer"}:
+        raise HTTPException(status_code=400, detail="Role must be reader, commenter, or writer.")
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, service = get_google_connection(db)
+        metadata = service.files().get(fileId=file_id, fields="id,name,mimeType").execute()
+        permission = service.permissions().create(
+            fileId=file_id,
+            body={"type": "user", "role": role, "emailAddress": email},
+            sendNotificationEmail=True,
+            fields="id,type,role,emailAddress",
+        ).execute()
+        result = {
+            "tool": "google_drive.share",
+            "file_id": file_id,
+            "file_name": metadata.get("name"),
+            "permission_id": permission.get("id"),
+            "email": permission.get("emailAddress", email),
+            "role": permission.get("role", role),
+            "status": "shared",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT DRIVE SHARE ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Sharing failed. Check the recipient address and Drive permissions.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/update-permission",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_update_permission(
+    task_id: int,
+    request: AgentDriveUpdatePermissionRequest,
+    db: Session = Depends(get_database),
+):
+    file_id = request.file_id.strip()
+    permission_id = request.permission_id.strip()
+    role = request.role.strip().lower()
+    if not file_id or len(file_id) > 255 or not permission_id or len(permission_id) > 255:
+        raise HTTPException(status_code=400, detail="Valid file and permission IDs are required.")
+    if role not in {"reader", "commenter", "writer"}:
+        raise HTTPException(status_code=400, detail="Role must be reader, commenter, or writer.")
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, service = get_google_connection(db)
+        metadata = service.files().get(fileId=file_id, fields="id,name").execute()
+        updated = service.permissions().update(
+            fileId=file_id,
+            permissionId=permission_id,
+            body={"role": role},
+            fields="id,type,role,emailAddress",
+        ).execute()
+        result = {
+            "tool": "google_drive.update_permission",
+            "file_id": file_id,
+            "file_name": metadata.get("name"),
+            "permission_id": updated.get("id", permission_id),
+            "email": updated.get("emailAddress"),
+            "role": updated.get("role", role),
+            "status": "updated",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT DRIVE PERMISSION UPDATE ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Permission update failed. Check permission ID and Drive access.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/remove-permission",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_remove_permission(
+    task_id: int,
+    request: AgentDriveRemovePermissionRequest,
+    db: Session = Depends(get_database),
+):
+    file_id = request.file_id.strip()
+    permission_id = request.permission_id.strip()
+    if not file_id or len(file_id) > 255 or not permission_id or len(permission_id) > 255:
+        raise HTTPException(status_code=400, detail="Valid file and permission IDs are required.")
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, service = get_google_connection(db)
+        metadata = service.files().get(fileId=file_id, fields="id,name").execute()
+        permission = service.permissions().get(
+            fileId=file_id, permissionId=permission_id,
+            fields="id,type,role,emailAddress",
+        ).execute()
+        if permission.get("role") == "owner":
+            raise HTTPException(status_code=409, detail="Owner permissions cannot be removed by this tool.")
+        service.permissions().delete(fileId=file_id, permissionId=permission_id).execute()
+        result = {
+            "tool": "google_drive.remove_permission",
+            "file_id": file_id,
+            "file_name": metadata.get("name"),
+            "permission_id": permission_id,
+            "removed_email": permission.get("emailAddress"),
+            "removed_role": permission.get("role"),
+            "status": "removed",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT DRIVE PERMISSION REMOVE ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Permission removal failed. Check permission ID and Drive access.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/create-shortcut",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_create_shortcut(
+    task_id: int,
+    request: AgentDriveShortcutRequest,
+    db: Session = Depends(get_database),
+):
+    target_id = request.target_file_id.strip()
+    name = request.name.strip()
+    parent_id = (request.parent_folder_id or "").strip()
+    if not target_id or len(target_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid target file ID is required.")
+    if not name or len(name) > 255:
+        raise HTTPException(status_code=400, detail="Shortcut name must contain 1 to 255 characters.")
+    if parent_id and len(parent_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid destination folder ID is required.")
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, service = get_google_connection(db)
+        target = service.files().get(fileId=target_id, fields="id,name,mimeType").execute()
+        body = {
+            "name": name,
+            "mimeType": "application/vnd.google-apps.shortcut",
+            "shortcutDetails": {"targetId": target_id},
+        }
+        if parent_id:
+            parent = service.files().get(fileId=parent_id, fields="id,mimeType").execute()
+            if parent.get("mimeType") != "application/vnd.google-apps.folder":
+                raise HTTPException(status_code=400, detail="Destination must be a Google Drive folder.")
+            body["parents"] = [parent_id]
+        shortcut = service.files().create(
+            body=body,
+            fields="id,name,mimeType,webViewLink,parents,shortcutDetails",
+        ).execute()
+        result = {
+            "tool": "google_drive.create_shortcut",
+            "shortcut_id": shortcut.get("id"),
+            "shortcut_name": shortcut.get("name"),
+            "target_file_id": target.get("id"),
+            "target_name": target.get("name"),
+            "parent_ids": shortcut.get("parents", []),
+            "url": shortcut.get("webViewLink"),
+            "status": "created",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT DRIVE SHORTCUT ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Shortcut creation failed. Check target and destination folder access.")
