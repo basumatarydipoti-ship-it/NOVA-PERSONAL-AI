@@ -1862,6 +1862,12 @@ async function sendMessage(){
    note.textContent = "NOVA can make mistakes. Check important information.";
   }
 
+  // Resume Voice Mode after a failed chat request; successful replies
+  // restart listening after their audio finishes.
+  if(voiceMode && !voiceSpeaking){
+   setTimeout(startVoiceListening,300);
+  }
+
   input.focus();
  }
 }
