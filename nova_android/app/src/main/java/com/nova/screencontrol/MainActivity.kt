@@ -12,8 +12,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
 import android.text.InputType
 import android.widget.Button
@@ -29,10 +27,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var passwordInput: EditText
     private val io = Executors.newSingleThreadExecutor()
-    private val monitorHandler = Handler(Looper.getMainLooper())
-    @Volatile private var liveMonitoring = false
-    @Volatile private var monitorUploadInFlight = false
-    @Volatile private var monitorFailureCount = 0
     private var pendingTextForNotification: String? = null
     private var taskScriptEditor: EditText? = null
     private val voiceCommandLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -118,71 +112,31 @@ class MainActivity : ComponentActivity() {
         status.text = if (completed) "$label command sent to Android." else "Android did not complete $label."
     }
 
-    private val monitorTick = object : Runnable {
-        override fun run() {
-            if (!liveMonitoring) return
-            if (monitorUploadInFlight) {
-                monitorHandler.postDelayed(this, 1000L)
-                return
-            }
-            val snapshot = ScreenFrameStore.snapshot()
-            if (snapshot == null) {
-                status.text = "Live monitoring is waiting for the first captured frame."
-                monitorHandler.postDelayed(this, 1500L)
-                return
-            }
-            monitorUploadInFlight = true
-            io.execute {
-                var message = "Live monitoring: frame sent to NOVA."
-                var failed = false
-                try {
-                    NovaApiClient.uploadFrame(snapshot.first, snapshot.second)
-                    monitorFailureCount = 0
-                } catch (error: Exception) {
-                    failed = true
-                    monitorFailureCount = (monitorFailureCount + 1).coerceAtMost(4)
-                    message = error.message ?: "Live monitoring upload failed."
-                } finally {
-                    if (!snapshot.first.isRecycled) snapshot.first.recycle()
-                    monitorUploadInFlight = false
-                }
-                runOnUiThread {
-                    if (liveMonitoring) {
-                        status.text = if (failed) "$message Retrying automatically; failure ${monitorFailureCount}/4." else message
-                        val delay = if (failed) (4000L * (1L shl (monitorFailureCount - 1))).coerceAtMost(30000L) else 4000L
-                        monitorHandler.postDelayed(monitorTick, delay)
-                    }
-                }
-            }
-        }
-    }
-
     private fun startLiveMonitoring() {
         if (NovaApiClient.accessToken.isNullOrBlank()) {
             status.text = "Sign in to NOVA before starting live monitoring."
             return
         }
-        if (liveMonitoring) {
-            status.text = "Live monitoring is already running."
-            return
-        }
         AlertDialog.Builder(this)
-            .setTitle("Allow live screen sharing?")
-            .setMessage("While enabled, NOVA will receive a new screen image approximately every 4 seconds. Notifications, messages, account details and other visible content may be included. Keep this off on private screens. You can stop sharing at any time.")
+            .setTitle("Allow background screen sharing?")
+            .setMessage("NOVA will upload a fresh screen image approximately every 4 seconds while the monitoring notification is active, even if this screen is closed. Visible messages, notifications and account details may be shared. Stop it from the notification or this app.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Start sharing") { _, _ ->
-                liveMonitoring = true
-                status.text = "Live monitoring started. Press Stop to end screen sharing."
-                monitorHandler.post(monitorTick)
+                try {
+                    ContextCompat.startForegroundService(this, Intent(this, ScreenMonitorService::class.java).apply {
+                        action = ScreenMonitorService.ACTION_START
+                    })
+                    status.text = "Background screen monitoring requested. Check the ongoing NOVA notification."
+                } catch (error: Exception) {
+                    status.text = error.message ?: "Could not start background screen monitoring."
+                }
             }
             .show()
     }
 
     private fun stopLiveMonitoring() {
-        liveMonitoring = false
-        monitorFailureCount = 0
-        monitorHandler.removeCallbacks(monitorTick)
-        status.text = "Live monitoring stopped. No further frames will be sent."
+        stopService(Intent(this, ScreenMonitorService::class.java))
+        status.text = "Background screen monitoring stopped."
     }
 
     private fun postTypingNotification(value: String) {
@@ -473,5 +427,5 @@ class MainActivity : ComponentActivity() {
         setContentView(layout)
     }
 
-    override fun onDestroy() { stopLiveMonitoring(); io.shutdownNow(); super.onDestroy() }
+    override fun onDestroy() { io.shutdownNow(); super.onDestroy() }
 }
