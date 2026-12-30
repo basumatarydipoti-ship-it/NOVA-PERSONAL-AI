@@ -2019,6 +2019,18 @@ async function sendLiveCallMessage(message) {
 
     if (liveCallActive && liveCallConversationId === requestConversationId) {
       $("liveCallStatus").textContent = "Error: " + error.message;
+      // Recognition may have stopped while this request was pending.
+      // Resume the microphone so the next utterance can be heard.
+      setTimeout(() => {
+        if (
+          liveCallActive &&
+          liveCallConversationId === requestConversationId &&
+          !liveCallMicPaused &&
+          !voiceSpeaking
+        ) {
+          startLiveCallListening();
+        }
+      }, 300);
     }
 
   } finally {
@@ -2838,7 +2850,12 @@ async function speakLiveCallReply(text, conversationId) {
     if (isCurrentSpeech()) {
       voiceSpeaking = false;
       liveCallTtsController = null;
-      $("liveCallStatus").textContent = "Voice error. Try again.";
+      $("liveCallStatus").textContent = "Voice error. Listening again...";
+      setTimeout(() => {
+        if (isCurrentCall() && !liveCallMicPaused && !voiceSpeaking) {
+          startLiveCallListening();
+        }
+      }, 300);
     }
   }
 }
