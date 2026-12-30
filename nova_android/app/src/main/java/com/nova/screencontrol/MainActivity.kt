@@ -3,6 +3,7 @@ package com.nova.screencontrol
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.speech.RecognizerIntent
 import android.media.projection.MediaProjectionManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -31,6 +32,43 @@ class MainActivity : ComponentActivity() {
     @Volatile private var liveMonitoring = false
     @Volatile private var monitorUploadInFlight = false
     private var pendingTextForNotification: String? = null
+    private var taskScriptEditor: EditText? = null
+    private val voiceCommandLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
+        if (result.resultCode != Activity.RESULT_OK || spoken.isBlank()) {
+            status.text = "No voice command was recognised."
+        } else {
+            val command = voicePhraseToTaskCommand(spoken)
+            if (command == null) {
+                status.text = "Heard: $spoken. Unsupported command; nothing was executed."
+            } else {
+                val editor = taskScriptEditor
+                if (editor != null) {
+                    val existing = editor.text.toString().trimEnd()
+                    editor.setText(if (existing.isEmpty()) command else existing + "\n" + command)
+                    status.text = "Voice command added for review: $command. Press Run task sequence when ready."
+                }
+            }
+        }
+    }
+
+    private fun voicePhraseToTaskCommand(phrase: String): String? {
+        val value = phrase.trim()
+        return when (value.lowercase()) {
+            "back", "go back", "press back" -> "BACK"
+            "home", "go home", "press home" -> "HOME"
+            "recent apps", "open recent apps", "show recent apps", "switch apps" -> "RECENTS"
+            "open chrome", "launch chrome", "start chrome" -> "OPEN com.android.chrome"
+            else -> when {
+                value.startsWith("type ", ignoreCase = true) && value.length > 5 -> "TYPE " + value.substringAfter(' ').trim()
+                Regex("^wait\\s+\\d+$", RegexOption.IGNORE_CASE).matches(value) -> {
+                    val seconds = value.substringAfter(' ').trim().toLongOrNull() ?: return null
+                    if (seconds !in 1L..10L) null else "WAIT " + (seconds * 1000L)
+                }
+                else -> null
+            }
+        }
+    }
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) pendingTextForNotification?.let { postTypingNotification(it) }
         else status.text = "Allow notifications to use the NOVA typing action."
@@ -230,6 +268,21 @@ class MainActivity : ComponentActivity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 5
         }
+        taskScriptEditor = taskScriptInput
+        val speakTask = Button(this).apply {
+            text = "Speak task command"
+            setOnClickListener {
+                val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Say back, home, recent apps, open Chrome, type text, or wait seconds")
+                }
+                try {
+                    voiceCommandLauncher.launch(speechIntent)
+                } catch (error: Exception) {
+                    status.text = "Android speech recognition is unavailable on this device."
+                }
+            }
+        }
         val runTask = Button(this).apply {
             text = "Run task sequence"
             setOnClickListener {
@@ -373,7 +426,7 @@ class MainActivity : ComponentActivity() {
             startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
             status.text = "Screen capture stopped."
         } }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(startMonitor); addView(stopMonitor); addView(understand); addView(appPackageInput); addView(launchApp); addView(taskScriptInput); addView(runTask); addView(stopTask); addView(back); addView(home); addView(recents); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(startMonitor); addView(stopMonitor); addView(understand); addView(appPackageInput); addView(launchApp); addView(taskScriptInput); addView(speakTask); addView(runTask); addView(stopTask); addView(back); addView(home); addView(recents); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
         setContentView(layout)
     }
 
