@@ -1069,7 +1069,7 @@ let token = "";
 let chats = [];
 let memories = [];
 let projectFiles = [];
-let activeChatId = localStorage.getItem(KEYS.active) || "";
+let activeChatId = readStore(KEYS.active, "") || "";
 let sending = false;
 let pyodideInstance = null;
 let driveBusy = false;
@@ -1103,6 +1103,28 @@ function saveStore(key, value){
  }catch(error){
   console.error("Local storage save failed:", key, error);
   toast("Browser storage is full or unavailable.");
+  return false;
+ }
+}
+
+function writeStorageValue(key, value){
+ try{
+  localStorage.setItem(key, String(value));
+  return true;
+ }catch(error){
+  console.error("Local storage write failed:", key, error);
+  toast("Browser storage is full or unavailable.");
+  return false;
+ }
+}
+
+function removeStorageValue(key){
+ try{
+  localStorage.removeItem(key);
+  return true;
+ }catch(error){
+  console.error("Local storage removal failed:", key, error);
+  toast("Browser storage is unavailable.");
   return false;
  }
 }
@@ -1185,7 +1207,7 @@ function createChat(){
  chats = chats.slice(0,LIMITS.chatCount);
  activeChatId = chat.id;
  saveStore(KEYS.chats,chats);
- localStorage.setItem(KEYS.active,activeChatId);
+ writeStorageValue(KEYS.active,activeChatId);
  renderMessages();
  renderHistory();
  return chat;
@@ -1197,8 +1219,8 @@ function ensureChat(){
 
 function updateChatStore(){
  saveStore(KEYS.chats,chats);
- if(activeChatId) localStorage.setItem(KEYS.active,activeChatId);
- else localStorage.removeItem(KEYS.active);
+ if(activeChatId) writeStorageValue(KEYS.active,activeChatId);
+ else removeStorageValue(KEYS.active);
 }
 
 /* =========================================================
@@ -2289,11 +2311,11 @@ document.querySelectorAll("[data-tool]").forEach(button => {
 
 const studioEditor = $("studioEditor");
 
-studioEditor.value = localStorage.getItem(KEYS.draft) || studioEditor.value;
+studioEditor.value = readStore(KEYS.draft, "") || studioEditor.value;
 
 studioEditor.addEventListener("input",() => {
  try{
-  localStorage.setItem(KEYS.draft,studioEditor.value);
+  writeStorageValue(KEYS.draft,studioEditor.value);
  }catch(error){
   toast("Could not save your code draft.");
  }
