@@ -8206,9 +8206,10 @@ def _agent_job_worker_loop():
                 job_error = str(exc)[:2000]
 
             finished = db.scalar(
-                select(AgentExecutionJob).where(
-                    AgentExecutionJob.id == job_id
-                ).with_for_update()
+                select(AgentExecutionJob)
+                .where(AgentExecutionJob.id == job_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
             )
             if finished is not None:
                 if finished.status == "cancel_requested":
