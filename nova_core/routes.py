@@ -2693,7 +2693,7 @@ def get_agent_task_progress(
             for step in steps
         ],
         "poll_after_seconds": 3 if task.status in ("approved", "running") else None,
-        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "snapshot_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
