@@ -4,6 +4,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
@@ -20,6 +25,11 @@ class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var passwordInput: EditText
     private val io = Executors.newSingleThreadExecutor()
+    private var pendingTextForNotification: String? = null
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) pendingTextForNotification?.let { postTypingNotification(it) }
+        else status.text = "Allow notifications to use the NOVA typing action."
+    }
 
     private val capturePermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
@@ -30,6 +40,30 @@ class MainActivity : ComponentActivity() {
             ContextCompat.startForegroundService(this, serviceIntent)
             status.text = "Capture active. Frames stay on this phone until you send one."
         } else status.text = "Screen capture permission was not granted."
+    }
+
+    private fun postTypingNotification(value: String) {
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(NovaTypeTextReceiver.CHANNEL_ID, "NOVA text input", NotificationManager.IMPORTANCE_HIGH)
+            )
+        }
+        val intent = Intent(this, NovaTypeTextReceiver::class.java).apply {
+            putExtra(NovaTypeTextReceiver.EXTRA_TEXT, value)
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            this, 4107, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = Notification.Builder(this, NovaTypeTextReceiver.CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_edit)
+            .setContentTitle("NOVA is ready to type")
+            .setContentText("Switch to the target app, focus its text field, then tap TYPE.")
+            .setAutoCancel(true)
+            .addAction(Notification.Action.Builder(android.R.drawable.ic_menu_edit, "TYPE", pendingIntent).build())
+            .build()
+        manager.notify(4107, notification)
+        status.text = "Typing notification ready. Switch to the target app, focus a text field, then tap TYPE in the notification."
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -155,6 +189,27 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        val typeTextInput = EditText(this).apply {
+            hint = "Text to type into another app"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 2
+        }
+        val prepareTyping = Button(this).apply {
+            text = "Prepare text typing notification"
+            setOnClickListener {
+                val value = typeTextInput.text.toString()
+                if (value.isEmpty()) {
+                    status.text = "Enter text before preparing the typing action."
+                    return@setOnClickListener
+                }
+                pendingTextForNotification = value
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    postTypingNotification(value)
+                }
+            }
+        }
         val clearRemote = Button(this).apply {
             text = "Clear frame stored by NOVA"
             setOnClickListener {
@@ -173,7 +228,7 @@ class MainActivity : ComponentActivity() {
             startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
             status.text = "Screen capture stopped."
         } }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(understand); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(clearRemote); addView(stop) }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(understand); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
         setContentView(layout)
     }
 
