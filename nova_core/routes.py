@@ -5300,9 +5300,6 @@ def chat(
         + "the more authoritative and directly relevant evidence.\n"
         + "Correct mistakes clearly when reliable new evidence shows "
         + "an earlier answer was wrong.\n\n"
-        + "LONG-TERM SAVED MEMORIES:\n"
-        + memories
-        + "\\n\\n"
         + "DEFAULT RESPONSE LENGTH AND CHAT STYLE:\\n"
         + "Be concise by default. For greetings, casual conversation, "
         + "simple questions, and acknowledgements, reply in 1 to 3 short "
@@ -5314,9 +5311,8 @@ def chat(
         + "Give longer, detailed answers only when Master asks for detail "
         + "or when accuracy genuinely requires it. Match the user's "
         + "message length and conversational pace. Preserve NOVA's "
-        + "existing personality and tone; this rule controls length only.\\n"
-        + "LONG-TERM SAVED MEMORIES:
-"
+        + "existing personality and tone; this rule controls length only.\\n\\n"
+        + "LONG-TERM SAVED MEMORIES:\\n"
         + memories
         + "\\n\\nUse these memories when relevant. Never invent information."
     )
