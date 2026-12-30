@@ -1541,6 +1541,10 @@ def google_restore(db: Session = Depends(get_database)):
             if not isinstance(content_text, str) or not content_text:
                 continue
 
+            # Normalize to the database field limit before checking for an
+            # existing memory, so restoring the same long memory stays idempotent.
+            content_text = content_text[:2000]
+
             exists = db.scalars(
                 select(Memory).where(
                     Memory.content == content_text
@@ -1551,7 +1555,7 @@ def google_restore(db: Session = Depends(get_database)):
                 db.add(
                     Memory(
                         category=str(category)[:100],
-                        content=content_text[:2000],
+                        content=content_text,
                     )
                 )
                 restored_memories += 1
