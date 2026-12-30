@@ -64,6 +64,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        val understand = Button(this).apply {
+            text = "Ask NOVA what is on screen"
+            setOnClickListener {
+                isEnabled = false
+                status.text = "NOVA is analysing the latest uploaded frame..."
+                io.execute {
+                    try {
+                        val description = NovaApiClient.understandLatestFrame()
+                        runOnUiThread { status.text = description; isEnabled = true }
+                    } catch (error: Exception) {
+                        runOnUiThread { status.text = error.message ?: "Screen analysis failed."; isEnabled = true }
+                    }
+                }
+            }
+        }
         val clearRemote = Button(this).apply {
             text = "Clear frame stored by NOVA"
             setOnClickListener {
@@ -82,7 +97,7 @@ class MainActivity : ComponentActivity() {
             startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
             status.text = "Screen capture stopped."
         } }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(clearRemote); addView(stop) }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(understand); addView(clearRemote); addView(stop) }
         setContentView(layout)
     }
 
