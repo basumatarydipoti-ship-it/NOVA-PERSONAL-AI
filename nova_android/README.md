@@ -68,3 +68,8 @@ Supported commands (one per line):
 - `BACK`, `HOME`, `RECENTS` — Android global navigation actions.
 
 The NOVA Accessibility Service must be enabled for the task runner. Coordinates must match the device display. A text field must already be focused before a **TYPE** command. This is a user-authored, user-started local sequence, not autonomous AI planning; inspect every command before running it and do not include passwords or sensitive data.
+
+
+## Live screen monitoring
+
+Press **Start live screen monitoring** to opt in to repeated uploads of the latest captured screen frame to NOVA approximately every four seconds. This requires an active NOVA login and an Android MediaProjection capture session approved by the device owner. Unlike the manual single-frame button, monitoring continues to send fresh frames while enabled. Press **Stop live screen monitoring** to stop further uploads; stopping screen capture also ends monitoring. Monitoring also stops when the companion activity is closed. Keep the companion app open while using this milestone. The capture notification remains visible while Android screen capture is active. Do not monitor private screens or apps unless you intend to share their contents with NOVA.
