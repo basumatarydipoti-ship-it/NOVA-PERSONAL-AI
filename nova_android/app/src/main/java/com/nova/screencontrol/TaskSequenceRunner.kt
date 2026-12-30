@@ -58,10 +58,10 @@ class TaskSequenceRunner(
         val a = command.args
         val valid = when (command.name) {
             "BACK", "HOME", "RECENTS" -> a.isEmpty()
-            "WAIT" -> a.size == 1 && a[0].toLongOrNull() in 100L..10000L
+            "WAIT" -> a.size == 1 && a[0].toLongOrNull()?.let { it in 100L..10000L } == true
             "OPEN" -> a.size == 1 && a[0].matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\\\.[A-Za-z][A-Za-z0-9_]*)+"))
-            "TAP" -> a.size == 2 && a.all { it.toFloatOrNull() != null && it.toFloat() >= 0f }
-            "SWIPE" -> a.size == 5 && a.take(4).all { it.toFloatOrNull() != null && it.toFloat() >= 0f } && a[4].toLongOrNull() in 100L..2000L
+            "TAP" -> a.size == 2 && a.all { value -> value.toFloatOrNull()?.let { it >= 0f } == true }
+            "SWIPE" -> a.size == 5 && a.take(4).all { value -> value.toFloatOrNull()?.let { it >= 0f } == true } && a[4].toLongOrNull()?.let { it in 100L..2000L } == true
             "TYPE" -> command.args.isNotEmpty()
             else -> false
         }
