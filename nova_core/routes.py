@@ -2954,7 +2954,10 @@ def agent_google_drive_read_text(
 
     task = db.scalar(
         select(AgentTask)
-        .where(AgentTask.id == task_id)
+        .where(
+            AgentTask.id == task_id,
+            AgentTask.owner_id == owner_id,
+        )
         .with_for_update()
     )
     if task is None:
@@ -3093,7 +3096,10 @@ def agent_google_drive_read_sheet(
 
     task = db.scalar(
         select(AgentTask)
-        .where(AgentTask.id == task_id)
+        .where(
+            AgentTask.id == task_id,
+            AgentTask.owner_id == owner_id,
+        )
         .with_for_update()
     )
     if task is None:
@@ -3253,7 +3259,10 @@ def agent_google_drive_update_sheet(
 
     task = db.scalar(
         select(AgentTask)
-        .where(AgentTask.id == task_id)
+        .where(
+            AgentTask.id == task_id,
+            AgentTask.owner_id == owner_id,
+        )
         .with_for_update()
     )
     if task is None:
@@ -3409,7 +3418,10 @@ def agent_google_drive_create_sheet(
 
     task = db.scalar(
         select(AgentTask)
-        .where(AgentTask.id == task_id)
+        .where(
+            AgentTask.id == task_id,
+            AgentTask.owner_id == owner_id,
+        )
         .with_for_update()
     )
     if task is None:
@@ -3544,7 +3556,10 @@ def agent_google_drive_append_doc(
 
     task = db.scalar(
         select(AgentTask)
-        .where(AgentTask.id == task_id)
+        .where(
+            AgentTask.id == task_id,
+            AgentTask.owner_id == owner_id,
+        )
         .with_for_update()
     )
     if task is None:
@@ -3697,7 +3712,10 @@ def agent_google_drive_create_doc(
 
     task = db.scalar(
         select(AgentTask)
-        .where(AgentTask.id == task_id)
+        .where(
+            AgentTask.id == task_id,
+            AgentTask.owner_id == owner_id,
+        )
         .with_for_update()
     )
     if task is None:
@@ -3823,7 +3841,10 @@ def agent_google_drive_read_image(
 
     task = db.scalar(
         select(AgentTask)
-        .where(AgentTask.id == task_id)
+        .where(
+            AgentTask.id == task_id,
+            AgentTask.owner_id == owner_id,
+        )
         .with_for_update()
     )
     if task is None:
@@ -3988,7 +4009,10 @@ def agent_google_drive_read_pdf(
 
     task = db.scalar(
         select(AgentTask)
-        .where(AgentTask.id == task_id)
+        .where(
+            AgentTask.id == task_id,
+            AgentTask.owner_id == owner_id,
+        )
         .with_for_update()
     )
     if task is None:
@@ -4180,7 +4204,10 @@ def agent_google_drive_read_slides(
 
     task = db.scalar(
         select(AgentTask)
-        .where(AgentTask.id == task_id)
+        .where(
+            AgentTask.id == task_id,
+            AgentTask.owner_id == owner_id,
+        )
         .with_for_update()
     )
     if task is None:
@@ -4296,7 +4323,10 @@ def agent_google_drive_list_folder(
 
     task = db.scalar(
         select(AgentTask)
-        .where(AgentTask.id == task_id)
+        .where(
+            AgentTask.id == task_id,
+            AgentTask.owner_id == owner_id,
+        )
         .with_for_update()
     )
     if task is None:
@@ -5051,10 +5081,13 @@ def live_call(
 # AUTONOMOUS AGENT: GOOGLE WORKSPACE WRITES
 # ==========================================
 
-def _get_running_agent_step(db: Session, task_id: int):
+def _get_running_agent_step(db: Session, task_id: int, owner_id: str):
     task = db.scalar(
         select(AgentTask)
-        .where(AgentTask.id == task_id)
+        .where(
+            AgentTask.id == task_id,
+            AgentTask.owner_id == owner_id,
+        )
         .with_for_update()
     )
     if task is None:
@@ -5103,7 +5136,7 @@ def agent_google_drive_create_slides(
     if not slide_text or len(slide_text) > 12000:
         raise HTTPException(status_code=400, detail="Initial slide content must contain 1 to 12,000 characters.")
 
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, drive_service = get_google_connection(db)
         credentials = Credentials.from_authorized_user_info(
@@ -5212,7 +5245,7 @@ def agent_google_drive_append_slide(
     if not slide_text or len(slide_text) > 12000:
         raise HTTPException(status_code=400, detail="Slide content must contain 1 to 12,000 characters.")
 
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, drive_service = get_google_connection(db)
         metadata = drive_service.files().get(
@@ -5312,7 +5345,7 @@ def agent_google_drive_rename(
     if not new_name or len(new_name) > 255 or "/" in new_name or "\\" in new_name:
         raise HTTPException(status_code=400, detail="File name must contain 1 to 255 characters and cannot contain path separators.")
 
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, service = get_google_connection(db)
         metadata = service.files().get(
@@ -5366,7 +5399,7 @@ def agent_google_drive_move(
     if file_id == folder_id:
         raise HTTPException(status_code=400, detail="A folder cannot be moved into itself.")
 
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, service = get_google_connection(db)
         file_metadata = service.files().get(
@@ -5438,7 +5471,7 @@ def agent_google_drive_upload_text(
     if not file_content or len(file_content.encode("utf-8")) > 1_000_000:
         raise HTTPException(status_code=413, detail="Text upload must contain 1 byte to 1 MB.")
 
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, service = get_google_connection(db)
         media = MediaIoBaseUpload(
@@ -5498,7 +5531,7 @@ def agent_google_drive_create_folder(
     if parent_id and len(parent_id) > 255:
         raise HTTPException(status_code=400, detail="Invalid parent folder ID.")
 
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, service = get_google_connection(db)
         parents = []
@@ -5556,7 +5589,7 @@ def agent_google_drive_copy(
     if destination_id and len(destination_id) > 255:
         raise HTTPException(status_code=400, detail="Invalid destination folder ID.")
 
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, service = get_google_connection(db)
         source = service.files().get(fileId=file_id, fields="id,name,mimeType").execute()
@@ -5615,7 +5648,7 @@ def agent_google_drive_trash(
     if not file_id or len(file_id) > 255:
         raise HTTPException(status_code=400, detail="A valid Drive file ID is required.")
 
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, service = get_google_connection(db)
         metadata = service.files().get(fileId=file_id, fields="id,name,mimeType,trashed").execute()
@@ -5668,7 +5701,7 @@ def agent_google_drive_download(
     if not file_id or len(file_id) > 255:
         raise HTTPException(status_code=400, detail="A valid Drive file ID is required.")
 
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, service = get_google_connection(db)
         metadata = service.files().get(
@@ -5732,7 +5765,7 @@ def agent_google_drive_export(
     if export_mime == "text/csv":
         raise HTTPException(status_code=415, detail="CSV export is only supported for Google Sheets; use the spreadsheet reader.")
 
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, service = get_google_connection(db)
         metadata = service.files().get(
@@ -5803,7 +5836,7 @@ def agent_google_docs_replace_body(
     if not content or len(content) > 20000:
         raise HTTPException(status_code=400, detail="Replacement text must contain 1 to 20,000 characters.")
 
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, drive_service = get_google_connection(db)
         metadata = drive_service.files().get(
@@ -5886,7 +5919,7 @@ def agent_google_sheets_read_range(
         )
     ):
         raise HTTPException(status_code=400, detail="Use a bounded A1 range, such as Sales!A1:D30.")
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, drive_service = get_google_connection(db)
         metadata = drive_service.files().get(
@@ -5951,7 +5984,7 @@ def agent_google_sheets_add_worksheet(
         raise HTTPException(status_code=400, detail="A valid spreadsheet ID is required.")
     if not title or len(title) > 100 or any(ch in title for ch in "[]:*?/\\"):
         raise HTTPException(status_code=400, detail="Worksheet title must contain 1 to 100 characters and cannot contain []:*?/\\.")
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, drive_service = get_google_connection(db)
         metadata = drive_service.files().get(
@@ -6016,7 +6049,7 @@ def agent_google_sheets_rename_worksheet(
         raise HTTPException(status_code=400, detail="Current worksheet title is required.")
     if not new_title or len(new_title) > 100 or any(ch in new_title for ch in "[]:*?/\\"):
         raise HTTPException(status_code=400, detail="New worksheet title must contain 1 to 100 characters and cannot contain []:*?/\\.")
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, drive_service = get_google_connection(db)
         metadata = drive_service.files().get(
@@ -6103,7 +6136,7 @@ def agent_google_sheets_append_rows(
     if any(not isinstance(cell, str) or len(cell) > 5000 for row in values for cell in row):
         raise HTTPException(status_code=400, detail="Every cell must be text with no more than 5,000 characters.")
 
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, drive_service = get_google_connection(db)
         metadata = drive_service.files().get(
@@ -6175,7 +6208,7 @@ def agent_google_slides_replace_text(
         raise HTTPException(status_code=400, detail="A valid presentation ID is required.")
     if not find_text or len(find_text) > 1000 or len(request.replace_text) > 5000:
         raise HTTPException(status_code=400, detail="Find text must contain 1 to 1,000 characters and replacement text cannot exceed 5,000.")
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, drive_service = get_google_connection(db)
         metadata = drive_service.files().get(
@@ -6242,7 +6275,7 @@ def agent_google_slides_duplicate_slide(
     slide_id = request.slide_id.strip()
     if not presentation_id or len(presentation_id) > 255 or not slide_id or len(slide_id) > 255:
         raise HTTPException(status_code=400, detail="Valid presentation and slide IDs are required.")
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, drive_service = get_google_connection(db)
         metadata = drive_service.files().get(fileId=presentation_id, fields="id,name,mimeType").execute()
@@ -6304,7 +6337,7 @@ def agent_google_slides_delete_slide(
     slide_id = request.slide_id.strip()
     if not presentation_id or len(presentation_id) > 255 or not slide_id or len(slide_id) > 255:
         raise HTTPException(status_code=400, detail="Valid presentation and slide IDs are required.")
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, drive_service = get_google_connection(db)
         metadata = drive_service.files().get(fileId=presentation_id, fields="id,name,mimeType").execute()
@@ -6369,7 +6402,7 @@ def agent_google_slides_reorder_slide(
         raise HTTPException(status_code=400, detail="Valid presentation and slide IDs are required.")
     if request.insertion_index < 0:
         raise HTTPException(status_code=400, detail="Slide insertion index cannot be negative.")
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, drive_service = get_google_connection(db)
         metadata = drive_service.files().get(fileId=presentation_id, fields="id,name,mimeType").execute()
@@ -6440,7 +6473,7 @@ def agent_google_slides_set_background(
     channels = (request.red, request.green, request.blue)
     if any(not 0.0 <= channel <= 1.0 for channel in channels):
         raise HTTPException(status_code=400, detail="RGB color channels must each be between 0 and 1.")
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, drive_service = get_google_connection(db)
         metadata = drive_service.files().get(fileId=presentation_id, fields="id,name,mimeType").execute()
@@ -6515,7 +6548,7 @@ def agent_google_drive_list_permissions(
     file_id = request.file_id.strip()
     if not file_id or len(file_id) > 255:
         raise HTTPException(status_code=400, detail="A valid Drive file ID is required.")
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, service = get_google_connection(db)
         metadata = service.files().get(fileId=file_id, fields="id,name,mimeType").execute()
@@ -6581,7 +6614,7 @@ def agent_google_drive_share(
         raise HTTPException(status_code=400, detail="A valid email address is required.")
     if role not in {"reader", "commenter", "writer"}:
         raise HTTPException(status_code=400, detail="Role must be reader, commenter, or writer.")
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, service = get_google_connection(db)
         metadata = service.files().get(fileId=file_id, fields="id,name,mimeType").execute()
@@ -6634,7 +6667,7 @@ def agent_google_drive_update_permission(
         raise HTTPException(status_code=400, detail="Valid file and permission IDs are required.")
     if role not in {"reader", "commenter", "writer"}:
         raise HTTPException(status_code=400, detail="Role must be reader, commenter, or writer.")
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, service = get_google_connection(db)
         metadata = service.files().get(fileId=file_id, fields="id,name").execute()
@@ -6684,7 +6717,7 @@ def agent_google_drive_remove_permission(
     permission_id = request.permission_id.strip()
     if not file_id or len(file_id) > 255 or not permission_id or len(permission_id) > 255:
         raise HTTPException(status_code=400, detail="Valid file and permission IDs are required.")
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, service = get_google_connection(db)
         metadata = service.files().get(fileId=file_id, fields="id,name").execute()
@@ -6740,7 +6773,7 @@ def agent_google_drive_create_shortcut(
         raise HTTPException(status_code=400, detail="Shortcut name must contain 1 to 255 characters.")
     if parent_id and len(parent_id) > 255:
         raise HTTPException(status_code=400, detail="A valid destination folder ID is required.")
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     try:
         connection, service = get_google_connection(db)
         target = service.files().get(fileId=target_id, fields="id,name,mimeType").execute()
@@ -6954,7 +6987,7 @@ def prepare_agent_step_action(
     db: Session = Depends(get_database),
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
-    task, active_step = _get_running_agent_step(db, task_id)
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
     if active_step.id != step_id:
         raise HTTPException(status_code=409, detail="Only the currently active step can prepare an action.")
     step = db.scalar(
@@ -7080,7 +7113,10 @@ def get_agent_action_proposal(task_id: int, step_id: int, owner_id: str = Depend
 def approve_agent_action(task_id: int, step_id: int, request: AgentActionApprovalRequest, owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database)):
     _get_agent_task_for_owner(db, task_id, owner_id)
-    task = db.scalar(select(AgentTask).where(AgentTask.id == task_id).with_for_update())
+    task = db.scalar(select(AgentTask).where(
+        AgentTask.id == task_id,
+        AgentTask.owner_id == owner_id,
+    ).with_for_update())
     if task is None:
         raise HTTPException(status_code=404, detail="Agent task not found.")
     if task.status != "running":
@@ -7124,7 +7160,10 @@ def approve_agent_action(task_id: int, step_id: int, request: AgentActionApprova
 def reject_agent_action(task_id: int, step_id: int, owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database)):
     _get_agent_task_for_owner(db, task_id, owner_id)
-    task = db.scalar(select(AgentTask).where(AgentTask.id == task_id).with_for_update())
+    task = db.scalar(select(AgentTask).where(
+        AgentTask.id == task_id,
+        AgentTask.owner_id == owner_id,
+    ).with_for_update())
     if task is None:
         raise HTTPException(status_code=404, detail="Agent task not found.")
     if task.status != "running":
@@ -7163,7 +7202,10 @@ def execute_approved_agent_action(
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
     # Dispatch uses fixed internal handlers only; model output never supplies a URL or callable.
-    task = db.scalar(select(AgentTask).where(AgentTask.id == task_id).with_for_update())
+    task = db.scalar(select(AgentTask).where(
+        AgentTask.id == task_id,
+        AgentTask.owner_id == owner_id,
+    ).with_for_update())
     if task is None:
         raise HTTPException(status_code=404, detail="Agent task not found.")
     if task.status != "running":
@@ -7269,7 +7311,10 @@ def pause_agent_task(
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
     task = db.scalar(
-        select(AgentTask).where(AgentTask.id == task_id).with_for_update()
+        select(AgentTask).where(
+        AgentTask.id == task_id,
+        AgentTask.owner_id == owner_id,
+    ).with_for_update()
     )
     if task is None:
         raise HTTPException(status_code=404, detail="Agent task not found.")
@@ -7299,7 +7344,10 @@ def resume_agent_task(
 ):
     _get_agent_task_for_owner(db, task_id, owner_id)
     task = db.scalar(
-        select(AgentTask).where(AgentTask.id == task_id).with_for_update()
+        select(AgentTask).where(
+        AgentTask.id == task_id,
+        AgentTask.owner_id == owner_id,
+    ).with_for_update()
     )
     if task is None:
         raise HTTPException(status_code=404, detail="Agent task not found.")
