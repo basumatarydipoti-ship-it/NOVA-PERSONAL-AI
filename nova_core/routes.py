@@ -1171,13 +1171,17 @@ If nothing is worth saving, return [].
                         content.casefold().split()
                     )
 
-                    # Avoid duplicate records, including differences in
-                    # capitalization or whitespace.
-                    duplicate = db.scalars(
-                        select(Memory).where(
-                            Memory.content.ilike(content)
-                        )
-                    ).first()
+                    # Avoid exact duplicate records, including differences
+                    # in capitalization or whitespace. Compare literal normalized
+                    # text so SQL wildcard characters in a memory cannot create
+                    # false matches. memory_candidates also includes additions
+                    # accepted earlier in this extraction batch.
+                    duplicate = any(
+                        " ".join(
+                            saved.content.casefold().split()
+                        ) == normalized_content
+                        for saved in memory_candidates
+                    )
 
                     if duplicate:
                         continue
