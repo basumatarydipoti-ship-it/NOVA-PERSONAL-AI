@@ -1,0 +1,27 @@
+# NOVA Screen Control (Android companion)
+
+This is the native Android companion module for NOVA's phone-wide screen-control feature. It is separate from the existing web/PWA frontend.
+
+## Current milestone
+
+- Requests Android's MediaProjection consent for each capture session.
+- Runs screen capture in a foreground service with an ongoing notification.
+- Keeps the latest captured frame in memory only.
+- Includes an accessibility-service declaration, but the service currently performs no taps, typing, gestures, or text inspection.
+- Does not upload, persist, or transmit captured screen frames.
+
+## Build
+
+Open the `nova_android` directory in Android Studio with Android SDK 35 installed, then sync Gradle and build the `app` debug variant.
+
+Package: `com.nova.screencontrol`
+
+Minimum Android: 8.0 (API 26).
+
+## Privacy and control
+
+Screen capture starts only after the user presses **Start screen capture** and approves Android's system dialog. Press **Stop screen capture** or revoke capture from Android's system UI to end the session. Accessibility access is a separate Android setting and must be enabled manually by the device owner.
+
+## Not implemented yet
+
+Frame upload to NOVA, visual element recognition, tap/swipe/type actions, app navigation, task orchestration, voice commands, and automated recovery are future milestones. Do not treat this scaffold as full phone control.
