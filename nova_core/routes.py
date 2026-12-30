@@ -329,6 +329,37 @@ class AgentAppendSlideRequest(BaseModel):
     content: str
 
 
+class AgentReplaceSlideTextRequest(BaseModel):
+    presentation_id: str
+    find_text: str
+    replace_text: str
+    match_case: bool = True
+
+
+class AgentDuplicateSlideRequest(BaseModel):
+    presentation_id: str
+    slide_id: str
+
+
+class AgentDeleteSlideRequest(BaseModel):
+    presentation_id: str
+    slide_id: str
+
+
+class AgentReorderSlideRequest(BaseModel):
+    presentation_id: str
+    slide_id: str
+    insertion_index: int
+
+
+class AgentSlideBackgroundRequest(BaseModel):
+    presentation_id: str
+    slide_id: str
+    red: float
+    green: float
+    blue: float
+
+
 class AgentDriveRenameRequest(BaseModel):
     file_id: str
     new_name: str
@@ -5892,3 +5923,320 @@ def agent_google_sheets_append_rows(
         db.rollback()
         print("NOVA AGENT GOOGLE SHEETS APPEND ROWS ERROR:", repr(exc))
         raise HTTPException(status_code=502, detail="Appending spreadsheet rows failed. Check worksheet title and permissions.")
+
+
+# ==========================================
+# AUTONOMOUS AGENT: GOOGLE SLIDES OPERATIONS
+# ==========================================
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-slides/replace-text",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_slides_replace_text(
+    task_id: int,
+    request: AgentReplaceSlideTextRequest,
+    db: Session = Depends(get_database),
+):
+    presentation_id = request.presentation_id.strip()
+    find_text = request.find_text
+    if not presentation_id or len(presentation_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid presentation ID is required.")
+    if not find_text or len(find_text) > 1000 or len(request.replace_text) > 5000:
+        raise HTTPException(status_code=400, detail="Find text must contain 1 to 1,000 characters and replacement text cannot exceed 5,000.")
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, drive_service = get_google_connection(db)
+        metadata = drive_service.files().get(
+            fileId=presentation_id, fields="id,name,mimeType"
+        ).execute()
+        if metadata.get("mimeType") != "application/vnd.google-apps.presentation":
+            raise HTTPException(status_code=415, detail="The selected file is not a Google Slides presentation.")
+        credentials = Credentials.from_authorized_user_info(
+            json.loads(connection.credentials_json), scopes=GOOGLE_SCOPES
+        )
+        if credentials.expired and credentials.refresh_token:
+            credentials.refresh(GoogleRequest())
+            connection.credentials_json = credentials.to_json()
+        slides_service = build("slides", "v1", credentials=credentials, cache_discovery=False)
+        response = slides_service.presentations().batchUpdate(
+            presentationId=presentation_id,
+            body={"requests": [{
+                "replaceAllText": {
+                    "containsText": {
+                        "text": find_text,
+                        "matchCase": request.match_case,
+                    },
+                    "replaceText": request.replace_text,
+                }
+            }]},
+        ).execute()
+        changed = response.get("replies", [{}])[0].get("replaceAllText", {}).get("occurrencesChanged", 0)
+        result = {
+            "tool": "google_slides.replace_text",
+            "presentation_id": presentation_id,
+            "presentation_title": metadata.get("name"),
+            "occurrences_changed": changed,
+            "status": "updated",
+            "url": "https://docs.google.com/presentation/d/" + presentation_id + "/edit",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE SLIDES REPLACE TEXT ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Google Slides text replacement failed. Check presentation permissions.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-slides/duplicate-slide",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_slides_duplicate_slide(
+    task_id: int,
+    request: AgentDuplicateSlideRequest,
+    db: Session = Depends(get_database),
+):
+    presentation_id = request.presentation_id.strip()
+    slide_id = request.slide_id.strip()
+    if not presentation_id or len(presentation_id) > 255 or not slide_id or len(slide_id) > 255:
+        raise HTTPException(status_code=400, detail="Valid presentation and slide IDs are required.")
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, drive_service = get_google_connection(db)
+        metadata = drive_service.files().get(fileId=presentation_id, fields="id,name,mimeType").execute()
+        if metadata.get("mimeType") != "application/vnd.google-apps.presentation":
+            raise HTTPException(status_code=415, detail="The selected file is not a Google Slides presentation.")
+        credentials = Credentials.from_authorized_user_info(json.loads(connection.credentials_json), scopes=GOOGLE_SCOPES)
+        if credentials.expired and credentials.refresh_token:
+            credentials.refresh(GoogleRequest())
+            connection.credentials_json = credentials.to_json()
+        slides_service = build("slides", "v1", credentials=credentials, cache_discovery=False)
+        presentation = slides_service.presentations().get(
+            presentationId=presentation_id, fields="slides(objectId)"
+        ).execute()
+        slide_ids = [slide.get("objectId") for slide in presentation.get("slides", [])]
+        if slide_id not in slide_ids:
+            raise HTTPException(status_code=404, detail="The requested slide was not found.")
+        response = slides_service.presentations().batchUpdate(
+            presentationId=presentation_id,
+            body={"requests": [{"duplicateObject": {"objectId": slide_id}}]},
+        ).execute()
+        duplicate_id = response.get("replies", [{}])[0].get("duplicateObject", {}).get("objectId")
+        result = {
+            "tool": "google_slides.duplicate_slide",
+            "presentation_id": presentation_id,
+            "presentation_title": metadata.get("name"),
+            "source_slide_id": slide_id,
+            "new_slide_id": duplicate_id,
+            "status": "duplicated",
+            "url": "https://docs.google.com/presentation/d/" + presentation_id + "/edit",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE SLIDES DUPLICATE ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Slide duplication failed. Check slide ID and presentation permissions.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-slides/delete-slide",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_slides_delete_slide(
+    task_id: int,
+    request: AgentDeleteSlideRequest,
+    db: Session = Depends(get_database),
+):
+    presentation_id = request.presentation_id.strip()
+    slide_id = request.slide_id.strip()
+    if not presentation_id or len(presentation_id) > 255 or not slide_id or len(slide_id) > 255:
+        raise HTTPException(status_code=400, detail="Valid presentation and slide IDs are required.")
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, drive_service = get_google_connection(db)
+        metadata = drive_service.files().get(fileId=presentation_id, fields="id,name,mimeType").execute()
+        if metadata.get("mimeType") != "application/vnd.google-apps.presentation":
+            raise HTTPException(status_code=415, detail="The selected file is not a Google Slides presentation.")
+        credentials = Credentials.from_authorized_user_info(json.loads(connection.credentials_json), scopes=GOOGLE_SCOPES)
+        if credentials.expired and credentials.refresh_token:
+            credentials.refresh(GoogleRequest())
+            connection.credentials_json = credentials.to_json()
+        slides_service = build("slides", "v1", credentials=credentials, cache_discovery=False)
+        presentation = slides_service.presentations().get(
+            presentationId=presentation_id, fields="slides(objectId)"
+        ).execute()
+        slide_ids = [slide.get("objectId") for slide in presentation.get("slides", [])]
+        if slide_id not in slide_ids:
+            raise HTTPException(status_code=404, detail="The requested slide was not found.")
+        if len(slide_ids) <= 1:
+            raise HTTPException(status_code=409, detail="Cannot delete the only remaining slide in a presentation.")
+        slides_service.presentations().batchUpdate(
+            presentationId=presentation_id,
+            body={"requests": [{"deleteObject": {"objectId": slide_id}}]},
+        ).execute()
+        result = {
+            "tool": "google_slides.delete_slide",
+            "presentation_id": presentation_id,
+            "presentation_title": metadata.get("name"),
+            "deleted_slide_id": slide_id,
+            "remaining_slides": len(slide_ids) - 1,
+            "status": "deleted",
+            "url": "https://docs.google.com/presentation/d/" + presentation_id + "/edit",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE SLIDES DELETE ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Slide deletion failed. Check slide ID and presentation permissions.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-slides/reorder-slide",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_slides_reorder_slide(
+    task_id: int,
+    request: AgentReorderSlideRequest,
+    db: Session = Depends(get_database),
+):
+    presentation_id = request.presentation_id.strip()
+    slide_id = request.slide_id.strip()
+    if not presentation_id or len(presentation_id) > 255 or not slide_id or len(slide_id) > 255:
+        raise HTTPException(status_code=400, detail="Valid presentation and slide IDs are required.")
+    if request.insertion_index < 0:
+        raise HTTPException(status_code=400, detail="Slide insertion index cannot be negative.")
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, drive_service = get_google_connection(db)
+        metadata = drive_service.files().get(fileId=presentation_id, fields="id,name,mimeType").execute()
+        if metadata.get("mimeType") != "application/vnd.google-apps.presentation":
+            raise HTTPException(status_code=415, detail="The selected file is not a Google Slides presentation.")
+        credentials = Credentials.from_authorized_user_info(json.loads(connection.credentials_json), scopes=GOOGLE_SCOPES)
+        if credentials.expired and credentials.refresh_token:
+            credentials.refresh(GoogleRequest())
+            connection.credentials_json = credentials.to_json()
+        slides_service = build("slides", "v1", credentials=credentials, cache_discovery=False)
+        presentation = slides_service.presentations().get(
+            presentationId=presentation_id, fields="slides(objectId)"
+        ).execute()
+        slide_ids = [slide.get("objectId") for slide in presentation.get("slides", [])]
+        if slide_id not in slide_ids:
+            raise HTTPException(status_code=404, detail="The requested slide was not found.")
+        if request.insertion_index >= len(slide_ids):
+            raise HTTPException(status_code=400, detail="Insertion index must be within the current slide count.")
+        slides_service.presentations().batchUpdate(
+            presentationId=presentation_id,
+            body={"requests": [{
+                "updateSlidesPosition": {
+                    "slideObjectIds": [slide_id],
+                    "insertionIndex": request.insertion_index,
+                }
+            }]},
+        ).execute()
+        result = {
+            "tool": "google_slides.reorder_slide",
+            "presentation_id": presentation_id,
+            "presentation_title": metadata.get("name"),
+            "slide_id": slide_id,
+            "new_position": request.insertion_index,
+            "status": "reordered",
+            "url": "https://docs.google.com/presentation/d/" + presentation_id + "/edit",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE SLIDES REORDER ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Slide reordering failed. Check slide ID and presentation permissions.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-slides/set-background",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_slides_set_background(
+    task_id: int,
+    request: AgentSlideBackgroundRequest,
+    db: Session = Depends(get_database),
+):
+    presentation_id = request.presentation_id.strip()
+    slide_id = request.slide_id.strip()
+    if not presentation_id or len(presentation_id) > 255 or not slide_id or len(slide_id) > 255:
+        raise HTTPException(status_code=400, detail="Valid presentation and slide IDs are required.")
+    channels = (request.red, request.green, request.blue)
+    if any(not 0.0 <= channel <= 1.0 for channel in channels):
+        raise HTTPException(status_code=400, detail="RGB color channels must each be between 0 and 1.")
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, drive_service = get_google_connection(db)
+        metadata = drive_service.files().get(fileId=presentation_id, fields="id,name,mimeType").execute()
+        if metadata.get("mimeType") != "application/vnd.google-apps.presentation":
+            raise HTTPException(status_code=415, detail="The selected file is not a Google Slides presentation.")
+        credentials = Credentials.from_authorized_user_info(json.loads(connection.credentials_json), scopes=GOOGLE_SCOPES)
+        if credentials.expired and credentials.refresh_token:
+            credentials.refresh(GoogleRequest())
+            connection.credentials_json = credentials.to_json()
+        slides_service = build("slides", "v1", credentials=credentials, cache_discovery=False)
+        presentation = slides_service.presentations().get(
+            presentationId=presentation_id, fields="slides(objectId)"
+        ).execute()
+        if slide_id not in [slide.get("objectId") for slide in presentation.get("slides", [])]:
+            raise HTTPException(status_code=404, detail="The requested slide was not found.")
+        slides_service.presentations().batchUpdate(
+            presentationId=presentation_id,
+            body={"requests": [{
+                "updatePageProperties": {
+                    "objectId": slide_id,
+                    "pageProperties": {
+                        "pageBackgroundFill": {
+                            "solidFill": {
+                                "color": {"rgbColor": {
+                                    "red": request.red,
+                                    "green": request.green,
+                                    "blue": request.blue,
+                                }}
+                            }
+                        }
+                    },
+                    "fields": "pageBackgroundFill.solidFill.color",
+                }
+            }]},
+        ).execute()
+        result = {
+            "tool": "google_slides.set_slide_background",
+            "presentation_id": presentation_id,
+            "presentation_title": metadata.get("name"),
+            "slide_id": slide_id,
+            "rgb": {"red": request.red, "green": request.green, "blue": request.blue},
+            "status": "updated",
+            "url": "https://docs.google.com/presentation/d/" + presentation_id + "/edit",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE SLIDES BACKGROUND ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Slide background update failed. Check slide ID and presentation permissions.")
