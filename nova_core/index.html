@@ -823,6 +823,11 @@ button:hover {
    <div class="item-meta" id="agentProgressLabel" style="margin-top:6px">0% · No progress loaded</div>
    <div class="output" id="agentPlanOutput" style="min-height:70px">Task plan and step details will appear here.</div>
    <div class="item-meta" id="agentStepList" style="margin-top:10px"></div>
+   <div class="btn-row" style="margin-top:12px">
+    <button class="btn" id="agentNotifyBtn">Enable task notifications</button>
+   </div>
+   <div class="item-meta" id="agentNotifyStatus" style="margin-top:6px">In-app task reports are enabled. Browser notifications are optional.</div>
+   <div class="output" id="agentReportOutput" style="min-height:52px;margin-top:10px">No completion report yet.</div>
   </div>
   <div id="studioPanel" style="display:none;margin-top:18px">
    <div class="panel">
@@ -1438,6 +1443,8 @@ async function loadAgentTask(taskId){
   $("agentProgressFill").style.width = Math.max(0,Math.min(100,Number(progress.progress_percent)||0)) + "%";
   $("agentProgressLabel").textContent = (progress.progress_percent||0) + "% · " +
    (progress.counts?.completed||0) + "/" + (progress.counts?.total||0) + " steps completed";
+  if(progress.phase==="running")startAgentProgressPolling();
+  if(progress.phase==="completed" || progress.phase==="failed")saveAgentCompletionReport(progress,data);
  }catch(error){
   $("agentProgressLabel").textContent = "Progress unavailable: " + error.message;
  }
@@ -1477,6 +1484,7 @@ async function runAgentStepFromUI(){
   setAgentStatus(data.message || "Next step queued. Refresh progress shortly.");
   toast("Next step queued for preparation.");
   await loadAgentTask(agentSelectedTaskId);
+  startAgentProgressPolling();
  }catch(error){setAgentStatus("Could not start next step: " + error.message,true);}
  finally{setAgentBusy(false);if(agentSelectedTask)renderAgentTask(agentSelectedTask);}
 }
@@ -1492,6 +1500,105 @@ async function refreshAgentProgress(){
   await loadAgentTask(agentSelectedTaskId);
  }catch(error){setAgentStatus("Progress refresh failed: " + error.message,true);}
  finally{setAgentBusy(false);if(agentSelectedTask)renderAgentTask(agentSelectedTask);}
+}
+
+let agentPollTimer = null;
+let agentPollBusy = false;
+
+function sendAgentNotification(title, body){
+ if("Notification" in window && Notification.permission === "granted"){
+  try{new Notification(title,{body,tag:"nova-agent-task"});}catch(error){console.warn("Browser notification failed:",error);}
+ }
+ toast(title + " · " + body);
+}
+
+function saveAgentCompletionReport(progress, task){
+ const steps = task.steps || [];
+ const failed = steps.filter(step=>step.status==="failed");
+ const completed = steps.filter(step=>step.status==="completed");
+ const report = {
+  task_id:task.task_id,
+  goal:task.goal,
+  status:task.status,
+  completed_steps:completed.length,
+  failed_steps:failed.length,
+  total_steps:steps.length,
+  steps:steps.map(step=>({step_number:step.step_number,description:step.description,status:step.status,result:step.result||null})),
+  generated_at:new Date().toISOString()
+ };
+ const reports = readStore("nova_agent_completion_reports",[]);
+ const safeReports = Array.isArray(reports)?reports:[];
+ saveStore("nova_agent_completion_reports",[report,...safeReports.filter(item=>item && item.task_id!==report.task_id)].slice(0,30));
+ const lines = [
+  "NOVA TASK REPORT · #" + report.task_id,
+  "Goal: " + report.goal,
+  "Status: " + report.status,
+  "Completed: " + report.completed_steps + "/" + report.total_steps,
+  "Failed: " + report.failed_steps,
+  "",
+  ...steps.map(step=>step.step_number + ". [" + step.status.toUpperCase() + "] " + step.description),
+  "",
+  "Generated: " + new Date(report.generated_at).toLocaleString()
+ ];
+ $("agentReportOutput").textContent = lines.join("\n");
+ return report;
+}
+
+function startAgentProgressPolling(){
+ if(agentPollTimer)clearInterval(agentPollTimer);
+ agentPollTimer = setInterval(pollAgentTaskProgress,4000);
+}
+
+async function pollAgentTaskProgress(){
+ if(agentPollBusy || agentBusy || !agentSelectedTaskId)return;
+ agentPollBusy = true;
+ const taskId = agentSelectedTaskId;
+ try{
+  const progress = await api("/agent/tasks/" + taskId + "/progress");
+  if(taskId !== agentSelectedTaskId)return;
+  $("agentProgressFill").style.width = Math.max(0,Math.min(100,Number(progress.progress_percent)||0)) + "%";
+  $("agentProgressLabel").textContent = (progress.progress_percent||0) + "% · " +
+   (progress.counts?.completed||0) + "/" + (progress.counts?.total||0) + " steps completed · " + progress.phase;
+  if(progress.phase==="completed" || progress.phase==="failed"){
+   const task = await api("/agent/tasks/" + taskId);
+   if(taskId !== agentSelectedTaskId)return;
+   renderAgentTask(task);
+   const report = saveAgentCompletionReport(progress,task);
+   const reportKey = "nova_agent_notified_" + taskId;
+   if(readStore(reportKey,null)!==task.status){
+    saveStore(reportKey,task.status);
+    const body = task.status==="completed"
+     ? "All " + report.completed_steps + " task steps completed."
+     : report.failed_steps + " step(s) failed. Open the task report to review.";
+    sendAgentNotification("NOVA task " + task.status,body);
+   }
+   if(agentPollTimer){clearInterval(agentPollTimer);agentPollTimer=null;}
+   try{await refreshAgentTasks();}catch(error){console.warn("Agent task list refresh failed:",error);}
+  }else if(progress.phase==="running"){
+   const task = await api("/agent/tasks/" + taskId);
+   if(taskId === agentSelectedTaskId)renderAgentTask(task);
+  }
+ }catch(error){
+  console.warn("NOVA agent progress poll failed:",error);
+ }finally{
+  agentPollBusy = false;
+ }
+}
+
+async function enableAgentNotifications(){
+ if(!("Notification" in window)){
+  $("agentNotifyStatus").textContent="This browser does not support system notifications. In-app reports remain available.";
+  return;
+ }
+ try{
+  const permission = await Notification.requestPermission();
+  $("agentNotifyStatus").textContent = permission==="granted"
+   ? "Browser notifications enabled."
+   : "Browser notifications were not enabled. In-app reports remain available.";
+  if(permission==="granted")sendAgentNotification("NOVA notifications enabled","Task completion and failure alerts are ready.");
+ }catch(error){
+  $("agentNotifyStatus").textContent="Could not enable browser notifications: " + error.message;
+ }
 }
 
 async function retryAgentStepFromUI(){
@@ -1521,6 +1628,7 @@ $("agentApproveBtn").addEventListener("click",approveAgentTaskFromUI);
 $("agentRunBtn").addEventListener("click",runAgentStepFromUI);
 $("agentProgressBtn").addEventListener("click",refreshAgentProgress);
 $("agentRetryBtn").addEventListener("click",retryAgentStepFromUI);
+$("agentNotifyBtn").addEventListener("click",enableAgentNotifications);
 
 /* =========================================================
    GOOGLE DRIVE
