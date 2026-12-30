@@ -64,11 +64,25 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        val clearRemote = Button(this).apply {
+            text = "Clear frame stored by NOVA"
+            setOnClickListener {
+                isEnabled = false
+                io.execute {
+                    try {
+                        val result = NovaApiClient.clearRemoteFrame()
+                        runOnUiThread { status.text = "NOVA frame storage: " + result; isEnabled = true }
+                    } catch (error: Exception) {
+                        runOnUiThread { status.text = error.message ?: "Could not clear frame."; isEnabled = true }
+                    }
+                }
+            }
+        }
         val stop = Button(this).apply { text = "Stop screen capture"; setOnClickListener {
             startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
             status.text = "Screen capture stopped."
         } }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(stop) }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(clearRemote); addView(stop) }
         setContentView(layout)
     }
 
