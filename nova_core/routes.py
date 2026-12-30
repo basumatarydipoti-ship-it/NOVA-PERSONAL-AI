@@ -32,6 +32,7 @@ from google_auth_oauthlib.flow import Flow
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseUpload, MediaIoBaseDownload
 from pypdf import PdfReader
+from pywebpush import webpush, WebPushException
 
 from sqlalchemy import (
     create_engine,
@@ -217,6 +218,21 @@ class AgentExecutionJob(Base):
     )
     completed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+
+
+class PushSubscription(Base):
+    __tablename__ = "nova_push_subscriptions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    owner_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    endpoint: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    p256dh: Mapped[str] = mapped_column(String(255), nullable=False)
+    auth: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
     )
 
 
@@ -2243,6 +2259,82 @@ def hello():
         "message": "Hello Master!",
         "status": "ready",
     }
+
+
+# ==========================================
+# WEB PUSH NOTIFICATIONS
+# ==========================================
+
+class PushSubscriptionRequest(BaseModel):
+    endpoint: str
+    keys: dict
+
+
+@router.get("/push/public-key", dependencies=[Depends(verify_session)])
+def get_push_public_key():
+    public_key = os.getenv("NOVA_VAPID_PUBLIC_KEY", "").strip()
+    if not public_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Push notifications are not configured yet.",
+        )
+    return {"public_key": public_key}
+
+
+@router.post("/push/subscribe", dependencies=[Depends(verify_session)])
+def save_push_subscription(
+    request: PushSubscriptionRequest,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    endpoint = request.endpoint.strip()
+    keys = request.keys or {}
+    p256dh = str(keys.get("p256dh", "")).strip()
+    auth_key = str(keys.get("auth", "")).strip()
+
+    if not endpoint.startswith("https://") or len(endpoint) > 4096:
+        raise HTTPException(status_code=400, detail="Invalid push endpoint.")
+    if not p256dh or not auth_key or len(p256dh) > 255 or len(auth_key) > 255:
+        raise HTTPException(status_code=400, detail="Invalid push encryption keys.")
+
+    record = db.scalar(
+        select(PushSubscription).where(PushSubscription.endpoint == endpoint)
+    )
+    if record is None:
+        record = PushSubscription(
+            owner_id=owner_id,
+            endpoint=endpoint,
+            p256dh=p256dh,
+            auth=auth_key,
+        )
+        db.add(record)
+    else:
+        record.owner_id = owner_id
+        record.p256dh = p256dh
+        record.auth = auth_key
+        record.created_at = datetime.now(timezone.utc)
+
+    db.commit()
+    return {"status": "subscribed"}
+
+
+@router.delete("/push/subscribe", dependencies=[Depends(verify_session)])
+def remove_push_subscription(
+    request: PushSubscriptionRequest,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    endpoint = request.endpoint.strip()
+    record = db.scalar(
+        select(PushSubscription).where(
+            PushSubscription.endpoint == endpoint,
+            PushSubscription.owner_id == owner_id,
+        )
+    )
+    if record is not None:
+        db.delete(record)
+        db.commit()
+    return {"status": "unsubscribed"}
 
 
 # ==========================================
