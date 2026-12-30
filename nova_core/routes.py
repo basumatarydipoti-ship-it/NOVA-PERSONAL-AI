@@ -2757,6 +2757,16 @@ def get_agent_task(
                 "description": step.description,
                 "status": step.status,
                 "result": step.result,
+                "action_proposal": (
+                    json.loads(step.result[len("ACTION_PROPOSAL:"):])
+                    if step.result and step.result.startswith("ACTION_PROPOSAL:")
+                    else None
+                ),
+                "execution_receipt": (
+                    json.loads(step.result[len("ACTION_EXECUTION:"):])
+                    if step.result and step.result.startswith("ACTION_EXECUTION:")
+                    else None
+                ),
             }
             for step in steps
         ],
@@ -8070,6 +8080,29 @@ def _run_agent_step_in_background(task_id: int, owner_id: str):
     worker_db = SessionLocal()
     started_step_id = None
     try:
+        active_step = worker_db.scalar(
+            select(AgentTaskStep)
+            .join(AgentTask, AgentTask.id == AgentTaskStep.task_id)
+            .where(
+                AgentTaskStep.task_id == task_id,
+                AgentTaskStep.status == "running",
+                AgentTask.owner_id == owner_id,
+            )
+            .with_for_update()
+        )
+        if active_step is not None:
+            started_step_id = active_step.id
+            if active_step.result:
+                return {
+                    "task_id": task_id,
+                    "step_id": active_step.id,
+                    "proposal_pending": active_step.result.startswith("ACTION_PROPOSAL:"),
+                    "resumed_existing_step": True,
+                    "external_action_executed": False,
+                }
+            return prepare_agent_step_action(
+                task_id, active_step.id, owner_id=owner_id, db=worker_db
+            )
         started = start_next_agent_step(task_id, owner_id=owner_id, db=worker_db)
         started_step_id = started.get("step_id")
         return prepare_agent_step_action(
@@ -8237,6 +8270,168 @@ def queue_next_agent_step_background(
         "external_action_executed": False,
         "approval_required": True,
         "message": "NOVA saved the job. A background worker will prepare the next step.",
+    }
+
+
+@router.get(
+    "/agent/jobs",
+    dependencies=[Depends(verify_session)],
+)
+def list_agent_execution_jobs(
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    jobs = db.scalars(
+        select(AgentExecutionJob)
+        .where(AgentExecutionJob.owner_id == owner_id)
+        .order_by(AgentExecutionJob.created_at.desc())
+        .limit(100)
+    ).all()
+    return {
+        "jobs": [
+            {
+                "job_id": job.id,
+                "task_id": job.task_id,
+                "status": job.status,
+                "attempts": job.attempts,
+                "last_error": job.last_error,
+                "created_at": job.created_at.isoformat(),
+                "started_at": job.started_at.isoformat() if job.started_at else None,
+                "completed_at": job.completed_at.isoformat() if job.completed_at else None,
+            }
+            for job in jobs
+        ]
+    }
+
+
+@router.post(
+    "/agent/jobs/{job_id}/cancel",
+    dependencies=[Depends(verify_session)],
+)
+def cancel_agent_execution_job(
+    job_id: int,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    job = db.scalar(
+        select(AgentExecutionJob)
+        .where(
+            AgentExecutionJob.id == job_id,
+            AgentExecutionJob.owner_id == owner_id,
+        )
+        .with_for_update()
+    )
+    if job is None:
+        raise HTTPException(status_code=404, detail="Agent job not found.")
+    if job.status != "queued":
+        raise HTTPException(
+            status_code=409,
+            detail="Only queued jobs can be cancelled. A running job may already be preparing its step.",
+        )
+    job.status = "cancelled"
+    job.completed_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"job_id": job.id, "status": job.status, "cancelled": True}
+
+
+@router.post(
+    "/agent/jobs/{job_id}/retry",
+    status_code=202,
+    dependencies=[Depends(verify_session)],
+)
+def retry_agent_execution_job(
+    job_id: int,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    previous = db.scalar(
+        select(AgentExecutionJob).where(
+            AgentExecutionJob.id == job_id,
+            AgentExecutionJob.owner_id == owner_id,
+        )
+    )
+    if previous is None:
+        raise HTTPException(status_code=404, detail="Agent job not found.")
+    if previous.status != "failed":
+        raise HTTPException(status_code=409, detail="Only failed jobs can be retried.")
+    task = _get_agent_task_for_owner(db, previous.task_id, owner_id)
+    if task.status not in ("approved", "running", "failed"):
+        raise HTTPException(status_code=409, detail="Task is not in a retryable state.")
+    if task.status == "failed":
+        raise HTTPException(
+            status_code=409,
+            detail="Retry the failed task step first, then queue a new job.",
+        )
+    retry_job = AgentExecutionJob(
+        task_id=previous.task_id,
+        owner_id=owner_id,
+        status="queued",
+        attempts=0,
+    )
+    db.add(retry_job)
+    db.commit()
+    db.refresh(retry_job)
+    return {
+        "job_id": retry_job.id,
+        "retry_of_job_id": previous.id,
+        "status": retry_job.status,
+        "queued": True,
+        "external_action_executed": False,
+    }
+
+
+@router.get(
+    "/agent/tasks/{task_id}/steps/{step_id}/verify",
+    dependencies=[Depends(verify_session)],
+)
+def verify_agent_step_execution(
+    task_id: int,
+    step_id: int,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    _get_agent_task_for_owner(db, task_id, owner_id)
+    step = db.scalar(
+        select(AgentTaskStep).where(
+            AgentTaskStep.id == step_id,
+            AgentTaskStep.task_id == task_id,
+        )
+    )
+    if step is None:
+        raise HTTPException(status_code=404, detail="Task step not found.")
+    raw = step.result or ""
+    if not raw.startswith("ACTION_EXECUTION:"):
+        return {
+            "task_id": task_id,
+            "step_id": step_id,
+            "verified": False,
+            "step_status": step.status,
+            "message": "No completed action receipt is stored for this step.",
+        }
+    try:
+        receipt = json.loads(raw[len("ACTION_EXECUTION:"):])
+    except Exception:
+        raise HTTPException(status_code=409, detail="Execution receipt is malformed.")
+    verified = (
+        receipt.get("status") == "executed"
+        and receipt.get("tool_key") is not None
+        and receipt.get("proposal_hash") is not None
+        and step.status == "completed"
+    )
+    return {
+        "task_id": task_id,
+        "step_id": step_id,
+        "verified": verified,
+        "verification_type": "stored_execution_receipt",
+        "step_status": step.status,
+        "tool_key": receipt.get("tool_key"),
+        "executed_at": receipt.get("executed_at"),
+        "result": receipt.get("result"),
+        "message": (
+            "Execution receipt and completed step state match."
+            if verified else
+            "Execution receipt and step state do not match."
+        ),
     }
 
 
