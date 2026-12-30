@@ -26,7 +26,7 @@ Screen capture starts only after the user presses **Start screen capture** and a
 
 ## Not implemented yet
 
-Automatic visual element recognition, NOVA-selected actions, app launching/switching, task orchestration, voice commands, and automated recovery are future milestones. Do not treat this scaffold as full phone control.
+Automatic visual element recognition, NOVA-selected actions, autonomous app launching/switching, task orchestration, voice commands, and automated recovery are future milestones. Do not treat this scaffold as full phone control.
 
 
 ## Explicit tap control
@@ -47,3 +47,8 @@ The companion app can prepare a one-time **TYPE** notification containing text e
 ## Android navigation controls
 
 Three manual navigation buttons are available: **Android Back**, **Android Home**, and **Android Recent Apps**. Each invokes the matching Android AccessibilityService global action only after the user presses its button. The NOVA Accessibility Service must be enabled by the device owner. Home and Recent Apps can move the companion app out of view; reopen NOVA Screen Control to continue. These controls do not yet let NOVA autonomously decide when to navigate.
+
+
+## Opening and switching apps
+
+The companion app has an **Open installed app** control. Enter the Android package name (for example, `com.android.chrome`) and press the button; NOVA checks for a launchable installed app and opens its launcher activity. The **Android Recent Apps** navigation button opens Android's system app switcher so the device owner can choose another running app. App launching and switching are currently manual controls; NOVA does not yet choose apps autonomously.
