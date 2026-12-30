@@ -867,45 +867,79 @@ def extract_and_save_memories(
         print("NOVA MEMORY: Background configuration missing.")
         return 0
 
-    prompt = f"""
-Identify important long-term memories from this conversation.
+    with SessionLocal() as db:
+        # Give the extractor existing memories so it can distinguish a new
+        # fact from a correction to something NOVA already knows.
+        existing_records = db.scalars(
+            select(Memory).order_by(desc(Memory.id)).limit(100)
+        ).all()
 
-USER MESSAGE:
+        existing_by_id = {
+            item.id: item for item in existing_records
+        }
+
+        existing_context = [
+            {
+                "id": item.id,
+                "category": item.category,
+                "content": item.content[:700],
+            }
+            for item in existing_records
+        ]
+
+        prompt = f"""
+You maintain NOVA's long-term memory database.
+
+CURRENT USER MESSAGE:
 {user_message}
 
 NOVA REPLY:
 {assistant_reply}
 
-Save useful information likely to matter in future chats.
+EXISTING SAVED MEMORIES (newest first):
+{json.dumps(existing_context, ensure_ascii=False)}
 
-Prioritize:
-- Stable user preferences.
-- Important personal context voluntarily shared.
-- Ongoing projects and technical details.
-- Business plans and important decisions.
-- Long-term goals.
-- Explicit requests to remember something.
+Extract only useful, durable information that the user actually stated.
+Choose an operation for each extracted fact:
 
-Do not save:
-- Passwords, API keys, tokens or secrets.
-- Temporary questions or greetings.
-- Speculation.
-- Sensitive health information.
-- Information the user asked not to remember.
+- "add": genuinely new durable information not already represented.
+- "update": the user clearly corrected, replaced, or explicitly changed
+  an existing fact. Set memory_id to the exact ID of the old memory.
+- "ignore": duplicate, uncertain, temporary, or not worth saving.
 
-Return ONLY valid JSON:
+IMPORTANT MEMORY RULES:
+- Never infer a correction just because a new message mentions a different
+  detail. Update only when the user clearly says the old fact is wrong,
+  outdated, replaced, or explicitly changed.
+- For an update, target only the single existing memory that describes
+  the same fact. Preserve unrelated details and context.
+- Never update a memory based only on NOVA's own assumption or suggestion.
+- Do not create duplicate memories when an existing record already says it.
+- Do not delete memories.
+- Do not save passwords, API keys, tokens, secrets, speculation,
+  temporary questions, greetings, or sensitive health information.
+- Respect any request not to remember information.
+- Maximum 5 operations. Keep each content concise and factual.
+
+Return ONLY valid JSON in this exact shape:
 [
   {{
+    "action": "add",
+    "memory_id": null,
     "category": "project",
     "content": "The user is building NOVA..."
+  }},
+  {{
+    "action": "update",
+    "memory_id": 123,
+    "category": "preference",
+    "content": "The user's corrected preference is..."
   }}
 ]
 
 If nothing is worth saving, return [].
-Maximum 5 memories.
 """
 
-    with SessionLocal() as db:
         for attempt in range(MAX_GEMINI_ATTEMPTS):
             try:
                 with genai.Client(api_key=api_key) as client:
@@ -913,71 +947,105 @@ Maximum 5 memories.
                         model=GEMINI_MODEL,
                         contents=prompt,
                         config=types.GenerateContentConfig(
-                            max_output_tokens=1000,
+                            max_output_tokens=1400,
                             response_mime_type="application/json",
                         ),
                     )
 
                 raw = response.text or "[]"
-
                 raw = re.sub(
                     r"^```(?:json)?\s*|\s*```$",
                     "",
                     raw.strip(),
                 )
-
                 extracted = json.loads(raw)
 
                 if not isinstance(extracted, list):
-                    raise ValueError("Invalid memory format.")
+                    raise ValueError("Invalid memory operation format.")
 
-                saved_count = 0
+                added_count = 0
+                updated_count = 0
 
                 for item in extracted[:5]:
                     if not isinstance(item, dict):
                         continue
 
+                    action = item.get("action")
                     category = str(
                         item.get("category", "general")
-                    ).strip()[:100]
+                    ).strip()[:100] or "general"
+                    content = item.get("content")
 
-                    content = str(
-                        item.get("content", "")
-                    ).strip()
+                    if (
+                        action not in ("add", "update", "ignore")
+                        or not isinstance(content, str)
+                    ):
+                        continue
 
+                    content = content.strip()
                     if not content or len(content) > 2000:
                         continue
 
-                    existing = db.scalars(
+                    if action == "ignore":
+                        continue
+
+                    normalized_content = " ".join(
+                        content.casefold().split()
+                    )
+
+                    # Avoid duplicate records, including differences in
+                    # capitalization or whitespace.
+                    duplicate = db.scalars(
                         select(Memory).where(
-                            Memory.content == content
+                            Memory.content.ilike(content)
                         )
                     ).first()
 
-                    if existing:
+                    if duplicate:
+                        continue
+
+                    if action == "update":
+                        memory_id = item.get("memory_id")
+                        if (
+                            isinstance(memory_id, bool)
+                            or not isinstance(memory_id, int)
+                            or memory_id not in existing_by_id
+                        ):
+                            continue
+
+                        target = existing_by_id[memory_id]
+                        target_normalized = " ".join(
+                            target.content.casefold().split()
+                        )
+
+                        if target_normalized == normalized_content:
+                            continue
+
+                        # Update only the exact existing record selected
+                        # from the context supplied to the extractor.
+                        target.category = category
+                        target.content = content
+                        updated_count += 1
                         continue
 
                     db.add(
                         Memory(
-                            category=category or "general",
+                            category=category,
                             content=content,
                         )
                     )
-
-                    saved_count += 1
+                    added_count += 1
 
                 db.commit()
 
                 print(
-                    f"NOVA MEMORY: Background extraction completed. "
-                    f"Saved {saved_count} memories."
+                    "NOVA MEMORY: Memory maintenance completed. "
+                    f"Added {added_count}, updated {updated_count}."
                 )
-
-                return saved_count
+                return added_count + updated_count
 
             except Exception as exc:
                 db.rollback()
-
                 print(
                     f"NOVA MEMORY ERROR attempt "
                     f"{attempt + 1}/{MAX_GEMINI_ATTEMPTS}:",
