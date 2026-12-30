@@ -26,7 +26,7 @@ Screen capture starts only after the user presses **Start screen capture** and a
 
 ## Not implemented yet
 
-Automatic visual element recognition, NOVA-selected actions, autonomous app launching/switching, task orchestration, voice commands, and automated recovery are future milestones. Do not treat this scaffold as full phone control.
+Automatic visual element recognition, NOVA-selected actions, autonomous app launching/switching, AI-planned task orchestration, voice commands, and automated recovery are future milestones. Do not treat this scaffold as full phone control.
 
 
 ## Explicit tap control
@@ -52,3 +52,19 @@ Three manual navigation buttons are available: **Android Back**, **Android Home*
 ## Opening and switching apps
 
 The companion app has an **Open installed app** control. Enter the Android package name (for example, `com.android.chrome`) and press the button; NOVA checks for a launchable installed app and opens its launcher activity. The **Android Recent Apps** navigation button opens Android's system app switcher so the device owner can choose another running app. App launching and switching are currently manual controls; NOVA does not yet choose apps autonomously.
+
+
+## Multi-step task sequences
+
+The companion app includes a local task-sequence runner. The device owner writes a sequence and presses **Run task sequence**; **Stop task sequence** cancels it. Sequences are limited to 20 commands and run in order, stopping on the first failed action.
+
+Supported commands (one per line):
+
+- `OPEN com.android.chrome` — open an installed app by package name.
+- `WAIT 1200` — wait 1200 milliseconds (100–10000 allowed).
+- `TAP 500 900` — tap screen pixel coordinates.
+- `SWIPE 500 1200 500 400 450` — swipe from X/Y to X/Y for 450 milliseconds.
+- `TYPE hello there` — set text in the currently focused editable field.
+- `BACK`, `HOME`, `RECENTS` — Android global navigation actions.
+
+The NOVA Accessibility Service must be enabled for the task runner. Coordinates must match the device display. A text field must already be focused before a **TYPE** command. This is a user-authored, user-started local sequence, not autonomous AI planning; inspect every command before running it and do not include passwords or sensitive data.
