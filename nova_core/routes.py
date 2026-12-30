@@ -2196,6 +2196,53 @@ def get_agent_task(
     }
 
 
+@router.post(
+    "/agent/tasks/{task_id}/approve",
+    dependencies=[Depends(verify_session)],
+)
+def approve_agent_task(
+    task_id: int,
+    db: Session = Depends(get_database),
+):
+    task = db.get(AgentTask, task_id)
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Agent task not found.",
+        )
+
+    if task.status != "planned":
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Only tasks with planned status can be approved. "
+                f"Current status: {task.status}."
+            ),
+        )
+
+    task.status = "approved"
+    try:
+        db.commit()
+        db.refresh(task)
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT APPROVAL ERROR:", repr(exc))
+        raise HTTPException(
+            status_code=503,
+            detail="NOVA could not save task approval.",
+        )
+
+    return {
+        "task_id": task.id,
+        "status": task.status,
+        "approved": True,
+        "executed": False,
+        "message": (
+            "Approval recorded. No task steps have been executed."
+        ),
+    }
+
+
 # ==========================================
 # MAIN CHAT
 # ==========================================
