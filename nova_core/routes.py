@@ -367,6 +367,33 @@ class AgentDriveExportRequest(BaseModel):
     file_id: str
     export_mime_type: str = "application/pdf"
 
+
+class AgentReplaceDocBodyRequest(BaseModel):
+    document_id: str
+    content: str
+
+
+class AgentReadSheetRangeRequest(BaseModel):
+    spreadsheet_id: str
+    range: str
+
+
+class AgentAddWorksheetRequest(BaseModel):
+    spreadsheet_id: str
+    title: str
+
+
+class AgentRenameWorksheetRequest(BaseModel):
+    spreadsheet_id: str
+    current_title: str
+    new_title: str
+
+
+class AgentAppendSheetRowsRequest(BaseModel):
+    spreadsheet_id: str
+    sheet_name: str
+    values: list[list[str]]
+
 # ==========================================
 # CONFIGURATION
 # ==========================================
@@ -5518,3 +5545,350 @@ def agent_google_drive_export(
         db.rollback()
         print("NOVA AGENT WORKSPACE EXPORT ERROR:", repr(exc))
         raise HTTPException(status_code=502, detail="Google Workspace export failed. Check file type and permissions.")
+
+
+# ==========================================
+# AUTONOMOUS AGENT: DOCS AND SHEETS OPERATIONS
+# ==========================================
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-docs/replace-body",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_docs_replace_body(
+    task_id: int,
+    request: AgentReplaceDocBodyRequest,
+    db: Session = Depends(get_database),
+):
+    document_id = request.document_id.strip()
+    content = request.content
+    if not document_id or len(document_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid Google Docs document ID is required.")
+    if not content or len(content) > 20000:
+        raise HTTPException(status_code=400, detail="Replacement text must contain 1 to 20,000 characters.")
+
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, drive_service = get_google_connection(db)
+        metadata = drive_service.files().get(
+            fileId=document_id, fields="id,name,mimeType"
+        ).execute()
+        if metadata.get("mimeType") != "application/vnd.google-apps.document":
+            raise HTTPException(status_code=415, detail="The selected file is not a native Google Doc.")
+
+        credentials = Credentials.from_authorized_user_info(
+            json.loads(connection.credentials_json), scopes=GOOGLE_SCOPES
+        )
+        if credentials.expired and credentials.refresh_token:
+            credentials.refresh(GoogleRequest())
+            connection.credentials_json = credentials.to_json()
+        docs_service = build("docs", "v1", credentials=credentials, cache_discovery=False)
+        document = docs_service.documents().get(documentId=document_id).execute()
+        body_content = document.get("body", {}).get("content", [])
+        if any(not element.get("paragraph") for element in body_content):
+            raise HTTPException(
+                status_code=415,
+                detail="Safe full replacement currently supports text-only document bodies, not tables or other structured elements.",
+            )
+        end_index = max((element.get("endIndex", 1) for element in body_content), default=1)
+        requests = []
+        if end_index > 2:
+            requests.append({"deleteContentRange": {
+                "range": {"startIndex": 1, "endIndex": end_index - 1}
+            }})
+        requests.append({"insertText": {
+            "location": {"index": 1}, "text": content
+        }})
+        docs_service.documents().batchUpdate(
+            documentId=document_id, body={"requests": requests}
+        ).execute()
+
+        url = "https://docs.google.com/document/d/" + document_id + "/edit"
+        result = {
+            "tool": "google_docs.replace_body",
+            "document_id": document_id,
+            "title": metadata.get("name"),
+            "url": url,
+            "characters_written": len(content),
+            "status": "replaced",
+            "scope": "text-only document body",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE DOC REPLACE ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Google Doc replacement failed. Check document permissions and structure.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-sheets/read-range",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_sheets_read_range(
+    task_id: int,
+    request: AgentReadSheetRangeRequest,
+    db: Session = Depends(get_database),
+):
+    spreadsheet_id = request.spreadsheet_id.strip()
+    cell_range = request.range.strip()
+    if not spreadsheet_id or len(spreadsheet_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid spreadsheet ID is required.")
+    if (
+        not cell_range or len(cell_range) > 200
+        or not re.fullmatch(
+            r"(?:'[^']{1,100}'|[A-Za-z0-9_]{1,100})!?"
+            r"\$?[A-Z]{1,3}\$?[1-9][0-9]*"
+            r"(?::\$?[A-Z]{1,3}\$?[1-9][0-9]*)?",
+            cell_range,
+        )
+    ):
+        raise HTTPException(status_code=400, detail="Use a bounded A1 range, such as Sales!A1:D30.")
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, drive_service = get_google_connection(db)
+        metadata = drive_service.files().get(
+            fileId=spreadsheet_id, fields="id,name,mimeType"
+        ).execute()
+        if metadata.get("mimeType") != "application/vnd.google-apps.spreadsheet":
+            raise HTTPException(status_code=415, detail="The selected file is not a native Google Sheets spreadsheet.")
+        credentials = Credentials.from_authorized_user_info(
+            json.loads(connection.credentials_json), scopes=GOOGLE_SCOPES
+        )
+        if credentials.expired and credentials.refresh_token:
+            credentials.refresh(GoogleRequest())
+            connection.credentials_json = credentials.to_json()
+        sheets_service = build("sheets", "v4", credentials=credentials, cache_discovery=False)
+        response = sheets_service.spreadsheets().values().get(
+            spreadsheetId=spreadsheet_id, range=cell_range
+        ).execute()
+        values = response.get("values", [])
+        cell_count = sum(len(row) for row in values)
+        if cell_count > 5000:
+            raise HTTPException(status_code=413, detail="Read range exceeds the 5,000-cell agent limit.")
+        result = {
+            "tool": "google_sheets.read_range",
+            "spreadsheet_id": spreadsheet_id,
+            "title": metadata.get("name"),
+            "range": response.get("range", cell_range),
+            "values": values,
+            "rows": len(values),
+            "cells": cell_count,
+            "status": "read",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)[:30000]
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "read_only": True, "files_modified": False}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE SHEETS RANGE READ ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Google Sheets range read failed. Check spreadsheet permissions and range.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-sheets/add-worksheet",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_sheets_add_worksheet(
+    task_id: int,
+    request: AgentAddWorksheetRequest,
+    db: Session = Depends(get_database),
+):
+    spreadsheet_id = request.spreadsheet_id.strip()
+    title = request.title.strip()
+    if not spreadsheet_id or len(spreadsheet_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid spreadsheet ID is required.")
+    if not title or len(title) > 100 or any(ch in title for ch in "[]:*?/\\"):
+        raise HTTPException(status_code=400, detail="Worksheet title must contain 1 to 100 characters and cannot contain []:*?/\\.")
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, drive_service = get_google_connection(db)
+        metadata = drive_service.files().get(
+            fileId=spreadsheet_id, fields="id,name,mimeType"
+        ).execute()
+        if metadata.get("mimeType") != "application/vnd.google-apps.spreadsheet":
+            raise HTTPException(status_code=415, detail="The selected file is not a native Google Sheets spreadsheet.")
+        credentials = Credentials.from_authorized_user_info(
+            json.loads(connection.credentials_json), scopes=GOOGLE_SCOPES
+        )
+        if credentials.expired and credentials.refresh_token:
+            credentials.refresh(GoogleRequest())
+            connection.credentials_json = credentials.to_json()
+        sheets_service = build("sheets", "v4", credentials=credentials, cache_discovery=False)
+        response = sheets_service.spreadsheets().batchUpdate(
+            spreadsheetId=spreadsheet_id,
+            body={"requests": [{"addSheet": {"properties": {"title": title}}}]},
+        ).execute()
+        properties = response.get("replies", [{}])[0].get("addSheet", {}).get("properties", {})
+        result = {
+            "tool": "google_sheets.add_worksheet",
+            "spreadsheet_id": spreadsheet_id,
+            "spreadsheet_title": metadata.get("name"),
+            "worksheet_title": properties.get("title", title),
+            "sheet_id": properties.get("sheetId"),
+            "url": "https://docs.google.com/spreadsheets/d/" + spreadsheet_id + "/edit",
+            "status": "created",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE SHEETS ADD TAB ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Adding a worksheet failed. Check spreadsheet permissions and title uniqueness.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-sheets/rename-worksheet",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_sheets_rename_worksheet(
+    task_id: int,
+    request: AgentRenameWorksheetRequest,
+    db: Session = Depends(get_database),
+):
+    spreadsheet_id = request.spreadsheet_id.strip()
+    old_title = request.current_title.strip()
+    new_title = request.new_title.strip()
+    if not spreadsheet_id or len(spreadsheet_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid spreadsheet ID is required.")
+    if not old_title or len(old_title) > 100:
+        raise HTTPException(status_code=400, detail="Current worksheet title is required.")
+    if not new_title or len(new_title) > 100 or any(ch in new_title for ch in "[]:*?/\\"):
+        raise HTTPException(status_code=400, detail="New worksheet title must contain 1 to 100 characters and cannot contain []:*?/\\.")
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, drive_service = get_google_connection(db)
+        metadata = drive_service.files().get(
+            fileId=spreadsheet_id, fields="id,name,mimeType"
+        ).execute()
+        if metadata.get("mimeType") != "application/vnd.google-apps.spreadsheet":
+            raise HTTPException(status_code=415, detail="The selected file is not a native Google Sheets spreadsheet.")
+        credentials = Credentials.from_authorized_user_info(
+            json.loads(connection.credentials_json), scopes=GOOGLE_SCOPES
+        )
+        if credentials.expired and credentials.refresh_token:
+            credentials.refresh(GoogleRequest())
+            connection.credentials_json = credentials.to_json()
+        sheets_service = build("sheets", "v4", credentials=credentials, cache_discovery=False)
+        spreadsheet = sheets_service.spreadsheets().get(
+            spreadsheetId=spreadsheet_id, fields="sheets.properties"
+        ).execute()
+        target = next(
+            (sheet.get("properties", {}) for sheet in spreadsheet.get("sheets", [])
+             if sheet.get("properties", {}).get("title") == old_title),
+            None,
+        )
+        if not target or target.get("sheetId") is None:
+            raise HTTPException(status_code=404, detail="The requested worksheet was not found.")
+        sheets_service.spreadsheets().batchUpdate(
+            spreadsheetId=spreadsheet_id,
+            body={"requests": [{
+                "updateSheetProperties": {
+                    "properties": {"sheetId": target["sheetId"], "title": new_title},
+                    "fields": "title",
+                }
+            }]},
+        ).execute()
+        result = {
+            "tool": "google_sheets.rename_worksheet",
+            "spreadsheet_id": spreadsheet_id,
+            "spreadsheet_title": metadata.get("name"),
+            "previous_title": old_title,
+            "worksheet_title": new_title,
+            "sheet_id": target["sheetId"],
+            "status": "renamed",
+            "url": "https://docs.google.com/spreadsheets/d/" + spreadsheet_id + "/edit",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE SHEETS RENAME TAB ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Worksheet rename failed. Check spreadsheet permissions and title uniqueness.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-sheets/append-rows",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_sheets_append_rows(
+    task_id: int,
+    request: AgentAppendSheetRowsRequest,
+    db: Session = Depends(get_database),
+):
+    spreadsheet_id = request.spreadsheet_id.strip()
+    sheet_name = request.sheet_name.strip()
+    values = request.values
+    if not spreadsheet_id or len(spreadsheet_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid spreadsheet ID is required.")
+    if not sheet_name or len(sheet_name) > 100:
+        raise HTTPException(status_code=400, detail="A valid worksheet title is required.")
+    if not values or len(values) > 200 or any(
+        not isinstance(row, list) or not row or len(row) > 50 for row in values
+    ):
+        raise HTTPException(status_code=400, detail="Provide 1 to 200 non-empty rows, with no more than 50 columns per row.")
+    if sum(len(row) for row in values) > 5000:
+        raise HTTPException(status_code=413, detail="Spreadsheet append is limited to 5,000 cells per request.")
+    if any(not isinstance(cell, str) or len(cell) > 5000 for row in values for cell in row):
+        raise HTTPException(status_code=400, detail="Every cell must be text with no more than 5,000 characters.")
+
+    task, active_step = _get_running_agent_step(db, task_id)
+    try:
+        connection, drive_service = get_google_connection(db)
+        metadata = drive_service.files().get(
+            fileId=spreadsheet_id, fields="id,name,mimeType"
+        ).execute()
+        if metadata.get("mimeType") != "application/vnd.google-apps.spreadsheet":
+            raise HTTPException(status_code=415, detail="The selected file is not a native Google Sheets spreadsheet.")
+        credentials = Credentials.from_authorized_user_info(
+            json.loads(connection.credentials_json), scopes=GOOGLE_SCOPES
+        )
+        if credentials.expired and credentials.refresh_token:
+            credentials.refresh(GoogleRequest())
+            connection.credentials_json = credentials.to_json()
+        sheets_service = build("sheets", "v4", credentials=credentials, cache_discovery=False)
+        quoted_sheet = "'" + sheet_name.replace("'", "''") + "'"
+        response = sheets_service.spreadsheets().values().append(
+            spreadsheetId=spreadsheet_id,
+            range=quoted_sheet + "!A1",
+            valueInputOption="RAW",
+            insertDataOption="INSERT_ROWS",
+            body={"values": values},
+        ).execute()
+        updates = response.get("updates", {})
+        result = {
+            "tool": "google_sheets.append_rows",
+            "spreadsheet_id": spreadsheet_id,
+            "spreadsheet_title": metadata.get("name"),
+            "worksheet_title": sheet_name,
+            "updated_range": updates.get("updatedRange"),
+            "updated_rows": updates.get("updatedRows"),
+            "updated_cells": updates.get("updatedCells"),
+            "status": "appended",
+            "url": "https://docs.google.com/spreadsheets/d/" + spreadsheet_id + "/edit",
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "approval_required": True}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE SHEETS APPEND ROWS ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Appending spreadsheet rows failed. Check worksheet title and permissions.")
