@@ -823,6 +823,25 @@ button:hover {
    <div class="item-meta" id="agentProgressLabel" style="margin-top:6px">0% · No progress loaded</div>
    <div class="output" id="agentPlanOutput" style="min-height:70px">Task plan and step details will appear here.</div>
    <div class="item-meta" id="agentStepList" style="margin-top:10px"></div>
+   <div class="panel" id="agentActionPanel" style="margin-top:12px;display:none">
+    <div class="panel-title">Action awaiting your review</div>
+    <div class="item-text" id="agentActionSummary">No pending action proposal.</div>
+    <pre class="output" id="agentActionDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px"></pre>
+    <div class="item-meta" id="agentActionState" style="margin-top:7px"></div>
+    <div class="btn-row" style="margin-top:10px">
+     <button class="btn primary" id="agentActionApproveBtn" disabled>Approve exact action</button>
+     <button class="btn primary" id="agentActionExecuteBtn" disabled>Execute approved action</button>
+     <button class="btn danger" id="agentActionRejectBtn" disabled>Reject action</button>
+     <button class="btn" id="agentActionVerifyBtn" disabled>Verify receipt</button>
+    </div>
+   </div>
+   <div class="panel" style="margin-top:12px">
+    <div class="panel-title">Background job history</div>
+    <div class="btn-row">
+     <button class="btn" id="agentJobsRefreshBtn">Refresh jobs</button>
+    </div>
+    <div id="agentJobsList" class="item-meta" style="margin-top:8px">No jobs loaded.</div>
+   </div>
    <div class="btn-row" style="margin-top:12px">
     <button class="btn" id="agentNotifyBtn">Enable task notifications</button>
    </div>
@@ -1381,7 +1400,7 @@ let agentBusy = false;
 
 function setAgentBusy(busy){
  agentBusy = busy;
- ["agentCreateBtn","agentRefreshListBtn","agentLoadBtn","agentApproveBtn","agentRunBtn","agentProgressBtn","agentRetryBtn"].forEach(id=>{
+ ["agentCreateBtn","agentRefreshListBtn","agentLoadBtn","agentApproveBtn","agentRunBtn","agentProgressBtn","agentRetryBtn","agentActionApproveBtn","agentActionExecuteBtn","agentActionRejectBtn","agentActionVerifyBtn","agentJobsRefreshBtn"].forEach(id=>{
   const button = $(id);
   if(button) button.disabled = busy || (
    ["agentApproveBtn","agentRunBtn","agentProgressBtn","agentRetryBtn"].includes(id) && !agentSelectedTaskId
@@ -1420,6 +1439,7 @@ function renderAgentTask(data){
  $("agentRunBtn").disabled = agentBusy || !["approved","running"].includes(data.status);
  $("agentProgressBtn").disabled = agentBusy;
  $("agentRetryBtn").disabled = agentBusy || !agentFailedStepId || data.status !== "failed";
+ renderAgentActionProposal(data);
  setAgentStatus("Task #" + data.task_id + " · " + data.status);
 }
 
@@ -1445,6 +1465,7 @@ async function loadAgentTask(taskId){
    (progress.counts?.completed||0) + "/" + (progress.counts?.total||0) + " steps completed";
   if(progress.phase==="running")startAgentProgressPolling();
   if(progress.phase==="completed" || progress.phase==="failed")saveAgentCompletionReport(progress,data);
+  refreshAgentJobs().catch(error=>console.warn("Agent job history unavailable:",error));
  }catch(error){
   $("agentProgressLabel").textContent = "Progress unavailable: " + error.message;
  }
@@ -1601,6 +1622,163 @@ async function enableAgentNotifications(){
  }
 }
 
+function renderAgentActionProposal(task){
+ const panel = $("agentActionPanel");
+ const step = (task.steps || []).find(item=>item.status==="running" && (item.action_proposal || item.execution_receipt));
+ if(!step){
+  panel.style.display="none";
+  return;
+ }
+ panel.style.display="block";
+ const proposal = step.action_proposal;
+ const receipt = step.execution_receipt;
+ const hash = step.action_proposal_hash;
+ $("agentActionSummary").textContent = "Step " + step.step_number + " · " + step.description;
+ if(receipt){
+  $("agentActionDetails").textContent = JSON.stringify(receipt,null,2);
+  $("agentActionState").textContent = "Execution receipt stored. Verify the saved receipt below.";
+  $("agentActionApproveBtn").disabled=true;
+  $("agentActionExecuteBtn").disabled=true;
+  $("agentActionRejectBtn").disabled=true;
+  $("agentActionVerifyBtn").disabled=agentBusy;
+  $("agentActionVerifyBtn").dataset.stepId=String(step.step_id);
+  return;
+ }
+ if(!proposal){
+  panel.style.display="none";
+  return;
+ }
+ $("agentActionDetails").textContent =
+  "Tool: " + (proposal.tool_key || "No external tool") + "\n" +
+  "Reason: " + (proposal.reason || "Not provided") + "\n" +
+  "Arguments:\n" + JSON.stringify(proposal.arguments || {},null,2) + "\n\n" +
+  "Proposal hash: " + (hash || "Unavailable");
+ const canApprove = !!hash && !!proposal.tool_key && proposal.approved!==true && proposal.rejected!==true;
+ const canExecute = !!hash && proposal.approved===true && proposal.executed===false && proposal.rejected!==true;
+ $("agentActionState").textContent = proposal.rejected ? "Rejected" : proposal.approved ? "Exact proposal approved. Execution still requires your separate confirmation." : "Review every argument before approving. Proposal expires after 15 minutes.";
+ $("agentActionApproveBtn").disabled=agentBusy || !canApprove;
+ $("agentActionExecuteBtn").disabled=agentBusy || !canExecute;
+ $("agentActionRejectBtn").disabled=agentBusy || proposal.approved===true || proposal.rejected===true;
+ $("agentActionVerifyBtn").disabled=true;
+ $("agentActionApproveBtn").dataset.stepId=String(step.step_id);
+ $("agentActionExecuteBtn").dataset.stepId=String(step.step_id);
+ $("agentActionRejectBtn").dataset.stepId=String(step.step_id);
+ $("agentActionApproveBtn").dataset.proposalHash=hash || "";
+ $("agentActionExecuteBtn").dataset.proposalHash=hash || "";
+ $("agentActionRejectBtn").dataset.proposalHash=hash || "";
+}
+
+async function approveExactAgentAction(){
+ const button=$("agentActionApproveBtn");
+ const stepId=button.dataset.stepId;
+ const proposalHash=button.dataset.proposalHash;
+ if(!agentSelectedTaskId || !stepId || !proposalHash)return;
+ if(!confirm("Approve this exact action and its displayed arguments? This approval does not execute it."))return;
+ setAgentBusy(true);
+ try{
+  await api("/agent/tasks/"+agentSelectedTaskId+"/steps/"+stepId+"/approve-action",{method:"POST",body:JSON.stringify({proposal_hash:proposalHash})});
+  await loadAgentTask(agentSelectedTaskId);
+  toast("Exact action approved. It has not run yet.");
+ }catch(error){setAgentStatus("Action approval failed: "+error.message,true);}
+ finally{setAgentBusy(false);if(agentSelectedTask)renderAgentTask(agentSelectedTask);}
+}
+
+async function executeApprovedAgentActionFromUI(){
+ const button=$("agentActionExecuteBtn");
+ const stepId=button.dataset.stepId;
+ const proposalHash=button.dataset.proposalHash;
+ if(!agentSelectedTaskId || !stepId || !proposalHash)return;
+ if(!confirm("Execute the approved read-only action now? Review the displayed tool and arguments first."))return;
+ setAgentBusy(true);
+ try{
+  const result=await api("/agent/tasks/"+agentSelectedTaskId+"/steps/"+stepId+"/execute-approved-action",{method:"POST",body:JSON.stringify({proposal_hash:proposalHash})});
+  await loadAgentTask(agentSelectedTaskId);
+  setAgentStatus(result.message || "Approved action executed. Check its receipt.");
+  toast("Approved action execution returned.");
+ }catch(error){setAgentStatus("Action execution failed: "+error.message,true);}
+ finally{setAgentBusy(false);if(agentSelectedTask)renderAgentTask(agentSelectedTask);}
+}
+
+async function rejectAgentActionFromUI(){
+ const button=$("agentActionRejectBtn");
+ const stepId=button.dataset.stepId;
+ if(!agentSelectedTaskId || !stepId)return;
+ if(!confirm("Reject this proposal? It will not be executed."))return;
+ setAgentBusy(true);
+ try{
+  await api("/agent/tasks/"+agentSelectedTaskId+"/steps/"+stepId+"/reject-action",{method:"POST"});
+  await loadAgentTask(agentSelectedTaskId);
+  toast("Action proposal rejected.");
+ }catch(error){setAgentStatus("Could not reject action: "+error.message,true);}
+ finally{setAgentBusy(false);if(agentSelectedTask)renderAgentTask(agentSelectedTask);}
+}
+
+async function verifyAgentActionReceipt(){
+ const stepId=$("agentActionVerifyBtn").dataset.stepId;
+ if(!agentSelectedTaskId || !stepId)return;
+ setAgentBusy(true);
+ try{
+  const result=await api("/agent/tasks/"+agentSelectedTaskId+"/steps/"+stepId+"/verify");
+  $("agentActionState").textContent=result.message || "Receipt verification completed.";
+  $("agentActionState").style.color=result.verified ? "#45d6a0" : "#ff9baa";
+  toast(result.verified ? "Execution receipt verified." : "Receipt could not be verified.");
+ }catch(error){setAgentStatus("Receipt verification failed: "+error.message,true);}
+ finally{setAgentBusy(false);}
+}
+
+async function refreshAgentJobs(){
+ const data=await api("/agent/jobs");
+ const list=$("agentJobsList");
+ list.replaceChildren();
+ const jobs=data.jobs || [];
+ if(!jobs.length){list.textContent="No background jobs yet.";return;}
+ jobs.forEach(job=>{
+  const row=document.createElement("div");
+  row.className="memory-item";
+  row.style.marginBottom="8px";
+  const info=document.createElement("div");
+  info.className="item-text";
+  info.textContent="#"+job.job_id+" · Task #"+job.task_id+" · "+job.status+" · attempts "+job.attempts;
+  const meta=document.createElement("div");
+  meta.className="item-meta";
+  meta.textContent=job.last_error || ("Created "+new Date(job.created_at).toLocaleString());
+  row.append(info,meta);
+  if(job.status==="queued"){
+   const cancel=document.createElement("button");
+   cancel.className="btn danger";
+   cancel.textContent="Cancel queued job";
+   cancel.addEventListener("click",()=>cancelAgentJob(job.job_id));
+   row.append(cancel);
+  }
+  if(job.status==="failed"){
+   const retry=document.createElement("button");
+   retry.className="btn";
+   retry.textContent="Retry job";
+   retry.addEventListener("click",()=>retryAgentJob(job.job_id));
+   row.append(retry);
+  }
+  list.append(row);
+ });
+}
+
+async function cancelAgentJob(jobId){
+ if(!confirm("Cancel this queued job? Running jobs cannot be stopped safely."))return;
+ try{
+  await api("/agent/jobs/"+jobId+"/cancel",{method:"POST"});
+  await refreshAgentJobs();
+  toast("Queued job cancelled.");
+ }catch(error){setAgentStatus("Job cancellation failed: "+error.message,true);}
+}
+
+async function retryAgentJob(jobId){
+ if(!confirm("Create a new queued attempt for this failed job?"))return;
+ try{
+  const result=await api("/agent/jobs/"+jobId+"/retry",{method:"POST"});
+  await refreshAgentJobs();
+  toast("Retry job #"+result.job_id+" queued.");
+ }catch(error){setAgentStatus("Job retry failed: "+error.message,true);}
+}
+
 async function retryAgentStepFromUI(){
  if(!agentSelectedTaskId || !agentFailedStepId)return;
  if(!confirm("Reset this failed step for a manual retry? No external action will run until you review and approve it."))return;
@@ -1629,6 +1807,11 @@ $("agentRunBtn").addEventListener("click",runAgentStepFromUI);
 $("agentProgressBtn").addEventListener("click",refreshAgentProgress);
 $("agentRetryBtn").addEventListener("click",retryAgentStepFromUI);
 $("agentNotifyBtn").addEventListener("click",enableAgentNotifications);
+$("agentActionApproveBtn").addEventListener("click",approveExactAgentAction);
+$("agentActionExecuteBtn").addEventListener("click",executeApprovedAgentActionFromUI);
+$("agentActionRejectBtn").addEventListener("click",rejectAgentActionFromUI);
+$("agentActionVerifyBtn").addEventListener("click",verifyAgentActionReceipt);
+$("agentJobsRefreshBtn").addEventListener("click",()=>refreshAgentJobs().catch(error=>setAgentStatus("Job history failed: "+error.message,true)));
 
 /* =========================================================
    GOOGLE DRIVE
