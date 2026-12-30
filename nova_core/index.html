@@ -3535,6 +3535,45 @@ voiceModeBtn.addEventListener("click", () => {
   }
 });
 
+$("logoutBtn").addEventListener("click", () => {
+  if (sending) {
+    toast("Wait for the current response to finish before logging out.");
+    return;
+  }
+
+  if (liveCallActive) {
+    endLiveCall();
+  }
+
+  if (voiceModeTtsController) {
+    voiceModeTtsController.abort();
+    voiceModeTtsController = null;
+  }
+
+  voiceMode = false;
+  voiceModeBtn.textContent = "🎙️ Voice Mode";
+
+  if (novaRecognition) {
+    try {
+      novaRecognition.stop();
+    } catch (error) {
+      console.warn("Could not stop voice recognition during logout:", error);
+    }
+  }
+
+  if (novaAudio) {
+    novaAudio.pause();
+    novaAudio.currentTime = 0;
+  }
+
+  voiceSpeaking = false;
+  token = "";
+  $("passwordInput").value = "";
+  $("loginError").textContent = "";
+  showLogin(true);
+  toast("Logged out.");
+});
+
 </script>
 </body>
 </html>
