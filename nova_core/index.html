@@ -799,6 +799,31 @@ button:hover {
    <button class="tool-card" data-tool="studio"><div class="tool-icon">⌘</div><strong>Developer Studio</strong><span>Write and run Python code in your browser.</span></button>
    <button class="tool-card" data-tool="files"><div class="tool-icon">▤</div><strong>File Manager</strong><span>Keep project files and export them as a ZIP.</span></button>
   </div>
+  <div class="panel" id="agentPanel" style="margin-top:18px">
+   <div class="panel-title">NOVA Agent · Task execution</div>
+   <div class="item-meta" style="margin-bottom:10px">Give NOVA a goal. Review its plan, approve the task, and start each step. External actions still require separate approval.</div>
+   <textarea class="field" id="agentGoalInput" rows="3" maxlength="5000" placeholder="Describe a task for NOVA..."></textarea>
+   <div class="btn-row">
+    <button class="btn primary" id="agentCreateBtn">Create task plan</button>
+    <button class="btn" id="agentRefreshListBtn">Refresh tasks</button>
+   </div>
+   <div style="margin-top:14px">
+    <label class="item-meta" for="agentTaskSelect">Existing tasks</label>
+    <select class="field" id="agentTaskSelect" style="margin-top:6px"><option value="">Select a task</option></select>
+   </div>
+   <div class="btn-row">
+    <button class="btn" id="agentLoadBtn">Open task</button>
+    <button class="btn primary" id="agentApproveBtn" disabled>Approve plan</button>
+    <button class="btn primary" id="agentRunBtn" disabled>Run next step</button>
+    <button class="btn" id="agentProgressBtn" disabled>Refresh progress</button>
+    <button class="btn danger" id="agentRetryBtn" disabled>Retry failed step</button>
+   </div>
+   <div class="item-meta" id="agentStatus" style="margin-top:12px">No task selected.</div>
+   <div id="agentProgressTrack" style="height:7px;background:#07101e;border:1px solid var(--line);border-radius:20px;overflow:hidden;margin-top:9px"><div id="agentProgressFill" style="height:100%;width:0%;background:linear-gradient(90deg,#1675ed,#35d5ff);transition:width .2s"></div></div>
+   <div class="item-meta" id="agentProgressLabel" style="margin-top:6px">0% · No progress loaded</div>
+   <div class="output" id="agentPlanOutput" style="min-height:70px">Task plan and step details will appear here.</div>
+   <div class="item-meta" id="agentStepList" style="margin-top:10px"></div>
+  </div>
   <div id="studioPanel" style="display:none;margin-top:18px">
    <div class="panel">
     <div class="panel-title">Developer Studio · Python</div>
@@ -1339,6 +1364,163 @@ async function api(path, options = {}) {
   }
 }
 
+
+/* =========================================================
+   NOVA AGENT INTERFACE
+========================================================= */
+
+let agentSelectedTaskId = null;
+let agentSelectedTask = null;
+let agentFailedStepId = null;
+let agentBusy = false;
+
+function setAgentBusy(busy){
+ agentBusy = busy;
+ ["agentCreateBtn","agentRefreshListBtn","agentLoadBtn","agentApproveBtn","agentRunBtn","agentProgressBtn","agentRetryBtn"].forEach(id=>{
+  const button = $(id);
+  if(button) button.disabled = busy || (
+   ["agentApproveBtn","agentRunBtn","agentProgressBtn","agentRetryBtn"].includes(id) && !agentSelectedTaskId
+  );
+ });
+}
+
+function setAgentStatus(message, error=false){
+ $("agentStatus").textContent = message;
+ $("agentStatus").style.color = error ? "#ff9baa" : "#8cc9ff";
+}
+
+function renderAgentTask(data){
+ agentSelectedTask = data;
+ agentSelectedTaskId = Number(data.task_id);
+ agentFailedStepId = (data.steps || []).find(step=>step.status==="failed")?.step_id || null;
+ $("agentTaskSelect").value = String(agentSelectedTaskId);
+ $("agentPlanOutput").textContent = data.goal + "\n\n" + data.plan;
+ const list = $("agentStepList");
+ list.replaceChildren();
+ (data.steps || []).forEach(step=>{
+  const row = document.createElement("div");
+  row.className = "memory-item";
+  row.style.marginBottom = "7px";
+  const label = document.createElement("div");
+  label.className = "item-text";
+  label.textContent = step.step_number + ". " + step.description;
+  const status = document.createElement("span");
+  status.className = "item-meta";
+  status.textContent = step.status;
+  status.style.color = step.status==="completed" ? "#45d6a0" : step.status==="failed" ? "#ff9baa" : "#91a8c4";
+  row.append(label,status);
+  list.append(row);
+ });
+ $("agentApproveBtn").disabled = agentBusy || data.status !== "planned";
+ $("agentRunBtn").disabled = agentBusy || !["approved","running"].includes(data.status);
+ $("agentProgressBtn").disabled = agentBusy;
+ $("agentRetryBtn").disabled = agentBusy || !agentFailedStepId || data.status !== "failed";
+ setAgentStatus("Task #" + data.task_id + " · " + data.status);
+}
+
+async function refreshAgentTasks(){
+ const data = await api("/agent/tasks");
+ const select = $("agentTaskSelect");
+ const current = agentSelectedTaskId ? String(agentSelectedTaskId) : select.value;
+ select.replaceChildren(new Option("Select a task",""));
+ (data.tasks || []).forEach(task=>{
+  const option = new Option("#" + task.task_id + " · " + task.goal.slice(0,70) + " · " + task.status,String(task.task_id));
+  select.add(option);
+ });
+ if(current && [...select.options].some(option=>option.value===current)) select.value=current;
+}
+
+async function loadAgentTask(taskId){
+ const data = await api("/agent/tasks/" + encodeURIComponent(taskId));
+ renderAgentTask(data);
+ try{
+  const progress = await api("/agent/tasks/" + encodeURIComponent(taskId) + "/progress");
+  $("agentProgressFill").style.width = Math.max(0,Math.min(100,Number(progress.progress_percent)||0)) + "%";
+  $("agentProgressLabel").textContent = (progress.progress_percent||0) + "% · " +
+   (progress.counts?.completed||0) + "/" + (progress.counts?.total||0) + " steps completed";
+ }catch(error){
+  $("agentProgressLabel").textContent = "Progress unavailable: " + error.message;
+ }
+}
+
+async function createAgentTask(){
+ const goal = $("agentGoalInput").value.trim();
+ if(!goal){toast("Describe the task first.");return;}
+ setAgentBusy(true);
+ setAgentStatus("NOVA is preparing the task plan...");
+ try{
+  const data = await api("/agent/tasks",{method:"POST",body:JSON.stringify({goal})});
+  await refreshAgentTasks();
+  await loadAgentTask(data.task_id);
+  toast("Task plan created. Review it before approving.");
+ }catch(error){setAgentStatus("Could not create task: " + error.message,true);}
+ finally{setAgentBusy(false);if(agentSelectedTask)renderAgentTask(agentSelectedTask);}
+}
+
+async function approveAgentTaskFromUI(){
+ if(!agentSelectedTaskId)return;
+ setAgentBusy(true);
+ try{
+  await api("/agent/tasks/" + agentSelectedTaskId + "/approve",{method:"POST"});
+  await loadAgentTask(agentSelectedTaskId);
+  toast("Task approved. No step has run yet.");
+ }catch(error){setAgentStatus("Approval failed: " + error.message,true);}
+ finally{setAgentBusy(false);if(agentSelectedTask)renderAgentTask(agentSelectedTask);}
+}
+
+async function runAgentStepFromUI(){
+ if(!agentSelectedTaskId)return;
+ setAgentBusy(true);
+ setAgentStatus("Queueing the next step...");
+ try{
+  const data = await api("/agent/tasks/" + agentSelectedTaskId + "/run-next-background",{method:"POST"});
+  setAgentStatus(data.message || "Next step queued. Refresh progress shortly.");
+  toast("Next step queued for preparation.");
+  await loadAgentTask(agentSelectedTaskId);
+ }catch(error){setAgentStatus("Could not start next step: " + error.message,true);}
+ finally{setAgentBusy(false);if(agentSelectedTask)renderAgentTask(agentSelectedTask);}
+}
+
+async function refreshAgentProgress(){
+ if(!agentSelectedTaskId)return;
+ setAgentBusy(true);
+ try{
+  const progress = await api("/agent/tasks/" + agentSelectedTaskId + "/progress");
+  $("agentProgressFill").style.width = Math.max(0,Math.min(100,Number(progress.progress_percent)||0)) + "%";
+  $("agentProgressLabel").textContent = (progress.progress_percent||0) + "% · " +
+   (progress.counts?.completed||0) + "/" + (progress.counts?.total||0) + " steps completed · " + progress.phase;
+  await loadAgentTask(agentSelectedTaskId);
+ }catch(error){setAgentStatus("Progress refresh failed: " + error.message,true);}
+ finally{setAgentBusy(false);if(agentSelectedTask)renderAgentTask(agentSelectedTask);}
+}
+
+async function retryAgentStepFromUI(){
+ if(!agentSelectedTaskId || !agentFailedStepId)return;
+ if(!confirm("Reset this failed step for a manual retry? No external action will run until you review and approve it."))return;
+ setAgentBusy(true);
+ try{
+  const data = await api("/agent/tasks/" + agentSelectedTaskId + "/steps/" + agentFailedStepId + "/retry",{method:"POST"});
+  await loadAgentTask(agentSelectedTaskId);
+  toast(data.message || "Failed step is ready for retry.");
+ }catch(error){setAgentStatus("Retry failed: " + error.message,true);}
+ finally{setAgentBusy(false);if(agentSelectedTask)renderAgentTask(agentSelectedTask);}
+}
+
+$("agentCreateBtn").addEventListener("click",createAgentTask);
+$("agentRefreshListBtn").addEventListener("click",async()=>{
+ try{await refreshAgentTasks();toast("Task list refreshed.");}catch(error){setAgentStatus("Could not load tasks: " + error.message,true);}
+});
+$("agentLoadBtn").addEventListener("click",async()=>{
+ const id = $("agentTaskSelect").value;
+ if(!id){toast("Select a task first.");return;}
+ setAgentBusy(true);
+ try{await loadAgentTask(id);}catch(error){setAgentStatus("Could not open task: " + error.message,true);}
+ finally{setAgentBusy(false);if(agentSelectedTask)renderAgentTask(agentSelectedTask);}
+});
+$("agentApproveBtn").addEventListener("click",approveAgentTaskFromUI);
+$("agentRunBtn").addEventListener("click",runAgentStepFromUI);
+$("agentProgressBtn").addEventListener("click",refreshAgentProgress);
+$("agentRetryBtn").addEventListener("click",retryAgentStepFromUI);
 
 /* =========================================================
    GOOGLE DRIVE
