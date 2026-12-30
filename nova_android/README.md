@@ -26,7 +26,7 @@ Screen capture starts only after the user presses **Start screen capture** and a
 
 ## Not implemented yet
 
-Automatic visual element recognition, NOVA-selected actions, app navigation, task orchestration, voice commands, and automated recovery are future milestones. Do not treat this scaffold as full phone control.
+Automatic visual element recognition, NOVA-selected actions, app launching/switching, task orchestration, voice commands, and automated recovery are future milestones. Do not treat this scaffold as full phone control.
 
 
 ## Explicit tap control
@@ -42,3 +42,8 @@ The companion app supports a manually triggered swipe using start X/Y and end X/
 ## Text typing
 
 The companion app can prepare a one-time **TYPE** notification containing text entered by the device owner. Switch to the destination app, focus its editable text field, then tap **TYPE** in the notification. The Accessibility Service uses Android's focused editable node and the standard set-text accessibility action. The target app may reject this action, and secure/password fields are not guaranteed to accept it. The text is held in the notification action payload until used or dismissed; avoid placing passwords or other secrets in it. This action is explicit and is not triggered automatically by NOVA.
+
+
+## Android navigation controls
+
+Three manual navigation buttons are available: **Android Back**, **Android Home**, and **Android Recent Apps**. Each invokes the matching Android AccessibilityService global action only after the user presses its button. The NOVA Accessibility Service must be enabled by the device owner. Home and Recent Apps can move the companion app out of view; reopen NOVA Screen Control to continue. These controls do not yet let NOVA autonomously decide when to navigate.
