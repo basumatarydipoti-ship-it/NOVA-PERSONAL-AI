@@ -97,6 +97,9 @@ class Message(Base):
     )
     role: Mapped[str] = mapped_column(String(20), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
+    conversation_id: Mapped[str] = mapped_column(
+        String(100), nullable=False, default="legacy"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -194,6 +197,20 @@ def initialize_database():
                 "ADD COLUMN IF NOT EXISTS code_verifier TEXT"
             )
         )
+        connection.execute(
+            text(
+                "ALTER TABLE nova_messages "
+                "ADD COLUMN IF NOT EXISTS conversation_id "
+                "VARCHAR(100) NOT NULL DEFAULT 'legacy'"
+            )
+        )
+        connection.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS "
+                "ix_nova_messages_conversation_id "
+                "ON nova_messages (conversation_id, id)"
+            )
+        )
 
     print("NOVA DATABASE: Connected and ready.")
 
@@ -222,6 +239,7 @@ class LoginRequest(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str
+    conversation_id: str = "legacy"
     
 class LiveCallRequest(BaseModel):
     message: str
@@ -568,9 +586,13 @@ def get_saved_memories(db: Session):
 # CONVERSATION HISTORY
 # ==========================================
 
-def get_conversation_history(db: Session):
+def get_conversation_history(
+    db: Session,
+    conversation_id: str,
+):
     records = db.scalars(
         select(Message)
+        .where(Message.conversation_id == conversation_id)
         .order_by(desc(Message.id))
         .limit(MAX_HISTORY_MESSAGES)
     ).all()
@@ -1485,11 +1507,25 @@ def chat(
     db: Session = Depends(get_database),
 ):
     message = request.message.strip()
+    conversation_id = request.conversation_id.strip()
 
     if not message:
         raise HTTPException(
             status_code=400,
             detail="Message cannot be empty.",
+        )
+
+    if (
+        not conversation_id
+        or len(conversation_id) > 100
+        or not all(
+            char.isalnum() or char in "-_"
+            for char in conversation_id
+        )
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid conversation ID.",
         )
 
     api_key = os.getenv("GEMINI_API_KEY")
@@ -1505,12 +1541,13 @@ def chat(
             Message(
                 role="user",
                 content=message,
+                conversation_id=conversation_id,
             )
         )
 
         db.commit()
 
-        history = get_conversation_history(db)
+        history = get_conversation_history(db, conversation_id)
         memories = get_saved_memories(db)
 
     except Exception as exc:
@@ -1566,6 +1603,7 @@ def chat(
                     Message(
                         role="assistant",
                         content=reply,
+                        conversation_id=conversation_id,
                     )
                 )
 
