@@ -2092,7 +2092,12 @@ function endLiveCall() {
   liveCallConversationId = null;
 
   if (novaRecognition) {
-    novaRecognition.stop();
+    try {
+      novaRecognition.stop();
+    } catch (error) {
+      // The browser may already have stopped recognition.
+      console.warn("Live Call microphone was already stopped:", error);
+    }
   }
 
   if (novaAudio) {
