@@ -54,12 +54,13 @@ class MainActivity : ComponentActivity() {
         val send = Button(this).apply {
             text = "Send latest frame to NOVA"
             setOnClickListener {
-                val frame = ScreenFrameStore.latest()
-                if (frame == null) { status.text = "No captured frame yet. Start screen capture first."; return@setOnClickListener }
+                val snapshot = ScreenFrameStore.snapshot()
+                if (snapshot == null) { status.text = "No captured frame yet. Start screen capture first."; return@setOnClickListener }
                 isEnabled = false; status.text = "Sending one screen frame..."
                 io.execute {
-                    try { val result = NovaApiClient.uploadFrame(frame, ScreenFrameStore.latestCapturedAt()); runOnUiThread { status.text = "NOVA received the frame (" + result + ")."; isEnabled = true } }
+                    try { val result = NovaApiClient.uploadFrame(snapshot.first, snapshot.second); runOnUiThread { status.text = "NOVA received the frame (" + result + ")."; isEnabled = true } }
                     catch (error: Exception) { runOnUiThread { status.text = error.message ?: "Upload failed."; isEnabled = true } }
+                    finally { if (!snapshot.first.isRecycled) snapshot.first.recycle() }
                 }
             }
         }
