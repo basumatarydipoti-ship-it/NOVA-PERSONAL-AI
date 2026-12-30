@@ -1759,15 +1759,14 @@ def live_call(
             detail="Gemini API key is missing.",
         )
 
-    try:
-        db.add(
-            LiveCallMessage(
-                conversation_id=conversation_id,
-                role="user",
-                content=message,
-            )
-        )
+    live_call_user_record = LiveCallMessage(
+        conversation_id=conversation_id,
+        role="user",
+        content=message,
+    )
 
+    try:
+        db.add(live_call_user_record)
         db.commit()
 
         history = get_live_call_history(
@@ -1861,6 +1860,17 @@ def live_call(
                 time.sleep(RETRY_DELAYS[attempt])
 
     print("LIVE CALL FINAL ERROR:", repr(last_error))
+
+    # Remove the unanswered Live Call turn if every Gemini attempt fails.
+    try:
+        db.delete(live_call_user_record)
+        db.commit()
+    except Exception as cleanup_error:
+        db.rollback()
+        print(
+            "NOVA LIVE CALL CLEANUP ERROR:",
+            repr(cleanup_error),
+        )
 
     if last_error and is_retryable_error(last_error):
         raise HTTPException(
