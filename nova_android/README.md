@@ -89,3 +89,12 @@ Press **Speak task command** and use Android's speech-recognition interface. NOV
 - Text entry is limited to a focused editable field. Do not put passwords, payment details, recovery codes, or other secrets in a task script or typing notification.
 - Cancel a task with **Stop task sequence** and stop screen sharing with **Stop live screen monitoring**. Android permissions can also be revoked from system Settings.
 - These confirmations are safeguards, not a guarantee that an action is harmless. This milestone does not yet provide per-app allowlists or semantic detection of financial, destructive, or irreversible actions.
+
+
+## Error detection and recovery
+
+- Task sequences now report the failing step and give a targeted hint for app-launch, typing, gesture, or Accessibility failures.
+- A rejected tap or swipe is retried once after a short pause. If it fails again, the sequence stops rather than repeating indefinitely.
+- Unexpected exceptions are caught and reported as task failures instead of silently terminating the runner.
+- Live screen upload failures use bounded exponential retry delays (4, 8, 16, then up to 30 seconds). A successful upload resets the retry counter. Press **Stop live screen monitoring** to cancel further retries.
+- Recovery is deliberately bounded: NOVA does not repeatedly tap, re-enter text, or retry potentially sensitive actions. Check the displayed error and the phone state before starting a task again.
