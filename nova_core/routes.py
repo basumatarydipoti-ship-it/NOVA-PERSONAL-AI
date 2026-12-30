@@ -7109,6 +7109,107 @@ def agent_google_drive_get_metadata(
         raise HTTPException(status_code=502, detail="Could not read Google Drive file metadata.")
 
 
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/list-folders",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_list_folders(
+    task_id: int,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    """List accessible Google Drive folders without changing remote data."""
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
+    try:
+        connection, service = get_google_connection(db)
+        response = service.files().list(
+            q="trashed = false and mimeType = 'application/vnd.google-apps.folder'",
+            pageSize=50,
+            orderBy="name",
+            fields="files(id,name,modifiedTime,webViewLink,parents)",
+        ).execute()
+        folders = [
+            {
+                "id": item.get("id"),
+                "name": item.get("name"),
+                "modified_time": item.get("modifiedTime"),
+                "web_view_link": item.get("webViewLink"),
+                "parent_ids": item.get("parents", []),
+            }
+            for item in response.get("files", [])
+        ]
+        result = {
+            "tool": "google_drive.list_folders",
+            "result_count": len(folders),
+            "folders": folders,
+            "read_only": True,
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)[:12000]
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "files_modified": False}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT DRIVE FOLDERS ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Could not list Google Drive folders.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/list-folder-contents",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_list_folder_contents(
+    task_id: int,
+    request: AgentDriveFolderRequest,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    """List file metadata inside one accessible Drive folder."""
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
+    folder_id = (request.folder_id or "").strip()
+    if not folder_id or len(folder_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid Google Drive folder ID is required.")
+    try:
+        connection, service = get_google_connection(db)
+        escaped_folder_id = folder_id.replace("\\", "\\\\").replace("'", "\\'")
+        response = service.files().list(
+            q="trashed = false and '" + escaped_folder_id + "' in parents",
+            pageSize=50,
+            orderBy="name",
+            fields="files(id,name,mimeType,size,modifiedTime,webViewLink)",
+        ).execute()
+        items = [
+            {
+                "id": item.get("id"),
+                "name": item.get("name"),
+                "mime_type": item.get("mimeType"),
+                "size": item.get("size"),
+                "modified_time": item.get("modifiedTime"),
+                "web_view_link": item.get("webViewLink"),
+            }
+            for item in response.get("files", [])
+        ]
+        result = {
+            "tool": "google_drive.list_folder_contents",
+            "folder_id": folder_id,
+            "result_count": len(items),
+            "items": items,
+            "read_only": True,
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)[:12000]
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "files_modified": False}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT DRIVE FOLDER CONTENTS ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Could not list Google Drive folder contents.")
+
+
 _AGENT_EXECUTION_TOOL_CATALOG = {
     "google_drive.search": {
         "description": "Search files in the connected Google Drive.",
@@ -7132,6 +7233,18 @@ _AGENT_EXECUTION_TOOL_CATALOG = {
         "description": "Read metadata for one accessible Google Drive file.",
         "endpoint": "/agent/tasks/{task_id}/tools/google-drive/get-metadata",
         "arguments": {"file_id": "string"},
+        "risk": "read_only",
+    },
+    "google_drive.list_folders": {
+        "description": "List up to 50 accessible Google Drive folders.",
+        "endpoint": "/agent/tasks/{task_id}/tools/google-drive/list-folders",
+        "arguments": {},
+        "risk": "read_only",
+    },
+    "google_drive.list_folder_contents": {
+        "description": "List up to 50 files and folders inside a Google Drive folder.",
+        "endpoint": "/agent/tasks/{task_id}/tools/google-drive/list-folder-contents",
+        "arguments": {"folder_id": "string"},
         "risk": "read_only",
     },
     "google_docs.create": {
@@ -7226,7 +7339,7 @@ def get_agent_tool_catalog():
         ],
         "tool_count": len(_AGENT_EXECUTION_TOOL_CATALOG),
         "execution_enabled": True,
-        "enabled_tool_keys": ["google_drive.search", "google_drive.read_text", "google_drive.list_recent", "google_drive.get_metadata", "google_docs.create", "google_sheets.create", "google_slides.create"],
+        "enabled_tool_keys": ["google_drive.search", "google_drive.read_text", "google_drive.list_recent", "google_drive.get_metadata", "google_drive.list_folders", "google_drive.list_folder_contents", "google_docs.create", "google_sheets.create", "google_slides.create"],
         "write_actions_require_exact_proposal_approval": True,
         "action_approval_endpoint": "/agent/tasks/{task_id}/steps/{step_id}/approve-action",
         "execution_endpoint": "/agent/tasks/{task_id}/steps/{step_id}/execute-approved-action",
@@ -7623,6 +7736,12 @@ def execute_approved_agent_action(
         ),
         "google_drive.get_metadata": lambda: agent_google_drive_get_metadata(
             task_id, AgentDriveReadRequest(**arguments), owner_id=owner_id, db=db
+        ),
+        "google_drive.list_folders": lambda: agent_google_drive_list_folders(
+            task_id, owner_id=owner_id, db=db
+        ),
+        "google_drive.list_folder_contents": lambda: agent_google_drive_list_folder_contents(
+            task_id, AgentDriveFolderRequest(**arguments), owner_id=owner_id, db=db
         ),
         "google_docs.create": lambda: agent_google_drive_create_doc(
             task_id, AgentCreateDocRequest(**arguments), owner_id=owner_id, db=db
