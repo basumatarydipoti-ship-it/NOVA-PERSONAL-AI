@@ -1490,15 +1490,6 @@ def extract_and_save_memories(
             r"\bplease remember that\b",
             r"\bdon't make that mistake\b",
             r"\bdo not make that mistake\b",
-            r"\bdropped\b",
-            r"\b(?:cancelled|canceled)\b",
-            r"\bput .{1,40} on hold\b",
-            r"\b(?:paused|shelved|deferred)\b",
-            r"\bno longer pursuing\b",
-            r"\bstopped working on\b",
-            r"\b(?:completed|finished)\b",
-            r"\bback to working on\b",
-            r"\bresumed\b",
         )
         user_text_for_correction = user_message.casefold()
         has_explicit_correction = any(
