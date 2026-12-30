@@ -100,6 +100,8 @@ class AgentReliabilityContractTests(unittest.TestCase):
         self.assertIn("skip_locked=True", body)
         self.assertIn("stale_before", body)
         self.assertIn("AgentExecutionJob.status", body)
+        self.assertIn("started_at", body)
+        self.assertIn("completed_at", body)
 
     def test_background_worker_only_prepares_and_never_dispatches_tools(self):
         worker = self.functions["_run_agent_step_in_background"]
@@ -115,8 +117,11 @@ class AgentReliabilityContractTests(unittest.TestCase):
 
     def test_all_phase_four_agent_routes_exist(self):
         required = (
+            "/agent/tasks",
+            "/agent/tasks/{task_id}/approve",
             "/agent/tasks/{task_id}/progress",
             "/agent/tasks/{task_id}/run-next-background",
+            "/agent/tasks/{task_id}/steps/{step_id}/approve-action",
             "/agent/jobs",
             "/agent/jobs/{job_id}/cancel",
             "/agent/jobs/{job_id}/retry",
