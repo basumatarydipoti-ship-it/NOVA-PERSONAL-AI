@@ -269,6 +269,36 @@ def initialize_database():
             )
         )
 
+        orphan_step = connection.execute(
+            text(
+                "SELECT 1 FROM nova_agent_task_steps AS step "
+                "LEFT JOIN nova_agent_tasks AS task "
+                "ON task.id = step.task_id "
+                "WHERE task.id IS NULL LIMIT 1"
+            )
+        ).first()
+
+        if orphan_step is None:
+            connection.execute(
+                text(
+                    "DO $ BEGIN "
+                    "IF NOT EXISTS ("
+                    "SELECT 1 FROM pg_constraint "
+                    "WHERE conname = 'fk_nova_agent_task_steps_task_id'"
+                    ") THEN "
+                    "ALTER TABLE nova_agent_task_steps "
+                    "ADD CONSTRAINT fk_nova_agent_task_steps_task_id "
+                    "FOREIGN KEY (task_id) REFERENCES nova_agent_tasks(id); "
+                    "END IF; END $;"
+                )
+            )
+        else:
+            print(
+                "NOVA DATABASE WARNING: Orphaned agent task steps exist. "
+                "Foreign-key constraint was not created; "
+                "existing data was left unchanged."
+            )
+
         duplicate_step = connection.execute(
             text(
                 "SELECT 1 FROM nova_agent_task_steps "
