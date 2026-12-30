@@ -8168,7 +8168,7 @@ def _agent_job_worker_loop():
                 select(AgentExecutionJob)
                 .where(
                     or_(
-                        AgentExecutionJob.status == "queued",
+                        AgentExecutionJob.status.in_(("queued", "cancel_requested")),
                         (
                             (AgentExecutionJob.status == "running")
                             & (AgentExecutionJob.started_at < stale_before)
@@ -8182,6 +8182,11 @@ def _agent_job_worker_loop():
             if job is None:
                 db.rollback()
                 time.sleep(2)
+                continue
+            if job.status == "cancel_requested":
+                job.status = "cancelled"
+                job.completed_at = now
+                db.commit()
                 continue
             job.status = "running"
             job.attempts = int(job.attempts or 0) + 1
@@ -8206,8 +8211,11 @@ def _agent_job_worker_loop():
                 ).with_for_update()
             )
             if finished is not None:
-                finished.status = job_status
-                finished.last_error = job_error
+                if finished.status == "cancel_requested":
+                    finished.status = "cancelled"
+                else:
+                    finished.status = job_status
+                    finished.last_error = job_error
                 finished.completed_at = datetime.now(timezone.utc)
                 db.commit()
         except Exception as exc:
@@ -8330,15 +8338,24 @@ def cancel_agent_execution_job(
     )
     if job is None:
         raise HTTPException(status_code=404, detail="Agent job not found.")
-    if job.status != "queued":
-        raise HTTPException(
-            status_code=409,
-            detail="Only queued jobs can be cancelled. A running job may already be preparing its step.",
-        )
-    job.status = "cancelled"
-    job.completed_at = datetime.now(timezone.utc)
-    db.commit()
-    return {"job_id": job.id, "status": job.status, "cancelled": True}
+    if job.status == "queued":
+        job.status = "cancelled"
+        job.completed_at = datetime.now(timezone.utc)
+        db.commit()
+        return {"job_id": job.id, "status": job.status, "cancelled": True}
+    if job.status == "running":
+        job.status = "cancel_requested"
+        db.commit()
+        return {
+            "job_id": job.id,
+            "status": job.status,
+            "cancel_requested": True,
+            "message": "Cancellation will be applied when the current preparation operation returns. No external tool is executed by the worker.",
+        }
+    raise HTTPException(
+        status_code=409,
+        detail="This job is already finished or has a cancellation request.",
+    )
 
 
 @router.post(
