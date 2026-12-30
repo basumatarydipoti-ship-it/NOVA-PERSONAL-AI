@@ -7015,6 +7015,100 @@ def agent_google_drive_create_shortcut(
 # AUTONOMOUS AGENT: EXECUTION ENGINE FOUNDATION
 # ==========================================
 
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/list-recent",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_list_recent(
+    task_id: int,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    """List recent accessible Drive file metadata; never downloads file contents."""
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
+    try:
+        connection, service = get_google_connection(db)
+        response = service.files().list(
+            q="trashed = false",
+            pageSize=20,
+            orderBy="modifiedTime desc",
+            fields="files(id,name,mimeType,modifiedTime,webViewLink)",
+        ).execute()
+        files_found = [
+            {
+                "id": item.get("id"),
+                "name": item.get("name"),
+                "mime_type": item.get("mimeType"),
+                "modified_time": item.get("modifiedTime"),
+                "web_view_link": item.get("webViewLink"),
+            }
+            for item in response.get("files", [])
+        ]
+        result = {
+            "tool": "google_drive.list_recent",
+            "result_count": len(files_found),
+            "files": files_found,
+            "read_only": True,
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)[:12000]
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "files_modified": False}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT DRIVE RECENT FILES ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Could not list recent Google Drive files.")
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/get-metadata",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_get_metadata(
+    task_id: int,
+    request: AgentDriveReadRequest,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    """Read metadata for one accessible Drive file without changing it."""
+    task, active_step = _get_running_agent_step(db, task_id, owner_id)
+    file_id = request.file_id.strip()
+    if not file_id or len(file_id) > 255:
+        raise HTTPException(status_code=400, detail="A valid Google Drive file ID is required.")
+    try:
+        connection, service = get_google_connection(db)
+        metadata = service.files().get(
+            fileId=file_id,
+            fields="id,name,mimeType,size,modifiedTime,createdTime,webViewLink,parents",
+        ).execute()
+        result = {
+            "tool": "google_drive.get_metadata",
+            "file": {
+                "id": metadata.get("id"),
+                "name": metadata.get("name"),
+                "mime_type": metadata.get("mimeType"),
+                "size": metadata.get("size"),
+                "created_time": metadata.get("createdTime"),
+                "modified_time": metadata.get("modifiedTime"),
+                "web_view_link": metadata.get("webViewLink"),
+                "parent_ids": metadata.get("parents", []),
+            },
+            "read_only": True,
+        }
+        active_step.result = json.dumps(result, ensure_ascii=False)[:12000]
+        db.commit()
+        return {**result, "task_id": task.id, "step_id": active_step.id, "files_modified": False}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT DRIVE METADATA ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="Could not read Google Drive file metadata.")
+
+
 _AGENT_EXECUTION_TOOL_CATALOG = {
     "google_drive.search": {
         "description": "Search files in the connected Google Drive.",
@@ -7025,6 +7119,18 @@ _AGENT_EXECUTION_TOOL_CATALOG = {
     "google_drive.read_text": {
         "description": "Read an accessible text file from Google Drive.",
         "endpoint": "/agent/tasks/{task_id}/tools/google-drive/read-text",
+        "arguments": {"file_id": "string"},
+        "risk": "read_only",
+    },
+    "google_drive.list_recent": {
+        "description": "List up to 20 recently modified accessible Google Drive files.",
+        "endpoint": "/agent/tasks/{task_id}/tools/google-drive/list-recent",
+        "arguments": {},
+        "risk": "read_only",
+    },
+    "google_drive.get_metadata": {
+        "description": "Read metadata for one accessible Google Drive file.",
+        "endpoint": "/agent/tasks/{task_id}/tools/google-drive/get-metadata",
         "arguments": {"file_id": "string"},
         "risk": "read_only",
     },
@@ -7120,7 +7226,7 @@ def get_agent_tool_catalog():
         ],
         "tool_count": len(_AGENT_EXECUTION_TOOL_CATALOG),
         "execution_enabled": True,
-        "enabled_tool_keys": ["google_drive.search", "google_drive.read_text", "google_docs.create", "google_sheets.create", "google_slides.create"],
+        "enabled_tool_keys": ["google_drive.search", "google_drive.read_text", "google_drive.list_recent", "google_drive.get_metadata", "google_docs.create", "google_sheets.create", "google_slides.create"],
         "write_actions_require_exact_proposal_approval": True,
         "action_approval_endpoint": "/agent/tasks/{task_id}/steps/{step_id}/approve-action",
         "execution_endpoint": "/agent/tasks/{task_id}/steps/{step_id}/execute-approved-action",
@@ -7510,6 +7616,12 @@ def execute_approved_agent_action(
             task_id, AgentDriveSearchRequest(**arguments), owner_id=owner_id, db=db
         ),
         "google_drive.read_text": lambda: agent_google_drive_read_text(
+            task_id, AgentDriveReadRequest(**arguments), owner_id=owner_id, db=db
+        ),
+        "google_drive.list_recent": lambda: agent_google_drive_list_recent(
+            task_id, owner_id=owner_id, db=db
+        ),
+        "google_drive.get_metadata": lambda: agent_google_drive_get_metadata(
             task_id, AgentDriveReadRequest(**arguments), owner_id=owner_id, db=db
         ),
         "google_docs.create": lambda: agent_google_drive_create_doc(
