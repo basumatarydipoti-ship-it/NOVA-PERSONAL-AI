@@ -42,6 +42,23 @@ object NovaApiClient {
             return JSONObject(body).optString("status", "received")
         }
     }
+    fun understandLatestFrame(): String {
+        val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
+        val request = Request.Builder()
+            .url("$BASE_URL/screen/understand")
+            .header("Authorization", "Bearer $token")
+            .post("{}".toRequestBody("application/json".toMediaType()))
+            .build()
+        http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val detail = try { JSONObject(body).optString("detail") } catch (_: Exception) { "" }
+                throw IllegalStateException(if (detail.isNotBlank()) detail else "Screen analysis failed (" + response.code + ").")
+            }
+            return JSONObject(body).optString("description", "NOVA returned no screen description.")
+        }
+    }
+
     fun clearRemoteFrame(): String {
         val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
         val request = Request.Builder()
