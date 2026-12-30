@@ -262,6 +262,7 @@ RETRY_DELAYS = [2, 5, 10]
 MAX_HISTORY_MESSAGES = 30
 MAX_HISTORY_CHARS = 24000
 MAX_SAVED_MEMORIES = 50
+MAX_MEMORY_CONTEXT_CHARS = 12000
 
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
@@ -706,6 +707,20 @@ def get_saved_memories(db: Session, user_message: str = ""):
         selected = records[:MAX_SAVED_MEMORIES]
         retrieval_mode = "recent fallback"
 
+    # Bound the total memory text sent to the model. Keep each memory
+    # intact and prefer the highest-ranked/recent candidates that fit.
+    # This prevents a few long records from consuming the entire prompt.
+    memory_context = []
+    memory_chars = 0
+    for item in selected:
+        memory_line = f"- [{item.category}] {item.content}"
+        added_chars = len(memory_line) + (1 if memory_context else 0)
+        if memory_chars + added_chars > MAX_MEMORY_CONTEXT_CHARS:
+            continue
+        memory_context.append((item, memory_line))
+        memory_chars += added_chars
+
+    selected = [item for item, _ in memory_context]
     selected.sort(key=lambda item: item.id)
 
     print(
@@ -714,8 +729,10 @@ def get_saved_memories(db: Session, user_message: str = ""):
     )
 
     memories = "\n".join(
-        f"- [{item.category}] {item.content}"
-        for item in selected
+        memory_line
+        for _, memory_line in sorted(
+            memory_context, key=lambda entry: entry[0].id
+        )
     )
 
     print(
