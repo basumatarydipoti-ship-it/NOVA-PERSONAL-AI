@@ -1008,6 +1008,11 @@ def get_saved_memories(db: Session, user_message: str = ""):
         {"voice", "speech", "audio", "speaking"},
         {"fast", "quick", "rapid", "speed"},
         {"family", "relatives", "household"},
+        {"active", "current", "ongoing", "priority", "priorities"},
+        {"old", "older", "historical", "previous", "past"},
+        {"pause", "paused", "hold", "shelved", "deferred"},
+        {"cancel", "cancelled", "canceled", "dropped", "abandoned"},
+        {"complete", "completed", "finished", "done"},
     )
     retrieval_terms = set(query_terms)
     for wording_group in wording_groups:
@@ -1054,6 +1059,32 @@ def get_saved_memories(db: Session, user_message: str = ""):
             content_overlap = retrieval_terms.intersection(content_terms)
             category_overlap = retrieval_terms.intersection(category_terms)
             score = len(content_overlap) + (2 * len(category_overlap))
+
+            # Rank matching lifecycle categories when the question explicitly
+            # asks about current, historical, paused, cancelled, or completed work.
+            category_key = " ".join(item.category.casefold().split())
+            lifecycle_queries = (
+                ({"current", "active", "ongoing", "priority", "priorities"},
+                 {"current_priority", "active_project"}),
+                ({"old", "older", "historical", "previous", "past"},
+                 {"historical_project"}),
+                ({"pause", "paused", "hold", "shelved", "deferred"},
+                 {"paused_project"}),
+                ({"cancel", "cancelled", "canceled", "dropped", "abandoned"},
+                 {"cancelled_project"}),
+                ({"complete", "completed", "finished", "done"},
+                 {"completed_project"}),
+            )
+            for intent_terms, matching_categories in lifecycle_queries:
+                if query_terms.intersection(intent_terms):
+                    if category_key in matching_categories:
+                        score += 8
+                    elif category_key in {
+                        "current_priority", "active_project", "paused_project",
+                        "cancelled_project", "completed_project",
+                        "historical_project",
+                    }:
+                        score -= 2
 
             # Reward memories that cover several distinct terms from the
             # user's actual query, not merely one coincidental keyword.
@@ -1459,6 +1490,15 @@ def extract_and_save_memories(
             r"\bplease remember that\b",
             r"\bdon't make that mistake\b",
             r"\bdo not make that mistake\b",
+            r"\bdropped\b",
+            r"\b(?:cancelled|canceled)\b",
+            r"\bput .{1,40} on hold\b",
+            r"\b(?:paused|shelved|deferred)\b",
+            r"\bno longer pursuing\b",
+            r"\bstopped working on\b",
+            r"\b(?:completed|finished)\b",
+            r"\bback to working on\b",
+            r"\bresumed\b",
         )
         user_text_for_correction = user_message.casefold()
         has_explicit_correction = any(
@@ -1502,6 +1542,28 @@ Choose an operation for each extracted fact:
 - "ignore": duplicate, uncertain, temporary, not worth saving, or a
   new statement that conflicts with an existing memory without a clear
   user correction.
+- Use only these categories: "current_priority", "active_project",
+  "paused_project", "cancelled_project", "completed_project",
+  "historical_project", "long_term_goal", "preference", "constraint",
+  "general".
+- Classify a project as active only when the user's own words establish
+  that it is being pursued now. Discussing, researching, or remembering
+  an idea does not make it a current priority.
+- Use "current_priority" only for work explicitly identified as a present
+  focus; use "active_project" for ongoing work that is not necessarily
+  the top priority.
+- Use "paused_project" only when the user clearly says paused, shelved,
+  deferred, or on hold. Use "cancelled_project" only when clearly dropped,
+  cancelled, abandoned, or no longer pursued. Use "completed_project"
+  only when the user confirms completion. Use "historical_project" for
+  useful older plans that are no longer current but not cancelled.
+- A later explicit user status update takes precedence over an older
+  status for the same project. Do not infer a status change from silence
+  or from the user merely discussing the project.
+- When the user explicitly changes a project's status, preserve useful
+  history: add a concise status memory in the correct lifecycle category
+  rather than deleting unrelated historical details. Update an existing
+  record only when the user clearly corrects that exact fact.
 - Never treat an apparent conflict as proof that an older memory is false.
   The user may be describing a new situation, a changed plan, or a different
   context.
@@ -1611,6 +1673,14 @@ If nothing is worth saving, return [].
                     category = str(
                         item.get("category", "general")
                     ).strip()[:100] or "general"
+                    allowed_memory_categories = {
+                        "current_priority", "active_project", "paused_project",
+                        "cancelled_project", "completed_project",
+                        "historical_project", "long_term_goal", "preference",
+                        "constraint", "general",
+                    }
+                    if category not in allowed_memory_categories:
+                        category = "general"
                     content = item.get("content")
 
                     if (
@@ -5064,7 +5134,17 @@ def chat(
         + "The following memories were retrieved directly "
         + "from NOVA's permanent PostgreSQL database.\n"
         + "They are available even when a new conversation starts.\n"
-        + "Treat these records as saved historical facts.\n"
+        + "Treat these records as saved facts, but interpret lifecycle "
+        + "categories as status labels rather than assuming every saved "
+        + "project is currently active.\n"
+        + "For current-priority questions, prioritize current_priority "
+        + "and active_project records. For historical questions, include "
+        + "historical_project records. For paused, cancelled, or completed "
+        + "questions, use the matching lifecycle category.\n"
+        + "A project can remain saved after it is paused, cancelled, or "
+        + "completed; its presence in memory does not mean it is active. "
+        + "Prefer the newest explicit user-confirmed status for the same "
+        + "project, and never infer current activity from an old memory.\n"
         + "When Master asks what you remember, use these records "
         + "to answer accurately.\n"
         + "Do not claim that memory is empty when records are provided.\n"
