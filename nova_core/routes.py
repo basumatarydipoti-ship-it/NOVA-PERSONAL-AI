@@ -652,11 +652,27 @@ def get_saved_memories(db: Session, user_message: str = ""):
                 score += min(priority_hits, 2)
 
             if score:
-                ranked.append((score, item.id, item))
+                # For equally relevant memories, prefer the most recently
+                # confirmed or corrected fact over older records.
+                memory_updated_at = item.created_at
+                if memory_updated_at and memory_updated_at.tzinfo is None:
+                    memory_updated_at = memory_updated_at.replace(
+                        tzinfo=timezone.utc
+                    )
+                recency_key = (
+                    memory_updated_at.timestamp()
+                    if memory_updated_at else 0
+                )
+                ranked.append((score, recency_key, item.id, item))
 
         if ranked:
-            ranked.sort(key=lambda result: (result[0], result[1]), reverse=True)
-            selected = [item for _, _, item in ranked[:MAX_SAVED_MEMORIES]]
+            ranked.sort(
+                key=lambda result: (result[0], result[1], result[2]),
+                reverse=True,
+            )
+            selected = [
+                item for _, _, _, item in ranked[:MAX_SAVED_MEMORIES]
+            ]
             retrieval_mode = "relevant"
         else:
             selected = records[:MAX_SAVED_MEMORIES]
@@ -1183,6 +1199,9 @@ If nothing is worth saving, return [].
 
                         target.category = category
                         target.content = content
+                        # Refresh the confirmation time so retrieval can
+                        # distinguish this corrected fact from older records.
+                        target.created_at = datetime.now(timezone.utc)
                         updated_count += 1
                         continue
 
