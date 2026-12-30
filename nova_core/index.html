@@ -1781,7 +1781,10 @@ async function sendMessage(){
 
   const data = await api("/chat",{
    method:"POST",
-   body:JSON.stringify({message:enhancedMessage})
+   body:JSON.stringify({
+    message:enhancedMessage,
+    conversation_id:String(chat.id)
+   })
   });
 
   const reply = data?.reply ?? data?.response ?? data?.message;
