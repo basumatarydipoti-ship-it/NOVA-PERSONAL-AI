@@ -5,6 +5,7 @@ import io
 import json
 import os
 import time
+import threading
 import secrets
 import re
 import urllib.request
@@ -40,6 +41,7 @@ from sqlalchemy import (
     Integer,
     select,
     desc,
+    or_,
     text,
 )
 from sqlalchemy.orm import (
@@ -189,6 +191,32 @@ class AgentTaskStep(Base):
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
+    )
+
+
+class AgentExecutionJob(Base):
+    __tablename__ = "nova_agent_execution_jobs"
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True
+    )
+    task_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    owner_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="queued", index=True
+    )
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
 
 
@@ -383,6 +411,7 @@ def initialize_database():
                 "existing data was left unchanged."
             )
 
+    _start_agent_job_worker()
     print("NOVA DATABASE: Connected and ready.")
 
 
@@ -8035,28 +8064,16 @@ def prepare_agent_step_action(
 
 
 def _run_agent_step_in_background(task_id: int, owner_id: str):
-    """Prepare the next approved task step in a FastAPI background worker.
-
-    External tools are never executed here. The exact proposal still requires
-    the owner's separate approval and execution request.
-    """
+    """Prepare an approved task step. Never executes external tools."""
     if SessionLocal is None:
-        print("NOVA AGENT BACKGROUND ERROR: database session factory unavailable")
-        return
+        raise RuntimeError("Database session factory unavailable.")
     worker_db = SessionLocal()
     started_step_id = None
     try:
-        started = start_next_agent_step(
-            task_id,
-            owner_id=owner_id,
-            db=worker_db,
-        )
+        started = start_next_agent_step(task_id, owner_id=owner_id, db=worker_db)
         started_step_id = started.get("step_id")
-        prepare_agent_step_action(
-            task_id,
-            started_step_id,
-            owner_id=owner_id,
-            db=worker_db,
+        return prepare_agent_step_action(
+            task_id, started_step_id, owner_id=owner_id, db=worker_db
         )
     except Exception as exc:
         worker_db.rollback()
@@ -8087,8 +8104,93 @@ def _run_agent_step_in_background(task_id: int, owner_id: str):
             except Exception as persist_exc:
                 worker_db.rollback()
                 print("NOVA AGENT BACKGROUND FAILURE RECORD ERROR:", repr(persist_exc))
+        raise
     finally:
         worker_db.close()
+
+
+_agent_job_worker_started = False
+_agent_job_worker_lock = threading.Lock()
+
+
+def _agent_job_worker_loop():
+    """Poll durable database jobs; row locks allow safe competing workers."""
+    while True:
+        if SessionLocal is None:
+            time.sleep(5)
+            continue
+        db = SessionLocal()
+        job_id = None
+        try:
+            now = datetime.now(timezone.utc)
+            stale_before = now - timedelta(minutes=5)
+            job = db.scalar(
+                select(AgentExecutionJob)
+                .where(
+                    or_(
+                        AgentExecutionJob.status == "queued",
+                        (
+                            (AgentExecutionJob.status == "running")
+                            & (AgentExecutionJob.started_at < stale_before)
+                        ),
+                    )
+                )
+                .order_by(AgentExecutionJob.created_at.asc())
+                .with_for_update(skip_locked=True)
+                .limit(1)
+            )
+            if job is None:
+                db.rollback()
+                time.sleep(2)
+                continue
+            job.status = "running"
+            job.attempts = int(job.attempts or 0) + 1
+            job.started_at = now
+            job.last_error = None
+            job_id = job.id
+            task_id = job.task_id
+            owner_id = job.owner_id
+            db.commit()
+
+            try:
+                _run_agent_step_in_background(task_id, owner_id)
+                job_status = "completed"
+                job_error = None
+            except Exception as exc:
+                job_status = "failed"
+                job_error = str(exc)[:2000]
+
+            finished = db.scalar(
+                select(AgentExecutionJob).where(
+                    AgentExecutionJob.id == job_id
+                ).with_for_update()
+            )
+            if finished is not None:
+                finished.status = job_status
+                finished.last_error = job_error
+                finished.completed_at = datetime.now(timezone.utc)
+                db.commit()
+        except Exception as exc:
+            db.rollback()
+            print("NOVA AGENT JOB WORKER ERROR:", repr(exc))
+            time.sleep(3)
+        finally:
+            db.close()
+
+
+def _start_agent_job_worker():
+    global _agent_job_worker_started
+    with _agent_job_worker_lock:
+        if _agent_job_worker_started:
+            return
+        thread = threading.Thread(
+            target=_agent_job_worker_loop,
+            name="nova-agent-job-worker",
+            daemon=True,
+        )
+        thread.start()
+        _agent_job_worker_started = True
+        print("NOVA AGENT: durable background job worker started.")
 
 
 @router.post(
@@ -8098,29 +8200,43 @@ def _run_agent_step_in_background(task_id: int, owner_id: str):
 )
 def queue_next_agent_step_background(
     task_id: int,
-    background_tasks: BackgroundTasks,
     owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
-    """Queue preparation of the next task step without blocking the request."""
+    """Persist the next-step request before a background worker handles it."""
     task = _get_agent_task_for_owner(db, task_id, owner_id)
     if task.status not in ("approved", "running"):
         raise HTTPException(
             status_code=409,
             detail="Task must be approved or running before background execution can start.",
         )
-    background_tasks.add_task(
-        _run_agent_step_in_background,
-        task_id,
-        owner_id,
+    job = AgentExecutionJob(
+        task_id=task_id,
+        owner_id=owner_id,
+        status="queued",
+        attempts=0,
     )
+    db.add(job)
+    try:
+        db.commit()
+        db.refresh(job)
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT JOB QUEUE ERROR:", repr(exc))
+        raise HTTPException(
+            status_code=503,
+            detail="NOVA could not persist the background job.",
+        )
     return {
         "task_id": task_id,
+        "job_id": job.id,
+        "job_status": job.status,
         "task_status": task.status,
         "background_queued": True,
+        "durable_queue": True,
         "external_action_executed": False,
         "approval_required": True,
-        "message": "NOVA queued the next step for background preparation.",
+        "message": "NOVA saved the job. A background worker will prepare the next step.",
     }
 
 
