@@ -2554,9 +2554,12 @@ function showTyping(){
  row.className = "message assistant";
  row.id = "typingMessage";
 
- const avatar = document.createElement("div");
+ // Keep NOVA's real profile picture visible while the reply is being generated.
+ const avatar = document.createElement("img");
  avatar.className = "msg-avatar";
- avatar.textContent = "N";
+ avatar.alt = "NOVA";
+ avatar.src = novaPfpObjectURL || NOVA_DEFAULT_PFP;
+ avatar.loading = "eager";
 
  const body = document.createElement("div");
  body.className = "msg-body";
