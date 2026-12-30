@@ -4223,8 +4223,10 @@ def agent_google_drive_read_slides(
 def agent_google_drive_list_folder(
     task_id: int,
     request: AgentDriveFolderRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     folder_id = (request.folder_id or "root").strip()
     if not folder_id or len(folder_id) > 255:
         raise HTTPException(
@@ -5026,8 +5028,10 @@ def _get_running_agent_step(db: Session, task_id: int):
 def agent_google_drive_create_slides(
     task_id: int,
     request: AgentCreateSlidesRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     title = request.title.strip()
     slide_text = request.content.strip()
     if not title or len(title) > 200:
@@ -5126,8 +5130,10 @@ def agent_google_drive_create_slides(
 def agent_google_drive_append_slide(
     task_id: int,
     request: AgentAppendSlideRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     presentation_id = request.presentation_id.strip()
     slide_title = request.title.strip()
     slide_text = request.content.strip()
@@ -5223,8 +5229,10 @@ def agent_google_drive_append_slide(
 def agent_google_drive_rename(
     task_id: int,
     request: AgentDriveRenameRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     file_id = request.file_id.strip()
     new_name = request.new_name.strip()
     if not file_id or len(file_id) > 255:
@@ -5271,8 +5279,10 @@ def agent_google_drive_rename(
 def agent_google_drive_move(
     task_id: int,
     request: AgentDriveMoveRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     file_id = request.file_id.strip()
     folder_id = request.folder_id.strip()
     if not file_id or len(file_id) > 255 or not folder_id or len(folder_id) > 255:
@@ -5332,8 +5342,10 @@ def agent_google_drive_move(
 def agent_google_drive_upload_text(
     task_id: int,
     request: AgentDriveUploadTextRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     filename = request.filename.strip()
     file_content = request.content
     allowed_types = {
@@ -5391,8 +5403,10 @@ def agent_google_drive_upload_text(
 def agent_google_drive_create_folder(
     task_id: int,
     request: AgentDriveCreateFolderRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     name = request.name.strip()
     parent_id = (request.parent_folder_id or "").strip()
     if not name or len(name) > 200 or "/" in name or "\\" in name:
@@ -5440,8 +5454,10 @@ def agent_google_drive_create_folder(
 def agent_google_drive_copy(
     task_id: int,
     request: AgentDriveCopyRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     file_id = request.file_id.strip()
     new_name = (request.new_name or "").strip()
     destination_id = (request.destination_folder_id or "").strip()
@@ -5499,8 +5515,10 @@ def agent_google_drive_copy(
 def agent_google_drive_trash(
     task_id: int,
     request: AgentDriveTrashRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     file_id = request.file_id.strip()
     if not file_id or len(file_id) > 255:
         raise HTTPException(status_code=400, detail="A valid Drive file ID is required.")
@@ -5550,8 +5568,10 @@ def _agent_download_bytes(service, request_builder, max_bytes=10_000_000):
 def agent_google_drive_download(
     task_id: int,
     request: AgentDriveDownloadRequest,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
+    _get_agent_task_for_owner(db, task_id, owner_id)
     file_id = request.file_id.strip()
     if not file_id or len(file_id) > 255:
         raise HTTPException(status_code=400, detail="A valid Drive file ID is required.")
