@@ -2162,6 +2162,11 @@ function renderHistory(){
   del.textContent = "Delete";
 
   del.addEventListener("click",() => {
+   if(sending && activeChatId === chat.id){
+    toast("Wait for NOVA's response before deleting this conversation.");
+    return;
+   }
+
    if(!confirm("Delete this conversation?")) return;
 
    chats = chats.filter(c => c.id !== chat.id);
