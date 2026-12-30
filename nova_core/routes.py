@@ -4998,6 +4998,17 @@ def chat(
                 )
                 break
 
+    # Apply privacy intent to explicit saves as well as background extraction.
+    # This also blocks a follow-up such as "don't save that phrase" after
+    # the phrase was resolved from an earlier message in this conversation.
+    explicit_no_save_request = re.search(
+        r"(?is)\b(?:don't|do not|never)\s+(?:save|store|remember|keep)\b"
+        r"|\bforget\s+(?:this|that|the above|what i just said)\b",
+        message,
+    )
+    if explicit_no_save_request:
+        explicit_memory = None
+
     memory_save_result = None
     if explicit_memory:
         try:
