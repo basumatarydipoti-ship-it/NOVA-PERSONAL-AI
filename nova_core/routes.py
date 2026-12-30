@@ -881,18 +881,18 @@ def extract_and_save_memories(
         # Updates are more destructive than additions. Require an explicit
         # correction signal in the user's own message before allowing one.
         correction_patterns = (
-            r"\\bactually\\b",
-            r"\\bcorrection\\b",
-            r"\\bi meant\\b",
-            r"\\bi was wrong\\b",
-            r"\\bthat(?:'s| is) wrong\\b",
-            r"\\bno longer\\b",
-            r"\\binstead\\b",
-            r"\\bfrom now on\\b",
-            r"\\bchange .{1,80} to\\b",
-            r"\\breplace .{1,80} with\\b",
-            r"\\bupdate .{1,80} to\\b",
-            r"\\bnot .{1,80} anymore\\b",
+            r"\bactually\b",
+            r"\bcorrection\b",
+            r"\bi meant\b",
+            r"\bi was wrong\b",
+            r"\bthat(?:'s| is) wrong\b",
+            r"\bno longer\b",
+            r"\binstead\b",
+            r"\bfrom now on\b",
+            r"\bchange .{1,80} to\b",
+            r"\breplace .{1,80} with\b",
+            r"\bupdate .{1,80} to\b",
+            r"\bnot .{1,80} anymore\b",
         )
         user_text_for_correction = user_message.casefold()
         has_explicit_correction = any(
@@ -901,7 +901,7 @@ def extract_and_save_memories(
         )
         user_terms = {
             term for term in re.findall(
-                r"\\w+", user_text_for_correction, flags=re.UNICODE
+                r"\w+", user_text_for_correction, flags=re.UNICODE
             )
             if len(term) > 2
         }
@@ -1056,7 +1056,7 @@ If nothing is worth saving, return [].
 
                         target_terms = {
                             term for term in re.findall(
-                                r"\\w+",
+                                r"\w+",
                                 f"{target.category} {target.content}".casefold(),
                                 flags=re.UNICODE,
                             )
