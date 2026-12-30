@@ -2737,6 +2737,87 @@ async function speakLiveCallReply(text) {
 }
 
 
+// NOVA VOICE MODE OUTPUT (normal chat)
+async function speakReply(text) {
+  if (!token || !voiceMode) return;
+
+  voiceSpeaking = true;
+
+  try {
+    if (novaAudio) {
+      novaAudio.pause();
+      novaAudio.currentTime = 0;
+      novaAudio.onended = null;
+    }
+
+    if (novaAudioUrl) {
+      URL.revokeObjectURL(novaAudioUrl);
+      novaAudioUrl = null;
+    }
+
+    const response = await fetch(API_BASE + "/tts", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + token,
+        "Content-Type": "application/json",
+        "Accept": "audio/mpeg"
+      },
+      body: JSON.stringify({ text: String(text) }),
+      cache: "no-store",
+      credentials: "omit"
+    });
+
+    if (!response.ok) {
+      throw new Error("Voice request failed.");
+    }
+
+    if (!voiceMode) {
+      voiceSpeaking = false;
+      return;
+    }
+
+    const audioBlob = await response.blob();
+
+    if (!audioBlob.size) {
+      throw new Error("NOVA received empty audio.");
+    }
+
+    if (!voiceMode) {
+      voiceSpeaking = false;
+      return;
+    }
+
+    const audio = new Audio();
+    novaAudio = audio;
+    novaAudioUrl = URL.createObjectURL(audioBlob);
+    audio.src = novaAudioUrl;
+
+    audio.onended = () => {
+      voiceSpeaking = false;
+
+      if (novaAudioUrl) {
+        URL.revokeObjectURL(novaAudioUrl);
+        novaAudioUrl = null;
+      }
+
+      if (voiceMode) {
+        setTimeout(startVoiceListening, 300);
+      }
+    };
+
+    await audio.play();
+
+  } catch (error) {
+    console.error("NOVA Voice Mode error:", error);
+    voiceSpeaking = false;
+
+    if (voiceMode) {
+      setTimeout(startVoiceListening, 300);
+    }
+  }
+}
+
+
 /* =========================================================
    NOVA PROFILE PICTURE — GALLERY + INDEXEDDB
 ========================================================= */
