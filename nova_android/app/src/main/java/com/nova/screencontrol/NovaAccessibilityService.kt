@@ -50,6 +50,10 @@ class NovaAccessibilityService : AccessibilityService() {
         if (!accepted) onResult(false)
     }
 
+    fun performNavigationAction(action: Int): Boolean {
+        return performGlobalAction(action)
+    }
+
     fun typeIntoFocusedField(value: String): Boolean {
         if (value.isEmpty()) return false
         val focusedNode = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
@@ -105,6 +109,10 @@ object NovaTapController {
             return
         }
         service.swipe(fromX, fromY, toX, toY, durationMs, onResult)
+    }
+
+    fun performNavigationAction(action: Int): Boolean {
+        return activeService?.performNavigationAction(action) ?: false
     }
 
     fun typeIntoFocusedField(value: String): Boolean {
