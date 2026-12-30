@@ -98,3 +98,10 @@ Press **Speak task command** and use Android's speech-recognition interface. NOV
 - Unexpected exceptions are caught and reported as task failures instead of silently terminating the runner.
 - Live screen upload failures use bounded exponential retry delays (4, 8, 16, then up to 30 seconds). A successful upload resets the retry counter. Press **Stop live screen monitoring** to cancel further retries.
 - Recovery is deliberately bounded: NOVA does not repeatedly tap, re-enter text, or retry potentially sensitive actions. Check the displayed error and the phone state before starting a task again.
+
+
+## Background service and connection handling
+
+Live screen monitoring now runs in a dedicated Android foreground service, separate from the app screen. After explicit approval, it can continue uploading while the companion activity is in the background or closed. Android displays an ongoing notification with a **Stop sharing** action; the in-app stop button also stops the service. Screen capture itself remains a separate MediaProjection foreground service and still requires Android's system consent.
+
+The monitoring service checks for an active internet connection before uploading, reports waiting/retry state in its notification, and uses bounded retry delays after network or server failures. It uses the login token held in process memory only. If Android kills the app process or the service is restarted without that token, monitoring will not silently resume; sign in and start it again. The service is not configured for automatic boot startup. Android battery optimisation, manufacturer background limits, notification settings, network availability, and MediaProjection revocation can still stop or interrupt operation. This is a foreground-service foundation, not a guarantee of uninterrupted operation.
