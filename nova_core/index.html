@@ -1071,6 +1071,32 @@ img.nova-header-mark{
 
 
 
+
+/* Lightweight static monochrome atmosphere: soft white haze and tiny stars.
+   No animation, canvas, video, or continuously running effects. */
+#app::before{
+ content:""!important;position:fixed!important;inset:0!important;z-index:-1!important;
+ pointer-events:none!important;opacity:.92!important;filter:none!important;
+ background:
+  radial-gradient(ellipse 42% 24% at 12% 24%,rgba(255,255,255,.055),transparent 72%),
+  radial-gradient(ellipse 36% 22% at 86% 28%,rgba(255,255,255,.045),transparent 74%),
+  radial-gradient(ellipse 48% 26% at 58% 84%,rgba(255,255,255,.04),transparent 76%),
+  radial-gradient(ellipse at center,#151515 0%,#090909 52%,#030303 100%)!important;
+}
+#app::after{
+ content:""!important;position:fixed!important;inset:0!important;z-index:-1!important;
+ pointer-events:none!important;opacity:.48!important;filter:none!important;
+ background:
+  radial-gradient(circle at 8% 16%,#fff 0 .7px,transparent 1.7px),
+  radial-gradient(circle at 19% 72%,#fff 0 .6px,transparent 1.6px),
+  radial-gradient(circle at 31% 31%,#fff 0 .7px,transparent 1.7px),
+  radial-gradient(circle at 44% 86%,#fff 0 .6px,transparent 1.6px),
+  radial-gradient(circle at 57% 14%,#fff 0 .7px,transparent 1.7px),
+  radial-gradient(circle at 69% 62%,#fff 0 .6px,transparent 1.6px),
+  radial-gradient(circle at 81% 23%,#fff 0 .7px,transparent 1.7px),
+  radial-gradient(circle at 93% 79%,#fff 0 .6px,transparent 1.6px)!important;
+}
+
 </style>
 </head>
 
