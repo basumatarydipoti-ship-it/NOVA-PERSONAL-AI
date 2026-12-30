@@ -310,6 +310,11 @@ class AgentCreateSheetRequest(BaseModel):
     title: str
     values: list[list[str]]
 
+class AgentUpdateSheetRequest(BaseModel):
+    spreadsheet_id: str
+    range: str
+    values: list[list[str]]
+
 class AgentDriveFolderRequest(BaseModel):
     folder_id: str | None = None
 
@@ -2960,6 +2965,172 @@ def agent_google_drive_read_sheet(
         raise HTTPException(
             status_code=502,
             detail="Google Sheets export failed. Check the Drive connection and spreadsheet permissions.",
+        )
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/update-sheet",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_update_sheet(
+    task_id: int,
+    request: AgentUpdateSheetRequest,
+    db: Session = Depends(get_database),
+):
+    spreadsheet_id = request.spreadsheet_id.strip()
+    cell_range = request.range.strip()
+    values = request.values
+
+    if not spreadsheet_id or len(spreadsheet_id) > 255:
+        raise HTTPException(
+            status_code=400,
+            detail="A valid Google Sheets spreadsheet ID is required.",
+        )
+    if (
+        not cell_range
+        or len(cell_range) > 200
+        or not re.fullmatch(
+            r"(?:'[^']{1,100}'|[A-Za-z0-9_]{1,100})!?"
+            r"\$?[A-Z]{1,3}\$?[1-9][0-9]*"
+            r"(?::\$?[A-Z]{1,3}\$?[1-9][0-9]*)?",
+            cell_range,
+        )
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Use a bounded A1 cell or range, such as Sheet1!A1:B4.",
+        )
+    if not values or len(values) > 200 or any(
+        not isinstance(row, list) or not row or len(row) > 50
+        for row in values
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Provide 1 to 200 non-empty rows, with no more than 50 columns per row.",
+        )
+    if sum(len(row) for row in values) > 5000:
+        raise HTTPException(
+            status_code=413,
+            detail="Spreadsheet updates are limited to 5,000 cells per request.",
+        )
+    if any(
+        not isinstance(cell, str) or len(cell) > 5000
+        for row in values
+        for cell in row
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Every cell must be text with no more than 5,000 characters.",
+        )
+
+    task = db.scalar(
+        select(AgentTask)
+        .where(AgentTask.id == task_id)
+        .with_for_update()
+    )
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Agent task not found.",
+        )
+    if task.status != "running":
+        raise HTTPException(
+            status_code=409,
+            detail="Task must be explicitly approved and running before editing a spreadsheet.",
+        )
+
+    active_step = db.scalar(
+        select(AgentTaskStep)
+        .where(
+            AgentTaskStep.task_id == task_id,
+            AgentTaskStep.status == "running",
+        )
+        .with_for_update()
+    )
+    if active_step is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Start an approved task step before using this tool.",
+        )
+
+    try:
+        connection, drive_service = get_google_connection(db)
+        metadata = drive_service.files().get(
+            fileId=spreadsheet_id,
+            fields="id,name,mimeType",
+        ).execute()
+        if metadata.get("mimeType") != "application/vnd.google-apps.spreadsheet":
+            raise HTTPException(
+                status_code=415,
+                detail="The selected Drive file is not a native Google Sheets spreadsheet.",
+            )
+
+        credentials = Credentials.from_authorized_user_info(
+            json.loads(connection.credentials_json),
+            scopes=GOOGLE_SCOPES,
+        )
+        if credentials.expired and credentials.refresh_token:
+            credentials.refresh(GoogleRequest())
+            connection.credentials_json = credentials.to_json()
+
+        sheets_service = build(
+            "sheets",
+            "v4",
+            credentials=credentials,
+            cache_discovery=False,
+        )
+        update_result = sheets_service.spreadsheets().values().update(
+            spreadsheetId=spreadsheet_id,
+            range=cell_range,
+            valueInputOption="RAW",
+            body={"values": values},
+        ).execute()
+
+        spreadsheet_url = (
+            "https://docs.google.com/spreadsheets/d/"
+            + spreadsheet_id
+            + "/edit"
+        )
+        active_step.result = json.dumps(
+            {
+                "tool": "google_drive.update_sheet",
+                "spreadsheet_id": spreadsheet_id,
+                "file_name": metadata.get("name"),
+                "range": cell_range,
+                "updated_range": update_result.get("updatedRange"),
+                "updated_cells": update_result.get("updatedCells"),
+                "url": spreadsheet_url,
+                "status": "updated",
+            },
+            ensure_ascii=False,
+        )
+        db.commit()
+
+        return {
+            "task_id": task.id,
+            "step_id": active_step.id,
+            "spreadsheet_id": spreadsheet_id,
+            "title": metadata.get("name"),
+            "range": cell_range,
+            "updated_range": update_result.get("updatedRange"),
+            "updated_rows": update_result.get("updatedRows"),
+            "updated_columns": update_result.get("updatedColumns"),
+            "updated_cells": update_result.get("updatedCells"),
+            "url": spreadsheet_url,
+            "status": "updated",
+            "approval_required": True,
+            "task_was_approved": True,
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE SHEET UPDATE ERROR:", repr(exc))
+        raise HTTPException(
+            status_code=502,
+            detail="Google Sheets update failed. Check the Drive connection and spreadsheet permissions.",
         )
 
 
