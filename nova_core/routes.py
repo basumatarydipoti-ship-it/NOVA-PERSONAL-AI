@@ -297,6 +297,10 @@ class AgentStepCompletionRequest(BaseModel):
 class AgentActionApprovalRequest(BaseModel):
     proposal_hash: str
 
+
+class AgentActionDispatchRequest(BaseModel):
+    proposal_hash: str
+
 class AgentDriveSearchRequest(BaseModel):
     query: str
 
@@ -6880,6 +6884,89 @@ def reject_agent_action(task_id: int, step_id: int, db: Session = Depends(get_da
         raise HTTPException(status_code=503, detail="NOVA could not save action rejection.")
     return {"task_id": task_id, "step_id": step_id, "rejected": True, "execution_performed": False}
 
+
+@router.post(
+    "/agent/tasks/{task_id}/steps/{step_id}/execute-approved-action",
+    dependencies=[Depends(verify_session)],
+)
+def execute_approved_agent_action(
+    task_id: int,
+    step_id: int,
+    request: AgentActionDispatchRequest,
+    db: Session = Depends(get_database),
+):
+    # Dispatch is deliberately limited to the two existing read-only Drive tools.
+    task = db.scalar(select(AgentTask).where(AgentTask.id == task_id).with_for_update())
+    if task is None:
+        raise HTTPException(status_code=404, detail="Agent task not found.")
+    if task.status != "running":
+        raise HTTPException(status_code=409, detail="Task must be running before an approved action can execute.")
+    step = db.scalar(
+        select(AgentTaskStep).where(
+            AgentTaskStep.id == step_id,
+            AgentTaskStep.task_id == task_id,
+        ).with_for_update()
+    )
+    if step is None:
+        raise HTTPException(status_code=404, detail="Task step not found.")
+    if step.status != "running":
+        raise HTTPException(status_code=409, detail="Only the active running step can execute an action.")
+    proposal, current_hash = _load_agent_action_proposal(step)
+    if not hmac.compare_digest(request.proposal_hash, current_hash):
+        raise HTTPException(status_code=409, detail="Execution request does not match the current approved proposal.")
+    if proposal.get("approved") is not True or proposal.get("rejected") is True:
+        raise HTTPException(status_code=403, detail="This exact action proposal has not been approved.")
+    if proposal.get("executed") is not False:
+        raise HTTPException(status_code=409, detail="This action proposal has already been executed.")
+    created_at = proposal.get("created_at", 0)
+    if time.time() - created_at > 900:
+        raise HTTPException(status_code=410, detail="Action approval expired. Prepare and approve a fresh proposal.")
+    tool_key = proposal.get("tool_key")
+    tool_definition = _AGENT_EXECUTION_TOOL_CATALOG.get(tool_key)
+    if not tool_definition:
+        raise HTTPException(status_code=409, detail="The requested tool is not in the execution allowlist.")
+    if tool_definition.get("risk") != "read_only":
+        raise HTTPException(status_code=403, detail="This execution batch supports read-only tools only. Write actions remain disabled.")
+    arguments = proposal["arguments"]
+    # Never accept an endpoint or callable from model output; dispatch only by fixed keys.
+    dispatch = {
+        "google_drive.search": lambda: agent_google_drive_search(
+            task_id, AgentDriveSearchRequest(**arguments), db
+        ),
+        "google_drive.read_text": lambda: agent_google_drive_read_text(
+            task_id, AgentDriveReadRequest(**arguments), db
+        ),
+    }
+    handler = dispatch.get(tool_key)
+    if handler is None:
+        raise HTTPException(status_code=403, detail="No execution handler is registered for this tool.")
+    try:
+        tool_result = handler()
+        receipt = {
+            "status": "executed",
+            "tool_key": tool_key,
+            "proposal_hash": current_hash,
+            "approved_at": proposal.get("approved_at"),
+            "executed_at": time.time(),
+            "read_only": True,
+            "files_modified": False,
+            "result": tool_result,
+        }
+        step.result = "ACTION_EXECUTION:" + json.dumps(receipt, ensure_ascii=False)
+        db.commit()
+        return {
+            "task_id": task_id, "step_id": step_id,
+            "status": "executed", "tool_key": tool_key,
+            "read_only": True, "files_modified": False,
+            "result": tool_result,
+        }
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT ACTION DISPATCH ERROR:", repr(exc))
+        raise HTTPException(status_code=502, detail="NOVA could not complete the approved read-only action.")
 
 @router.post(
     "/agent/tasks/{task_id}/pause",
