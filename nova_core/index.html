@@ -1990,7 +1990,7 @@ async function sendLiveCallMessage(message) {
     addLiveCallTranscript("NOVA", data.reply);
     $("liveCallStatus").textContent = "NOVA is speaking...";
 
-    await speakLiveCallReply(data.reply);
+    await speakLiveCallReply(data.reply, requestConversationId);
 
   } catch (error) {
     console.error("Live Call error:", error);
@@ -2585,8 +2585,11 @@ let voiceSpeaking = false;
 
 
 
-async function speakLiveCallReply(text) {
-  if (!token || !liveCallActive) return;
+async function speakLiveCallReply(text, conversationId) {
+  const isCurrentCall = () =>
+    liveCallActive && liveCallConversationId === conversationId;
+
+  if (!token || !isCurrentCall()) return;
 
   voiceSpeaking = true;
 
@@ -2609,9 +2612,7 @@ async function speakLiveCallReply(text) {
         "Content-Type": "application/json",
         "Accept": "audio/mpeg"
       },
-      body: JSON.stringify({
-        text: String(text)
-      }),
+      body: JSON.stringify({ text: String(text) }),
       cache: "no-store",
       credentials: "omit"
     });
@@ -2620,15 +2621,14 @@ async function speakLiveCallReply(text) {
       throw new Error("Live Call voice request failed.");
     }
 
-    if (!liveCallActive) {
-      voiceSpeaking = false;
-      return;
-    }
+    if (!isCurrentCall()) return;
 
     const audio = new Audio();
     novaAudio = audio;
 
     audio.onended = () => {
+      if (!isCurrentCall()) return;
+
       voiceSpeaking = false;
 
       if (novaAudioUrl) {
@@ -2636,10 +2636,10 @@ async function speakLiveCallReply(text) {
         novaAudioUrl = null;
       }
 
-      if (liveCallActive) {
-        $("liveCallStatus").textContent = "Listening...";
-        setTimeout(startLiveCallListening, 300);
-      }
+      $("liveCallStatus").textContent = "Listening...";
+      setTimeout(() => {
+        if (isCurrentCall()) startLiveCallListening();
+      }, 300);
     };
 
     // Fallback for browsers without progressive MP3 support
@@ -2650,14 +2650,8 @@ async function speakLiveCallReply(text) {
     ) {
       const blob = await response.blob();
 
-      if (!blob.size) {
-        throw new Error("NOVA received empty audio.");
-      }
-
-      if (!liveCallActive) {
-        voiceSpeaking = false;
-        return;
-      }
+      if (!isCurrentCall()) return;
+      if (!blob.size) throw new Error("NOVA received empty audio.");
 
       novaAudioUrl = URL.createObjectURL(blob);
       audio.src = novaAudioUrl;
@@ -2671,14 +2665,11 @@ async function speakLiveCallReply(text) {
     audio.src = novaAudioUrl;
 
     await new Promise((resolve, reject) => {
-      mediaSource.addEventListener("sourceopen", resolve, {
-        once: true
-      });
-
-      mediaSource.addEventListener("error", reject, {
-        once: true
-      });
+      mediaSource.addEventListener("sourceopen", resolve, { once: true });
+      mediaSource.addEventListener("error", reject, { once: true });
     });
+
+    if (!isCurrentCall()) return;
 
     const sourceBuffer = mediaSource.addSourceBuffer("audio/mpeg");
     const reader = response.body.getReader();
@@ -2688,13 +2679,8 @@ async function speakLiveCallReply(text) {
 
     async function appendChunk(chunk) {
       await new Promise((resolve, reject) => {
-        sourceBuffer.addEventListener("updateend", resolve, {
-          once: true
-        });
-
-        sourceBuffer.addEventListener("error", reject, {
-          once: true
-        });
+        sourceBuffer.addEventListener("updateend", resolve, { once: true });
+        sourceBuffer.addEventListener("error", reject, { once: true });
 
         try {
           sourceBuffer.appendBuffer(chunk);
@@ -2705,19 +2691,29 @@ async function speakLiveCallReply(text) {
     }
 
     while (true) {
-      const { done, value } = await reader.read();
+      if (!isCurrentCall()) {
+        await reader.cancel();
+        audio.pause();
+        return;
+      }
 
+      const { done, value } = await reader.read();
       if (done) break;
 
-      if (!liveCallActive) {
+      if (!isCurrentCall()) {
         await reader.cancel();
-        break;
+        audio.pause();
+        return;
       }
 
       if (value && value.length) {
         receivedAudio = true;
-
         await appendChunk(value);
+
+        if (!isCurrentCall()) {
+          audio.pause();
+          return;
+        }
 
         if (firstChunk) {
           firstChunk = false;
@@ -2733,25 +2729,22 @@ async function speakLiveCallReply(text) {
     if (mediaSource.readyState === "open") {
       if (sourceBuffer.updating) {
         await new Promise(resolve => {
-          sourceBuffer.addEventListener("updateend", resolve, {
-            once: true
-          });
+          sourceBuffer.addEventListener("updateend", resolve, { once: true });
         });
       }
 
-      mediaSource.endOfStream();
+      if (isCurrentCall()) mediaSource.endOfStream();
     }
 
-    if (!liveCallActive) {
-      audio.pause();
-      voiceSpeaking = false;
-    }
+    if (!isCurrentCall()) audio.pause();
 
   } catch (error) {
     console.error("Live Call voice error:", error);
 
-    voiceSpeaking = false;
-    $("liveCallStatus").textContent = "Voice error. Try again.";
+    if (isCurrentCall()) {
+      voiceSpeaking = false;
+      $("liveCallStatus").textContent = "Voice error. Try again.";
+    }
   }
 }
 
