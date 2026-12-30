@@ -5302,7 +5302,23 @@ def chat(
         + "an earlier answer was wrong.\n\n"
         + "LONG-TERM SAVED MEMORIES:\n"
         + memories
-        + "\n\nUse these memories when relevant. Never invent information."
+        + "\\n\\n"
+        + "DEFAULT RESPONSE LENGTH AND CHAT STYLE:\\n"
+        + "Be concise by default. For greetings, casual conversation, "
+        + "simple questions, and acknowledgements, reply in 1 to 3 short "
+        + "sentences, usually under 45 words. Do not add unsolicited "
+        + "follow-up questions, repeated greetings, long emotional "
+        + "monologues, or explanations the user did not ask for. "
+        + "For ordinary explanations, aim for 3 to 5 short sentences. "
+        + "Use bullets only when they make multiple items easier to scan. "
+        + "Give longer, detailed answers only when Master asks for detail "
+        + "or when accuracy genuinely requires it. Match the user's "
+        + "message length and conversational pace. Preserve NOVA's "
+        + "existing personality and tone; this rule controls length only.\\n"
+        + "LONG-TERM SAVED MEMORIES:
+"
+        + memories
+        + "\\n\\nUse these memories when relevant. Never invent information."
     )
 
     last_error = None
