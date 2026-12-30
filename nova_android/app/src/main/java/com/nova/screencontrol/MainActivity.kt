@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.speech.RecognizerIntent
 import android.media.projection.MediaProjectionManager
 import android.app.Notification
@@ -139,6 +140,31 @@ class MainActivity : ComponentActivity() {
         status.text = "Background screen monitoring stopped."
     }
 
+    private fun startSimCall(number: String, message: String) {
+        val cleanNumber = number.trim().replace(" ", "").replace("-", "").replace("(", "").replace(")", "")
+        if (!cleanNumber.matches(Regex("^\\+?[0-9]{7,15}$"))) {
+            status.text = "Enter a valid phone number (7–15 digits, optional leading +)."
+            return
+        }
+        if (message.isBlank()) {
+            status.text = "Write the message NOVA should deliver before preparing the call."
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Review SIM call")
+            .setMessage("NOVA will open your phone's dialer for:\n$cleanNumber\n\nMessage to deliver:\n$message\n\nThe message is not sent automatically. You must tap Call and speak it yourself.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Open dialer") { _, _ ->
+                try {
+                    startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(cleanNumber))))
+                    status.text = "Dialer opened. Review the number, tap Call, and deliver the approved message."
+                } catch (error: Exception) {
+                    status.text = error.message ?: "Android could not open the phone dialer."
+                }
+            }
+            .show()
+    }
+
     private fun postTypingNotification(value: String) {
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -222,6 +248,21 @@ class MainActivity : ComponentActivity() {
                         runOnUiThread { status.text = error.message ?: "Screen analysis failed."; isEnabled = true }
                     }
                 }
+            }
+        }
+        val callNumberInput = EditText(this).apply {
+            hint = "Phone number to call (with country code if needed)"
+            inputType = InputType.TYPE_CLASS_PHONE
+        }
+        val callMessageInput = EditText(this).apply {
+            hint = "Message for the person (reviewed before dialling)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 2
+        }
+        val prepareSimCall = Button(this).apply {
+            text = "Prepare SIM call"
+            setOnClickListener {
+                startSimCall(callNumberInput.text.toString(), callMessageInput.text.toString())
             }
         }
         val appPackageInput = EditText(this).apply {
@@ -423,7 +464,7 @@ class MainActivity : ComponentActivity() {
             startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
             status.text = "Screen capture stopped."
         } }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(startMonitor); addView(stopMonitor); addView(understand); addView(appPackageInput); addView(launchApp); addView(taskScriptInput); addView(speakTask); addView(runTask); addView(stopTask); addView(back); addView(home); addView(recents); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(startMonitor); addView(stopMonitor); addView(understand); addView(callNumberInput); addView(callMessageInput); addView(prepareSimCall); addView(appPackageInput); addView(launchApp); addView(taskScriptInput); addView(speakTask); addView(runTask); addView(stopTask); addView(back); addView(home); addView(recents); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
         setContentView(layout)
     }
 
