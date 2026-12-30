@@ -116,6 +116,45 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        val swipeStartX = EditText(this).apply { hint = "Swipe start X"; inputType = InputType.TYPE_CLASS_NUMBER }
+        val swipeStartY = EditText(this).apply { hint = "Swipe start Y"; inputType = InputType.TYPE_CLASS_NUMBER }
+        val swipeEndX = EditText(this).apply { hint = "Swipe end X"; inputType = InputType.TYPE_CLASS_NUMBER }
+        val swipeEndY = EditText(this).apply { hint = "Swipe end Y"; inputType = InputType.TYPE_CLASS_NUMBER }
+        val swipeDuration = EditText(this).apply {
+            hint = "Swipe duration in milliseconds (300–1200)"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText("450")
+        }
+        val swipe = Button(this).apply {
+            text = "Swipe from X1, Y1 to X2, Y2"
+            setOnClickListener {
+                val x1 = swipeStartX.text.toString().toFloatOrNull()
+                val y1 = swipeStartY.text.toString().toFloatOrNull()
+                val x2 = swipeEndX.text.toString().toFloatOrNull()
+                val y2 = swipeEndY.text.toString().toFloatOrNull()
+                val duration = swipeDuration.text.toString().toLongOrNull()
+                val metrics = resources.displayMetrics
+                val validPoints = listOf(x1, y1, x2, y2).all { it != null && it >= 0f } &&
+                    x1!! < metrics.widthPixels && x2!! < metrics.widthPixels &&
+                    y1!! < metrics.heightPixels && y2!! < metrics.heightPixels
+                if (!validPoints || duration == null || duration !in 100L..2000L) {
+                    status.text = "Enter valid screen coordinates and a duration from 100 to 2000 ms."
+                    return@setOnClickListener
+                }
+                if (!NovaTapController.isAvailable()) {
+                    status.text = "Enable NOVA Accessibility Service first, then return here."
+                    return@setOnClickListener
+                }
+                isEnabled = false
+                status.text = "Sending swipe gesture..."
+                NovaTapController.swipe(x1!!, y1!!, x2!!, y2!!, duration) { completed ->
+                    runOnUiThread {
+                        status.text = if (completed) "Swipe gesture completed." else "Android did not complete the swipe gesture."
+                        isEnabled = true
+                    }
+                }
+            }
+        }
         val clearRemote = Button(this).apply {
             text = "Clear frame stored by NOVA"
             setOnClickListener {
@@ -134,7 +173,7 @@ class MainActivity : ComponentActivity() {
             startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
             status.text = "Screen capture stopped."
         } }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(understand); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(clearRemote); addView(stop) }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(understand); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(clearRemote); addView(stop) }
         setContentView(layout)
     }
 
