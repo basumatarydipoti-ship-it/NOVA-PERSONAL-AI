@@ -2293,6 +2293,17 @@ def create_agent_task(
                 if description:
                     step_lines.append((int(match.group(1)), description))
 
+        if not step_lines:
+            raise ValueError(
+                "The generated plan did not contain any numbered steps."
+            )
+
+        step_numbers = [number for number, _ in step_lines]
+        if len(step_numbers) != len(set(step_numbers)):
+            raise ValueError(
+                "The generated plan contains duplicate step numbers."
+            )
+
         for step_number, description in step_lines[:30]:
             db.add(
                 AgentTaskStep(
@@ -2325,6 +2336,7 @@ def create_agent_task(
         }
 
     except HTTPException:
+        db.rollback()
         raise
     except Exception as exc:
         db.rollback()
