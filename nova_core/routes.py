@@ -1024,12 +1024,13 @@ def create_backup_data(db: Session):
 
     return {
         "assistant": "NOVA",
-        "backup_version": 1,
+        "backup_version": 2,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "messages": [
             {
                 "role": item.role,
                 "content": item.content,
+                "conversation_id": item.conversation_id,
                 "created_at": (
                     item.created_at.isoformat()
                     if item.created_at else None
@@ -1403,9 +1404,11 @@ def google_restore(db: Session = Depends(get_database)):
 
         backup = json.loads(content.decode("utf-8"))
 
+        backup_version = backup.get("backup_version")
+
         if (
             backup.get("assistant") != "NOVA"
-            or backup.get("backup_version") != 1
+            or backup_version not in (1, 2)
         ):
             raise HTTPException(
                 status_code=400,
@@ -1421,6 +1424,7 @@ def google_restore(db: Session = Depends(get_database)):
 
             role = item.get("role")
             content_text = item.get("content")
+            conversation_id = item.get("conversation_id", "legacy")
 
             if role not in ("user", "assistant"):
                 continue
@@ -1428,8 +1432,17 @@ def google_restore(db: Session = Depends(get_database)):
             if not isinstance(content_text, str) or not content_text:
                 continue
 
+            if (
+                not isinstance(conversation_id, str)
+                or not conversation_id
+                or len(conversation_id) > 100
+                or not re.fullmatch(r"[A-Za-z0-9_-]+", conversation_id)
+            ):
+                conversation_id = "legacy"
+
             exists = db.scalars(
                 select(Message).where(
+                    Message.conversation_id == conversation_id,
                     Message.role == role,
                     Message.content == content_text,
                 )
@@ -1440,6 +1453,7 @@ def google_restore(db: Session = Depends(get_database)):
                     Message(
                         role=role,
                         content=content_text,
+                        conversation_id=conversation_id,
                     )
                 )
                 restored_messages += 1
