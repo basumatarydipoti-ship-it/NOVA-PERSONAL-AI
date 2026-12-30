@@ -10,6 +10,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.text.InputType
 import android.widget.Button
@@ -25,6 +27,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var passwordInput: EditText
     private val io = Executors.newSingleThreadExecutor()
+    private val monitorHandler = Handler(Looper.getMainLooper())
+    @Volatile private var liveMonitoring = false
+    @Volatile private var monitorUploadInFlight = false
     private var pendingTextForNotification: String? = null
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) pendingTextForNotification?.let { postTypingNotification(it) }
@@ -71,6 +76,56 @@ class MainActivity : ComponentActivity() {
         }
         val completed = NovaTapController.performNavigationAction(action)
         status.text = if (completed) "$label command sent to Android." else "Android did not complete $label."
+    }
+
+    private val monitorTick = object : Runnable {
+        override fun run() {
+            if (!liveMonitoring || monitorUploadInFlight) return
+            val snapshot = ScreenFrameStore.snapshot()
+            if (snapshot == null) {
+                status.text = "Live monitoring is waiting for the first captured frame."
+                monitorHandler.postDelayed(this, 1500L)
+                return
+            }
+            monitorUploadInFlight = true
+            io.execute {
+                var message = "Live monitoring: frame sent to NOVA."
+                try {
+                    NovaApiClient.uploadFrame(snapshot.first, snapshot.second)
+                } catch (error: Exception) {
+                    message = error.message ?: "Live monitoring upload failed."
+                } finally {
+                    if (!snapshot.first.isRecycled) snapshot.first.recycle()
+                    monitorUploadInFlight = false
+                }
+                runOnUiThread {
+                    if (liveMonitoring) {
+                        status.text = message
+                        monitorHandler.postDelayed(this@object, 4000L)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun startLiveMonitoring() {
+        if (NovaApiClient.accessToken.isNullOrBlank()) {
+            status.text = "Sign in to NOVA before starting live monitoring."
+            return
+        }
+        if (liveMonitoring) {
+            status.text = "Live monitoring is already running."
+            return
+        }
+        liveMonitoring = true
+        status.text = "Live monitoring started. Screen frames are sent to NOVA approximately every 4 seconds. Press Stop to end."
+        monitorHandler.post(monitorTick)
+    }
+
+    private fun stopLiveMonitoring() {
+        liveMonitoring = false
+        monitorHandler.removeCallbacks(monitorTick)
+        status.text = "Live monitoring stopped. No further frames will be sent."
     }
 
     private fun postTypingNotification(value: String) {
@@ -135,7 +190,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        val understand = Button(this).apply {
+        val startMonitor = Button(this).apply {\n            text = "Start live screen monitoring"\n            setOnClickListener { startLiveMonitoring() }\n        }\n        val stopMonitor = Button(this).apply {\n            text = "Stop live screen monitoring"\n            setOnClickListener { stopLiveMonitoring() }\n        }\n        val understand = Button(this).apply {
             text = "Ask NOVA what is on screen"
             setOnClickListener {
                 isEnabled = false
@@ -305,9 +360,9 @@ class MainActivity : ComponentActivity() {
             startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
             status.text = "Screen capture stopped."
         } }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(understand); addView(appPackageInput); addView(launchApp); addView(taskScriptInput); addView(runTask); addView(stopTask); addView(back); addView(home); addView(recents); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(startMonitor); addView(stopMonitor); addView(understand); addView(appPackageInput); addView(launchApp); addView(taskScriptInput); addView(runTask); addView(stopTask); addView(back); addView(home); addView(recents); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
         setContentView(layout)
     }
 
-    override fun onDestroy() { io.shutdownNow(); super.onDestroy() }
+    override fun onDestroy() { stopLiveMonitoring(); io.shutdownNow(); super.onDestroy() }
 }
