@@ -1309,6 +1309,17 @@ img.nova-header-mark{
 <section class="view" id="view-settings">
  <div class="content-scroll">
   <div class="page-head"><h2>Settings</h2><p>Manage your NOVA connection and local workspace.</p></div>
+
+<div class="panel" id="proactiveMessagesPanel">
+ <div class="panel-title">NOVA's proactive messages</div>
+ <div class="item-text">Let NOVA send you notifications even when the chat is closed.</div>
+ <div class="item-meta" style="margin-top:7px">Daily check-in: 7:00 AM · Workout reminder: 1:00 PM (India time). You can turn notifications off any time in your phone settings.</div>
+ <div class="btn-row">
+  <button class="btn primary" id="enableNovaPushBtn">Enable NOVA notifications</button>
+ </div>
+ <div class="item-meta" id="novaPushStatus" style="margin-top:8px">Notifications are not enabled on this device yet.</div>
+</div>
+
 <div class="panel">
  <div class="panel-title">NOVA Profile Picture</div>
 
@@ -2385,6 +2396,74 @@ $("driveConnectBtn").addEventListener("click",connectGoogleDrive);
 $("driveStatusBtn").addEventListener("click",refreshGoogleDriveStatus);
 $("driveBackupBtn").addEventListener("click",backupGoogleDrive);
 $("driveRestoreBtn").addEventListener("click",restoreGoogleDrive);
+
+
+/* =========================================================
+   NOVA PROACTIVE PUSH NOTIFICATIONS
+========================================================= */
+
+function decodeVapidKey(value){
+ const padding = "=".repeat((4 - value.length % 4) % 4);
+ const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
+ const raw = atob(base64);
+ return Uint8Array.from(raw, char => char.charCodeAt(0));
+}
+
+async function enableNovaPush(){
+ const button = $("enableNovaPushBtn");
+ const status = $("novaPushStatus");
+
+ if(!token){
+  toast("Unlock NOVA first.");
+  showLogin(true);
+  return;
+ }
+ if(!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)){
+  status.textContent = "This browser does not support push notifications.";
+  return;
+ }
+
+ button.disabled = true;
+ button.textContent = "Enabling...";
+ status.textContent = "Requesting notification permission...";
+
+ try{
+  const permission = await Notification.requestPermission();
+  if(permission !== "granted"){
+   throw new Error("Notification permission was not granted.");
+  }
+
+  const registration = await navigator.serviceWorker.register("/sw.js", {scope:"/"});
+  await navigator.serviceWorker.ready;
+
+  const keyData = await api("/push/public-key");
+  if(!keyData.public_key) throw new Error("NOVA's push server is not configured yet.");
+
+  let subscription = await registration.pushManager.getSubscription();
+  if(!subscription){
+   subscription = await registration.pushManager.subscribe({
+    userVisibleOnly:true,
+    applicationServerKey:decodeVapidKey(keyData.public_key)
+   });
+  }
+
+  await api("/push/subscribe",{
+   method:"POST",
+   body:JSON.stringify(subscription.toJSON())
+  });
+
+  status.textContent = "Enabled on this device. NOVA can now send scheduled notifications.";
+  button.textContent = "Notifications enabled";
+  toast("NOVA notifications enabled.");
+ }catch(error){
+  console.error("NOVA push setup failed:", error);
+  status.textContent = error.message || "Could not enable notifications.";
+  button.textContent = "Try again";
+  button.disabled = false;
+ }
+}
+
+$("enableNovaPushBtn")?.addEventListener("click", enableNovaPush);
 
 /* =========================================================
    LOGIN AND AUTHENTICATION
