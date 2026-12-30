@@ -29,6 +29,7 @@ from google.auth.transport.requests import Request as GoogleRequest
 from google_auth_oauthlib.flow import Flow
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseUpload, MediaIoBaseDownload
+from pypdf import PdfReader
 
 from sqlalchemy import (
     create_engine,
