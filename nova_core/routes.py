@@ -6691,11 +6691,9 @@ def prepare_agent_step_action(
     step_id: int,
     db: Session = Depends(get_database),
 ):
-    task = db.get(AgentTask, task_id)
-    if task is None:
-        raise HTTPException(status_code=404, detail="Agent task not found.")
-    if task.status != "running":
-        raise HTTPException(status_code=409, detail="Task must be approved and running before preparing an action.")
+    task, active_step = _get_running_agent_step(db, task_id)
+    if active_step.id != step_id:
+        raise HTTPException(status_code=409, detail="Only the currently active step can prepare an action.")
     step = db.scalar(
         select(AgentTaskStep).where(
             AgentTaskStep.id == step_id,
@@ -6706,8 +6704,8 @@ def prepare_agent_step_action(
         raise HTTPException(status_code=404, detail="Task step not found.")
     if step.status != "running":
         raise HTTPException(status_code=409, detail="Only the active running step can be prepared.")
-    if step.result and not step.result.startswith("ACTION_PROPOSAL:"):
-        raise HTTPException(status_code=409, detail="This step already contains a result; refusing to overwrite it.")
+    if step.result:
+        raise HTTPException(status_code=409, detail="This step already contains a proposal or result; refusing to overwrite it.")
 
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
@@ -6789,9 +6787,16 @@ def prepare_agent_step_action(
     dependencies=[Depends(verify_session)],
 )
 def get_agent_action_proposal(task_id: int, step_id: int, db: Session = Depends(get_database)):
+    task = db.get(AgentTask, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Agent task not found.")
+    if task.status != "running":
+        raise HTTPException(status_code=409, detail="Task must be running to review its action proposal.")
     step = db.scalar(select(AgentTaskStep).where(AgentTaskStep.id == step_id, AgentTaskStep.task_id == task_id))
     if step is None:
         raise HTTPException(status_code=404, detail="Task step not found.")
+    if step.status != "running":
+        raise HTTPException(status_code=409, detail="Only the active step proposal can be reviewed.")
     proposal, proposal_hash = _load_agent_action_proposal(step)
     created_at = proposal.get("created_at")
     approved = bool(proposal.get("approved", False))
@@ -6823,12 +6828,21 @@ def approve_agent_action(task_id: int, step_id: int, request: AgentActionApprova
         raise HTTPException(status_code=409, detail="Approval does not match the current action proposal.")
     if time.time() - proposal.get("created_at", 0) > 900:
         raise HTTPException(status_code=410, detail="Action proposal expired. Prepare a fresh proposal.")
+    if proposal.get("tool_key") is None:
+        raise HTTPException(status_code=409, detail="This proposal has no executable tool to approve.")
+    if proposal.get("rejected"):
+        raise HTTPException(status_code=409, detail="A rejected proposal cannot be approved.")
     if proposal.get("approved"):
         raise HTTPException(status_code=409, detail="This exact action proposal has already been approved.")
     proposal["approved"] = True
     proposal["approved_at"] = time.time()
     step.result = "ACTION_PROPOSAL:" + json.dumps(proposal, ensure_ascii=False)
-    db.commit()
+    try:
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT ACTION APPROVAL ERROR:", repr(exc))
+        raise HTTPException(status_code=503, detail="NOVA could not save action approval.")
     return {
         "task_id": task_id, "step_id": step_id, "approved": True,
         "proposal_hash": expected_hash, "execution_performed": False,
@@ -6844,15 +6858,26 @@ def reject_agent_action(task_id: int, step_id: int, db: Session = Depends(get_da
     task = db.scalar(select(AgentTask).where(AgentTask.id == task_id).with_for_update())
     if task is None:
         raise HTTPException(status_code=404, detail="Agent task not found.")
+    if task.status != "running":
+        raise HTTPException(status_code=409, detail="Task must be running to reject an action proposal.")
     step = db.scalar(select(AgentTaskStep).where(AgentTaskStep.id == step_id, AgentTaskStep.task_id == task_id).with_for_update())
     if step is None:
         raise HTTPException(status_code=404, detail="Task step not found.")
+    if step.status != "running":
+        raise HTTPException(status_code=409, detail="Only the active step proposal can be rejected.")
     proposal, _ = _load_agent_action_proposal(step)
+    if proposal.get("approved"):
+        raise HTTPException(status_code=409, detail="An approved proposal cannot be rejected; pause the task instead.")
     proposal["approved"] = False
     proposal["rejected"] = True
     proposal["rejected_at"] = time.time()
     step.result = "ACTION_PROPOSAL:" + json.dumps(proposal, ensure_ascii=False)
-    db.commit()
+    try:
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT ACTION REJECTION ERROR:", repr(exc))
+        raise HTTPException(status_code=503, detail="NOVA could not save action rejection.")
     return {"task_id": task_id, "step_id": step_id, "rejected": True, "execution_performed": False}
 
 
