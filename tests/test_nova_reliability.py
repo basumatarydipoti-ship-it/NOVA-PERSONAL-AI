@@ -92,6 +92,9 @@ class AgentReliabilityContractTests(unittest.TestCase):
         self.assertIn("CREATE INDEX IF NOT EXISTS", self.source)
         self.assertIn("_start_agent_job_worker()", self.source)
         self.assertIn("ADD COLUMN IF NOT EXISTS", self.source)
+        self.assertEqual(self.source.count('"DO $ BEGIN "'), 3)
+        self.assertEqual(self.source.count('"END IF; END $;"'), 3)
+        self.assertNotIn('"DO $ BEGIN "', self.source)
 
     def test_durable_worker_uses_database_lock_and_stale_job_recovery(self):
         worker = self.functions["_agent_job_worker_loop"]
