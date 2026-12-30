@@ -2330,6 +2330,161 @@ def start_next_agent_step(
 
 
 @router.post(
+    "/agent/tasks/{task_id}/steps/{step_id}/fail",
+    dependencies=[Depends(verify_session)],
+)
+def fail_agent_step(
+    task_id: int,
+    step_id: int,
+    request: AgentStepCompletionRequest,
+    db: Session = Depends(get_database),
+):
+    reason = request.result.strip()
+    if not reason:
+        raise HTTPException(
+            status_code=400,
+            detail="A failure reason is required.",
+        )
+    if len(reason) > 4000:
+        raise HTTPException(
+            status_code=400,
+            detail="Failure reason is too long. Maximum length is 4000 characters.",
+        )
+
+    task = db.scalar(
+        select(AgentTask)
+        .where(AgentTask.id == task_id)
+        .with_for_update()
+    )
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Agent task not found.",
+        )
+    if task.status != "running":
+        raise HTTPException(
+            status_code=409,
+            detail="Task is not currently running.",
+        )
+
+    step = db.scalar(
+        select(AgentTaskStep)
+        .where(
+            AgentTaskStep.id == step_id,
+            AgentTaskStep.task_id == task_id,
+        )
+        .with_for_update()
+    )
+    if step is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task step not found.",
+        )
+    if step.status != "running":
+        raise HTTPException(
+            status_code=409,
+            detail="Only a running step can be marked failed.",
+        )
+
+    step.status = "failed"
+    step.result = reason
+    task.status = "failed"
+    try:
+        db.commit()
+        db.refresh(task)
+        db.refresh(step)
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT STEP FAILURE ERROR:", repr(exc))
+        raise HTTPException(
+            status_code=503,
+            detail="NOVA could not save the failed step.",
+        )
+
+    return {
+        "task_id": task.id,
+        "task_status": task.status,
+        "step_id": step.id,
+        "step_status": step.status,
+        "failure_reason": step.result,
+        "retry_available": True,
+    }
+
+
+@router.post(
+    "/agent/tasks/{task_id}/steps/{step_id}/retry",
+    dependencies=[Depends(verify_session)],
+)
+def retry_agent_step(
+    task_id: int,
+    step_id: int,
+    db: Session = Depends(get_database),
+):
+    task = db.scalar(
+        select(AgentTask)
+        .where(AgentTask.id == task_id)
+        .with_for_update()
+    )
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Agent task not found.",
+        )
+    if task.status != "failed":
+        raise HTTPException(
+            status_code=409,
+            detail="Only a failed task can be retried.",
+        )
+
+    step = db.scalar(
+        select(AgentTaskStep)
+        .where(
+            AgentTaskStep.id == step_id,
+            AgentTaskStep.task_id == task_id,
+        )
+        .with_for_update()
+    )
+    if step is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task step not found.",
+        )
+    if step.status != "failed":
+        raise HTTPException(
+            status_code=409,
+            detail="Only the failed step can be retried.",
+        )
+
+    previous_failure = step.result or "No failure details recorded."
+    step.result = "Previous attempt failed: " + previous_failure
+    step.status = "pending"
+    task.status = "approved"
+    try:
+        db.commit()
+        db.refresh(task)
+        db.refresh(step)
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT STEP RETRY ERROR:", repr(exc))
+        raise HTTPException(
+            status_code=503,
+            detail="NOVA could not prepare the failed step for retry.",
+        )
+
+    return {
+        "task_id": task.id,
+        "task_status": task.status,
+        "step_id": step.id,
+        "step_status": step.status,
+        "retry_ready": True,
+        "message": (
+            "Failed step returned to pending. Start it again through "
+            "the next-step endpoint when ready."
+        ),
+    }
+
+
+@router.post(
     "/agent/tasks/{task_id}/steps/{step_id}/complete",
     dependencies=[Depends(verify_session)],
 )
