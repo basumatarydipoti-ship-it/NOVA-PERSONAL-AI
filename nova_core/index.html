@@ -987,6 +987,55 @@ button:hover{box-shadow:0 0 16px rgba(255,255,255,.13)}
 }
 @media(max-width:390px){.top-actions .status-pill{display:none!important}}
 
+
+/* Restore distinct left/right message alignment with subtle transparent spacing. */
+.message{
+ width:100%!important;
+ display:flex!important;
+ align-items:flex-start!important;
+ margin:0 0 30px!important;
+ gap:0!important;
+}
+.message.assistant{justify-content:flex-start!important}
+.message.user{justify-content:flex-end!important;flex-direction:row!important}
+.message .msg-body{
+ width:auto!important;
+ max-width:min(82%,760px)!important;
+ min-width:0!important;
+ flex:0 1 auto!important;
+}
+.message.assistant .msg-body{margin-right:auto!important;margin-left:0!important}
+.message.user .msg-body{margin-left:auto!important;margin-right:0!important}
+.message.user .msg-name{text-align:right!important}
+.message.assistant .msg-name{text-align:left!important}
+.message .bubble{
+ display:block!important;
+ width:fit-content!important;
+ max-width:100%!important;
+ background:transparent!important;
+ border:0!important;
+ box-shadow:none!important;
+ border-radius:0!important;
+ padding:7px 0!important;
+ overflow-wrap:anywhere!important;
+ white-space:pre-wrap!important;
+}
+.message.user .bubble{
+ margin-left:auto!important;
+ text-align:left!important;
+ padding:12px 16px!important;
+ border:1px solid rgba(255,255,255,.10)!important;
+ border-radius:17px!important;
+ background:rgba(255,255,255,.035)!important;
+}
+.message.assistant .bubble{margin-right:auto!important}
+.message .msg-tools{margin-top:8px!important}
+@media(max-width:760px){
+ .message{margin-bottom:34px!important}
+ .message .msg-body{max-width:84%!important}
+ .message.user .bubble{padding:11px 14px!important}
+}
+
 </style>
 </head>
 
