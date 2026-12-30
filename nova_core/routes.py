@@ -1058,6 +1058,17 @@ IMPORTANT MEMORY RULES:
   Do not save generic praise, complaints, ratings, or one-time feedback
   as long-term personal memories.
 - Do not create duplicate memories when an existing record already says it.
+- Understand relationships between facts before deciding whether they are
+  duplicates. Facts about the same project, person, preference, goal, or
+  ongoing plan may be related without being identical.
+- When adding a related but genuinely new fact, make its subject and
+  connection explicit in the content so it remains understandable on its
+  own (for example, name the project or plan it belongs to).
+- Keep facts that depend on each other together when separating them would
+  remove important meaning, but do not combine unrelated subjects into one
+  memory.
+- Do not treat shared keywords alone as proof that two memories describe
+  the same fact. Preserve distinct facts and their context.
 - Do not delete memories.
 - Do not save passwords, API keys, tokens, secrets, speculation,
   temporary questions, greetings, or sensitive health information.
