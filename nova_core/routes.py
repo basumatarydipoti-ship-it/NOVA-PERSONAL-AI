@@ -1606,10 +1606,10 @@ def chat(
             detail="Message cannot be empty.",
         )
 
-    if len(message) > 12000:
+    if len(message) > 40000:
         raise HTTPException(
             status_code=400,
-            detail="Message is too long. Maximum length is 12000 characters.",
+            detail="Message is too long. Maximum length is 40000 characters.",
         )
 
     if (
