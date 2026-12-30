@@ -2762,6 +2762,13 @@ def get_agent_task(
                     if step.result and step.result.startswith("ACTION_PROPOSAL:")
                     else None
                 ),
+                "action_proposal_hash": (
+                    _validate_agent_action_proposal(
+                        json.loads(step.result[len("ACTION_PROPOSAL:"):])
+                    )
+                    if step.result and step.result.startswith("ACTION_PROPOSAL:")
+                    else None
+                ),
                 "execution_receipt": (
                     json.loads(step.result[len("ACTION_EXECUTION:"):])
                     if step.result and step.result.startswith("ACTION_EXECUTION:")
