@@ -297,6 +297,9 @@ class AgentDriveSearchRequest(BaseModel):
 class AgentDriveReadRequest(BaseModel):
     file_id: str
 
+class AgentDriveFolderRequest(BaseModel):
+    folder_id: str | None = None
+
 # ==========================================
 # CONFIGURATION
 # ==========================================
@@ -2820,6 +2823,108 @@ def agent_google_drive_read_text(
         raise HTTPException(
             status_code=502,
             detail="Google Drive file read failed. Check the file ID and Drive permissions.",
+        )
+
+
+@router.post(
+    "/agent/tasks/{task_id}/tools/google-drive/list-folder",
+    dependencies=[Depends(verify_session)],
+)
+def agent_google_drive_list_folder(
+    task_id: int,
+    request: AgentDriveFolderRequest,
+    db: Session = Depends(get_database),
+):
+    folder_id = (request.folder_id or "root").strip()
+    if not folder_id or len(folder_id) > 255:
+        raise HTTPException(
+            status_code=400,
+            detail="A valid Google Drive folder ID is required.",
+        )
+
+    task = db.scalar(
+        select(AgentTask)
+        .where(AgentTask.id == task_id)
+        .with_for_update()
+    )
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Agent task not found.",
+        )
+    if task.status != "running":
+        raise HTTPException(
+            status_code=409,
+            detail="Task must be approved and running before using tools.",
+        )
+
+    active_step = db.scalar(
+        select(AgentTaskStep)
+        .where(
+            AgentTaskStep.task_id == task_id,
+            AgentTaskStep.status == "running",
+        )
+        .with_for_update()
+    )
+    if active_step is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Start an approved task step before using a tool.",
+        )
+
+    try:
+        connection, service = get_google_connection(db)
+        escaped_folder_id = folder_id.replace("\\", "\\\\").replace("'", "\\'")
+        drive_query = (
+            "'" + escaped_folder_id + "' in parents and trashed = false"
+        )
+        response = service.files().list(
+            q=drive_query,
+            pageSize=50,
+            orderBy="folder,name",
+            fields="files(id,name,mimeType,modifiedTime,webViewLink)",
+        ).execute()
+
+        entries = [
+            {
+                "id": item.get("id"),
+                "name": item.get("name"),
+                "mime_type": item.get("mimeType"),
+                "is_folder": item.get("mimeType") == "application/vnd.google-apps.folder",
+                "modified_time": item.get("modifiedTime"),
+                "web_view_link": item.get("webViewLink"),
+            }
+            for item in response.get("files", [])
+        ]
+        folder_result = {
+            "tool": "google_drive.list_folder",
+            "folder_id": folder_id,
+            "entry_count": len(entries),
+            "entries": entries,
+        }
+        active_step.result = json.dumps(
+            folder_result,
+            ensure_ascii=False,
+        )[:16000]
+        db.commit()
+
+        return {
+            **folder_result,
+            "task_id": task.id,
+            "step_id": active_step.id,
+            "read_only": True,
+            "files_modified": False,
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA AGENT GOOGLE DRIVE FOLDER ERROR:", repr(exc))
+        raise HTTPException(
+            status_code=502,
+            detail="Google Drive folder listing failed. Check the folder ID and Drive permissions.",
         )
 
 
