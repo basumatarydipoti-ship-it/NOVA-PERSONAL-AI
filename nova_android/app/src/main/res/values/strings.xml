@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">NOVA</string>
+    <string name="app_name">NOVA Native Preview</string>
     <string name="accessibility_service_name">NOVA Phone Control (user-enabled)</string>
     <string name="capture_channel_name">NOVA screen capture</string>
     <string name="capture_notification">NOVA screen capture is active</string>
