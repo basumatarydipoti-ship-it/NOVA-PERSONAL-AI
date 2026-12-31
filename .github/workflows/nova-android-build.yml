@@ -75,3 +75,5 @@ jobs:
           path: nova_android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+# Build trigger: glowing three-dot NOVA typing indicator.
