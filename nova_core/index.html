@@ -2413,6 +2413,59 @@ function decodeVapidKey(value){
  return Uint8Array.from(raw, char => char.charCodeAt(0));
 }
 
+async function syncNovaPushState(){
+ const button = $("enableNovaPushBtn");
+ const testButton = $("testNovaPushBtn");
+ const status = $("novaPushStatus");
+ if(!button || !testButton || !status) return;
+
+ if(!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)){
+  button.textContent = "Enable NOVA notifications";
+  testButton.disabled = true;
+  status.textContent = "This browser does not support push notifications.";
+  return;
+ }
+
+ button.disabled = true;
+ button.textContent = "Checking notification status...";
+ try{
+  if(Notification.permission !== "granted"){
+   button.textContent = "Enable NOVA notifications";
+   testButton.disabled = true;
+   status.textContent = Notification.permission === "denied"
+    ? "Notifications are blocked in your browser settings."
+    : "Notifications are not enabled on this device yet.";
+   return;
+  }
+
+  const registration = await navigator.serviceWorker.getRegistration("/");
+  if(!registration){
+   button.textContent = "Enable NOVA notifications";
+   testButton.disabled = true;
+   status.textContent = "Notifications are not enabled on this device yet.";
+   return;
+  }
+
+  const subscription = await registration.pushManager.getSubscription();
+  if(subscription){
+   button.textContent = "Notifications enabled ✓";
+   testButton.disabled = false;
+   status.textContent = "This device is already subscribed. NOVA can send scheduled notifications.";
+  }else{
+   button.textContent = "Enable NOVA notifications";
+   testButton.disabled = true;
+   status.textContent = "Notifications are not enabled on this device yet.";
+  }
+ }catch(error){
+  console.warn("Could not restore NOVA push status:",error);
+  button.textContent = "Enable NOVA notifications";
+  testButton.disabled = true;
+  status.textContent = "Could not check notification status. Tap Enable to reconnect this device.";
+ }finally{
+  button.disabled = false;
+ }
+}
+
 async function enableNovaPush(){
  const button = $("enableNovaPushBtn");
  const status = $("novaPushStatus");
@@ -4525,6 +4578,7 @@ function initializeWorkspace(){
 
  checkHealth();
  refreshGoogleDriveStatus();
+ syncNovaPushState();
 }
 
 /* =========================================================
