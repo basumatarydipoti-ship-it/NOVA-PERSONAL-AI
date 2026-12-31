@@ -1279,6 +1279,15 @@ img.nova-header-mark{
    <div class="item-meta" id="novaAndroidStatus" style="margin-top:10px">Open NOVA inside its Android app to connect phone controls.</div>
    <div class="output" id="novaAndroidScreenOutput">No phone screen has been read.</div>
    <div class="output" id="novaAndroidUnderstandingOutput">NOVA's explanation will appear here.</div>
+   <div style="margin-top:12px">
+    <label class="item-meta" for="novaAndroidTapGoal">What should NOVA tap?</label>
+    <input class="field" id="novaAndroidTapGoal" maxlength="500" placeholder="Example: Open the Settings tab" style="margin-top:6px">
+    <div class="btn-row" style="margin-top:8px">
+     <button class="btn" id="novaAndroidProposeTapBtn" type="button" disabled>Ask NOVA to find target</button>
+     <button class="btn primary" id="novaAndroidApproveTapBtn" type="button" disabled>Approve tap</button>
+    </div>
+    <div class="output" id="novaAndroidTapProposal">No tap proposal. NOVA will only tap after you approve a verified target.</div>
+   </div>
   </div>
   <div class="panel" id="agentPanel" style="margin-top:18px">
    <div class="panel-title">NOVA Agent · Task execution</div>
@@ -4746,6 +4755,10 @@ $("novaAndroidReadBtn").addEventListener("click",async() => {
    "\nInteractive controls detected: " + interactive.length +
    "\n\nScreen snapshot is held temporarily in this page. It has not been sent to NOVA's backend.";
   $("novaAndroidUnderstandBtn").disabled = false;
+  $("novaAndroidProposeTapBtn").disabled = false;
+  $("novaAndroidTapProposal").textContent = "Screen is ready. Describe the target you want NOVA to tap.";
+  window.novaPendingTapProposal = null;
+  $("novaAndroidApproveTapBtn").disabled = true;
   setNovaAndroidStatus("Screen read complete. Press Ask NOVA to understand to send this snapshot for analysis.");
  }catch(error){
   novaLatestNativeSnapshot = null;
@@ -4753,6 +4766,69 @@ $("novaAndroidReadBtn").addEventListener("click",async() => {
   setNovaAndroidStatus(error.message || "Screen read failed.");
  }finally{
   readButton.disabled = false;
+ }
+});
+
+$("novaAndroidProposeTapBtn").addEventListener("click",async() => {
+ if(!novaLatestNativeSnapshot){
+  setNovaAndroidStatus("Read the current screen first.");
+  return;
+ }
+ const goal = $("novaAndroidTapGoal").value.trim();
+ if(!goal){
+  setNovaAndroidStatus("Describe what NOVA should tap.");
+  return;
+ }
+ const button = $("novaAndroidProposeTapBtn");
+ button.disabled = true;
+ $("novaAndroidApproveTapBtn").disabled = true;
+ $("novaAndroidTapProposal").textContent = "NOVA is checking the visible controls...";
+ try{
+  const result = await api("/screen/structure/propose-tap",{
+   method:"POST",
+   body:JSON.stringify({snapshot_json:JSON.stringify(novaLatestNativeSnapshot),goal})
+  });
+  window.novaPendingTapProposal = result;
+  $("novaAndroidTapProposal").textContent =
+   "Target: " + result.label + "\nReason: " + result.reason +
+   "\nApp: " + result.package + "\n\nReview carefully, then approve the tap.";
+  $("novaAndroidApproveTapBtn").disabled = false;
+  setNovaAndroidStatus("A tap proposal is ready. Nothing has been tapped.");
+ }catch(error){
+  window.novaPendingTapProposal = null;
+  $("novaAndroidTapProposal").textContent = error.message || "NOVA could not find a safe target.";
+  setNovaAndroidStatus("No tap was performed.");
+ }finally{
+  button.disabled = false;
+ }
+});
+
+$("novaAndroidApproveTapBtn").addEventListener("click",async() => {
+ const proposal = window.novaPendingTapProposal;
+ if(!proposal || !novaLatestNativeSnapshot){
+  setNovaAndroidStatus("No verified tap proposal. Read the screen and ask again.");
+  return;
+ }
+ const button = $("novaAndroidApproveTapBtn");
+ button.disabled = true;
+ setNovaAndroidStatus("Verifying the current screen and target...");
+ try{
+  const result = await novaAndroidRequest("click_snapshot_node",{
+   snapshotId:proposal.target_id,
+   expectedPackage:proposal.package,
+   expectedLabel:proposal.label
+  });
+  if(!result.ok) throw new Error(result.error || "The target changed. Read the screen again.");
+  $("novaAndroidTapProposal").textContent = "Tapped: " + proposal.label + ".";
+  window.novaPendingTapProposal = null;
+  novaLatestNativeSnapshot = null;
+  $("novaAndroidProposeTapBtn").disabled = true;
+  setNovaAndroidStatus("Approved tap completed.");
+ }catch(error){
+  $("novaAndroidTapProposal").textContent = error.message || "Tap was not performed.";
+  setNovaAndroidStatus("Tap blocked. Read the screen again before retrying.");
+ }finally{
+  button.disabled = true;
  }
 });
 
