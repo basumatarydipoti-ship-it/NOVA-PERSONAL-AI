@@ -619,7 +619,7 @@ fun NovaNativeHome() {
                                             }
                                         }
                                     }
-                                    if (busy) item { Text("NOVA is thinking…", color = Color(0xFFD8D8D8), fontSize = 12.sp, modifier = Modifier.padding(start = 42.dp)) }
+                                    if (busy) item { NovaTypingIndicator(modifier = Modifier.padding(start = 46.dp, top = 5.dp)) }
                                 }
                             }
                             Surface(
@@ -885,5 +885,38 @@ private fun NativeCard(content: @Composable androidx.compose.foundation.layout.C
         border = BorderStroke(1.dp, Color(0xFF3B3B3B))
     ) {
         Column(Modifier.padding(18.dp), content = content)
+    }
+}
+
+
+@Composable
+private fun NovaTypingIndicator(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "nova-typing-dots")
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(3) { index ->
+            val glow by transition.animateFloat(
+                initialValue = 0.28f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 720, delayMillis = index * 170, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "typing-dot-$index"
+            )
+            Canvas(Modifier.size(15.dp)) {
+                drawCircle(
+                    color = Color.White.copy(alpha = glow * 0.22f),
+                    radius = size.minDimension * 0.48f
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.55f + glow * 0.45f),
+                    radius = size.minDimension * 0.23f
+                )
+            }
+        }
     }
 }
