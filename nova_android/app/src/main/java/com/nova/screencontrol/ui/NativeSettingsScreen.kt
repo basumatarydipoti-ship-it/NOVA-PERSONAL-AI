@@ -135,7 +135,7 @@ fun NativeSettingsScreen(authenticated: Boolean, onSignOut: () -> Unit) {
         SettingsCard {
             Text("ABOUT", color = Color(0xFF83B9FF), fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(7.dp))
-            Text("NOVA Native Preview", color = Color(0xFFEAF2FF), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("NOVA Native", color = Color(0xFFEAF2FF), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text("Version $version", color = Color(0xFF91A7C4), fontSize = 11.sp)
             Text("Android " + Build.VERSION.RELEASE + " · API " + Build.VERSION.SDK_INT, color = Color(0xFF91A7C4), fontSize = 11.sp)
             Text("Connected to your existing NOVA backend and AI brain.", color = Color(0xFF91A7C4), fontSize = 11.sp)
