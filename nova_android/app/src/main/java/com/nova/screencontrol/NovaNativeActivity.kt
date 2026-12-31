@@ -1,20 +1,28 @@
 package com.nova.screencontrol
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import com.nova.screencontrol.ui.NovaNativeHome
 import com.nova.screencontrol.ui.NovaNativeTheme
 
-/**
- * Native Compose entry point. Kept separate from the current launcher until
- * native chat, account, voice and tools have been migrated and verified.
- */
 class NovaNativeActivity : ComponentActivity() {
+    private val notificationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(5, 11, 22)
         window.navigationBarColor = android.graphics.Color.rgb(5, 11, 22)
+        NovaReminderScheduler.initialize(this)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         setContent {
             NovaNativeTheme {
                 NovaNativeHome()
