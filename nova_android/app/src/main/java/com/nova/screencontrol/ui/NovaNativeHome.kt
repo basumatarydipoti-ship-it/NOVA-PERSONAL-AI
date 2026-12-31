@@ -80,6 +80,7 @@ private data class NativeNavItem(val title: String, val symbol: String)
 fun NovaNativeHome() {
     val appContext = LocalContext.current
     var avatarUri by rememberSaveable { mutableStateOf(appContext.getSharedPreferences("nova_profile", android.content.Context.MODE_PRIVATE).getString("avatar_uri", null)) }
+    var masterAvatarUri by rememberSaveable { mutableStateOf(appContext.getSharedPreferences("nova_profile", android.content.Context.MODE_PRIVATE).getString("master_avatar_uri", null)) }
     var selectedTab by rememberSaveable { mutableStateOf("Chat") }
     var authenticated by remember { mutableStateOf(NovaApiClient.accessToken != null) }
     var password by remember { mutableStateOf("") }
@@ -343,7 +344,7 @@ fun NovaNativeHome() {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    NovaAvatar(size = 38.dp, imageUri = avatarUri)
+                    NovaAvatar(size = 38.dp, imageUri = masterAvatarUri)
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text("Master", color = Color(0xFFEAEAEA), fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -555,7 +556,7 @@ fun NovaNativeHome() {
                                                 }
                                                 if (message.fromUser) {
                                                     Spacer(Modifier.width(8.dp))
-                                                    NovaAvatar(size = 38.dp, imageUri = avatarUri)
+                                                    NovaAvatar(size = 38.dp, imageUri = masterAvatarUri)
                                                 }
                                             }
                                         }
@@ -730,10 +731,10 @@ fun NovaNativeHome() {
                     "Settings" -> {
                         NativeSettingsScreen(
                             authenticated = authenticated,
-                            avatarUri = avatarUri,
+                            avatarUri = masterAvatarUri,
                             onAvatarChanged = { selected ->
-                                avatarUri = selected
-                                appContext.getSharedPreferences("nova_profile", android.content.Context.MODE_PRIVATE).edit().putString("avatar_uri", selected).apply()
+                                masterAvatarUri = selected
+                                appContext.getSharedPreferences("nova_profile", android.content.Context.MODE_PRIVATE).edit().putString("master_avatar_uri", selected).apply()
                             },
                             onSignOut = {
                                 NovaApiClient.clearSession()
