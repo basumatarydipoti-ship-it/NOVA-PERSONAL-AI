@@ -1137,6 +1137,19 @@ img.nova-header-mark{
  .message.assistant:not(#typingMessage) .bubble{padding:11px 14px!important}
 }
 
+
+/* Chat screenshot attachment */
+.chat-attach-btn{flex:0 0 42px;width:42px;height:42px;border:1px solid rgba(255,255,255,.32)!important;border-radius:14px!important;background:rgba(255,255,255,.07)!important;color:#fff!important;display:grid;place-items:center;padding:0!important}
+.chat-attach-btn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.chat-attach-btn:hover{background:rgba(255,255,255,.15)!important;border-color:#fff!important}
+.chat-image-preview{display:none;width:min(100%,940px);margin:0 auto 8px;padding:8px 10px;border:1px solid rgba(255,255,255,.25);border-radius:15px;background:rgba(15,15,18,.9);align-items:center;gap:10px}
+.chat-image-preview.show{display:flex}
+.chat-image-preview img{width:48px;height:48px;object-fit:cover;border-radius:9px}
+.chat-image-preview-copy{min-width:0;flex:1;font-size:11px;color:#eee;overflow-wrap:anywhere}
+.chat-image-preview-copy small{display:block;color:#aaa;margin-top:3px}
+.chat-image-remove{width:34px;height:34px;border:1px solid #ffffff33;border-radius:10px;background:#ffffff0d;color:#fff}
+@media(max-width:760px){.chat-attach-btn{flex-basis:38px;width:38px;height:38px}.chat-image-preview{margin-bottom:6px}}
+
 </style>
 </head>
 
@@ -1199,6 +1212,14 @@ img.nova-header-mark{
   </div>
   <div class="composer-area">
    <div class="composer">
+  <input class="file-input" type="file" id="chatImageInput" accept="image/*">
+   <div class="chat-image-preview" id="chatImagePreview">
+    <img id="chatImageThumb" alt="Screenshot attachment preview">
+    <div class="chat-image-preview-copy"><span id="chatImageName">Screenshot attached</span><small>NOVA will inspect this image with your message.</small></div>
+    <button class="chat-image-remove" id="removeChatImageBtn" type="button" aria-label="Remove screenshot">×</button>
+   </div>
+   <div class="composer">
+  <button class="chat-attach-btn" id="chatAttachBtn" type="button" aria-label="Attach screenshot" title="Attach screenshot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
   <textarea id="chatInput" rows="1" placeholder="Message NOVA..." maxlength="12000" aria-label="Message NOVA"></textarea>
   <button class="icon-btn mic-icon-btn" id="micBtn" aria-label="Speak to NOVA"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"></rect><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7"></path></svg></button>
   <button class="send-btn" id="sendBtn" aria-label="Send message">➤</button>
@@ -1579,6 +1600,52 @@ For technical instructions, explain clearly and step by step.
 Use supplied saved memories and recent conversation context
 when relevant.
 `;
+
+
+/* CHAT SCREEN ATTACHMENT — PLUS BUTTON */
+let selectedChatImage = null;
+let chatImagePreviewUrl = "";
+$("chatAttachBtn").addEventListener("click",() => $("chatImageInput").click());
+$("chatImageInput").addEventListener("change",event => {
+ const file=event.target.files?.[0];
+ if(!file)return;
+ if(!file.type.startsWith("image/")){toast("Please choose an image.");event.target.value="";return;}
+ if(file.size>12*1024*1024){toast("Choose an image smaller than 12 MB.");event.target.value="";return;}
+ selectedChatImage=file;
+ if(chatImagePreviewUrl)URL.revokeObjectURL(chatImagePreviewUrl);
+ chatImagePreviewUrl=URL.createObjectURL(file);
+ $("chatImageThumb").src=chatImagePreviewUrl;
+ $("chatImageName").textContent=file.name;
+ $("chatImagePreview").classList.add("show");
+ $("chatInput").focus();
+});
+function clearChatImage(){
+ selectedChatImage=null;
+ $("chatImageInput").value="";
+ $("chatImagePreview").classList.remove("show");
+ $("chatImageThumb").removeAttribute("src");
+ if(chatImagePreviewUrl){URL.revokeObjectURL(chatImagePreviewUrl);chatImagePreviewUrl="";}
+}
+$("removeChatImageBtn").addEventListener("click",clearChatImage);
+async function understandChatImage(file){
+ const bitmap=await createImageBitmap(file);
+ const scale=Math.min(1,1280/Math.max(bitmap.width,bitmap.height));
+ const canvas=document.createElement("canvas");
+ canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+ canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+ canvas.getContext("2d",{alpha:false}).drawImage(bitmap,0,0,canvas.width,canvas.height);
+ bitmap.close();
+ let quality=.82;
+ let blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",quality));
+ while(blob&&blob.size>700*1024&&quality>.4){quality-=.1;blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",quality));}
+ if(!blob||blob.size>768*1024)throw new Error("Could not compress the image below the upload limit.");
+ const bytes=new Uint8Array(await blob.arrayBuffer());
+ let binary="";
+ for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+ await api("/screen/frame",{method:"POST",body:JSON.stringify({image_base64:btoa(binary),captured_at:Date.now()})});
+ const result=await api("/screen/understand",{method:"POST"});
+ return String(result.description||"No image description was returned.");
+}
 
 /* =========================================================
    APPLICATION STATE
@@ -2902,7 +2969,8 @@ async function sendMessage(){
  const input = $("chatInput");
  const sendButton = $("sendBtn");
  const note = $("composerNote");
- const message = String(input.value || "").trim();
+ const typedMessage = String(input.value || "").trim();
+ const message = typedMessage || (selectedChatImage ? "Please inspect the attached screenshot and explain what you can see." : "");
 
  if(!message) return;
 
@@ -2927,12 +2995,18 @@ async function sendMessage(){
   normalizeData();
   chat = ensureChat();
 
-  const enhancedMessage = buildEnhancedMessage(message,chat);
+  let chatMessage = message;
+  if(selectedChatImage){
+   note.textContent = "NOVA is examining your screenshot...";
+   const imageDescription = await understandChatImage(selectedChatImage);
+   chatMessage += "\n\n[SCREENSHOT ANALYSIS FROM NOVA VISION]\n" + imageDescription + "\n[END SCREENSHOT ANALYSIS]";
+  }
+  const enhancedMessage = buildEnhancedMessage(chatMessage,chat);
 
   userMessage = {
    id:makeId(),
    role:"user",
-   content:message,
+   content:message + (selectedChatImage ? "\n\n📎 Screenshot attached" : ""),
    time:Date.now()
   };
 
@@ -2949,6 +3023,7 @@ async function sendMessage(){
 
   input.value = "";
   input.style.height = "auto";
+  clearChatImage();
 
   addMessageElement(userMessage);
   renderHistory();
@@ -2960,7 +3035,7 @@ async function sendMessage(){
   const data = await api("/chat",{
    method:"POST",
    body:JSON.stringify({
-    message:message,
+    message:chatMessage,
     conversation_id:String(chat.id)
    })
   });
