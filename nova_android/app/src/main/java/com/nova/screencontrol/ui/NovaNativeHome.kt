@@ -92,6 +92,7 @@ fun NovaNativeHome() {
     val scope = rememberCoroutineScope()
     val navItems = listOf(
         NativeNavItem("Chat", "✦"),
+        NativeNavItem("Voice", "♫"),
         NativeNavItem("Memory", "◈"),
         NativeNavItem("History", "◷"),
         NativeNavItem("Tools", "⌘"),
@@ -603,6 +604,9 @@ fun NovaNativeHome() {
                                 }
                             }
                         }
+                    }
+                    "Voice" -> {
+                        NativeVoiceScreen(authenticated = authenticated)
                     }
                     "Tools" -> {
                         NativeToolsScreen(authenticated = authenticated)
