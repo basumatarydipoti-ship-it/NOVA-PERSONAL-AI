@@ -4,6 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val novaKeystorePath = System.getenv("NOVA_KEYSTORE_PATH")
+
 android {
     namespace = "com.nova.screencontrol"
     compileSdk = 35
@@ -14,6 +16,25 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0-native-preview"
+    }
+
+    if (!novaKeystorePath.isNullOrBlank()) {
+        signingConfigs {
+            create("novaStable") {
+                storeFile = file(novaKeystorePath)
+                storePassword = System.getenv("NOVA_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("NOVA_KEY_ALIAS")
+                keyPassword = System.getenv("NOVA_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            if (!novaKeystorePath.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("novaStable")
+            }
+        }
     }
 
     buildFeatures {
