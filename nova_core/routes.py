@@ -2372,6 +2372,53 @@ def screen_frame_status(owner_id: str = Depends(verify_session)):
     }
 
 
+@router.get("/history")
+def list_conversations(owner_id: str = Depends(verify_session), db: Session = Depends(get_database)):
+    records = db.scalars(
+        select(Message).order_by(desc(Message.id)).limit(3000)
+    ).all()
+    grouped = {}
+    for item in records:
+        entry = grouped.setdefault(item.conversation_id, {
+            "conversation_id": item.conversation_id,
+            "title": "",
+            "last_message": "",
+            "updated_at": item.created_at.isoformat() if item.created_at else None,
+            "message_count": 0,
+            "_first_user_id": -1,
+        })
+        entry["message_count"] += 1
+        if not entry["last_message"]:
+            entry["last_message"] = (item.content or "")[:180]
+        if item.role == "user" and item.id > entry["_first_user_id"]:
+            entry["title"] = (item.content or "New conversation")[:90]
+            entry["_first_user_id"] = item.id
+    conversations = sorted(grouped.values(), key=lambda item: item["_first_user_id"], reverse=True)[:100]
+    for item in conversations:
+        item.pop("_first_user_id", None)
+    return {"conversations": conversations}
+
+
+@router.get("/history/{conversation_id}")
+def read_conversation(conversation_id: str, owner_id: str = Depends(verify_session), db: Session = Depends(get_database)):
+    if not conversation_id or len(conversation_id) > 100:
+        raise HTTPException(status_code=400, detail="Invalid conversation ID.")
+    records = db.scalars(
+        select(Message)
+        .where(Message.conversation_id == conversation_id)
+        .order_by(Message.id.asc())
+        .limit(500)
+    ).all()
+    return {
+        "conversation_id": conversation_id,
+        "messages": [
+            {"id": item.id, "role": item.role, "content": item.content,
+             "created_at": item.created_at.isoformat() if item.created_at else None}
+            for item in records
+        ],
+    }
+
+
 @router.get("/memory")
 def list_saved_memories(owner_id: str = Depends(verify_session), db: Session = Depends(get_database)):
     records = db.scalars(select(Memory).order_by(desc(Memory.id)).limit(500)).all()
