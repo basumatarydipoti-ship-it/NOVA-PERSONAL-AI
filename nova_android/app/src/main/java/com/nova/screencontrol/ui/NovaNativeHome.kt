@@ -427,7 +427,7 @@ fun NovaNativeHome() {
                             ) {
                                 NovaAvatar(size = 86.dp, imageUri = avatarUri)
                                 Spacer(Modifier.height(26.dp))
-                                Text("NOVA", color = Color(0xFFEAEAEA), fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                                Row(verticalAlignment = Alignment.CenterVertically) { Text("NOVA", color = Color(0xFFEAEAEA), fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp); Spacer(Modifier.width(6.dp)); Surface(shape = CircleShape, color = Color(0xFFEAEAEA), modifier = Modifier.size(18.dp)) { Box(contentAlignment = Alignment.Center) { Text("✓", color = Color(0xFF080808), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold) } } }
                                 Spacer(Modifier.height(7.dp))
                                 Text("PERSONAL AI", color = Color(0xFFAAAAAA), fontSize = 10.sp, letterSpacing = 2.4.sp)
                                 Spacer(Modifier.height(28.dp))
