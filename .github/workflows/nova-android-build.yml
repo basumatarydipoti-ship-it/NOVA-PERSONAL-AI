@@ -4,6 +4,7 @@ name: NOVA Android build
 # Native Android chat state restoration and lifecycle resilience build.
 # Master profile photo is stored separately from NOVA's avatar.
 # Include Master avatar preview in native Settings.
+# Build verification for native chat message copy, share, and delete actions.
 
 on:
   push:
