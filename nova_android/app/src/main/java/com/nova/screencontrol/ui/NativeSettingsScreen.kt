@@ -109,6 +109,8 @@ fun NativeSettingsScreen(authenticated: Boolean, onSignOut: () -> Unit) {
             ) { Text("APP PERMISSIONS & DETAILS") }
         }
 
+        NativeReminderSettingsCard()
+
         SettingsCard {
             Text("DEVICE & PERMISSIONS", color = Color(0xFF83B9FF), fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(9.dp))
