@@ -57,6 +57,33 @@ from sqlalchemy.orm import (
 
 router = APIRouter()
 
+def _normalize_vapid_private_key(value: str) -> str:
+    """Accept py-vapid DER keys or raw 32-byte P-256 private keys (base64url)."""
+    cleaned = value.strip()
+    try:
+        padded = cleaned + "=" * ((4 - len(cleaned) % 4) % 4)
+        raw = base64.urlsafe_b64decode(padded.encode("ascii"))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail="NOVA VAPID private key is not valid base64url.") from exc
+
+    if len(raw) == 32:
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives import serialization
+
+        private_key = ec.derive_private_key(
+            int.from_bytes(raw, "big"), ec.SECP256R1()
+        )
+        der = private_key.private_bytes(
+            serialization.Encoding.DER,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+        return base64.urlsafe_b64encode(der).decode("ascii").rstrip("=")
+
+    # Existing py-vapid-compatible DER-encoded keys remain supported.
+    return cleaned
+
+
 # Latest explicitly uploaded Android screen frame; memory-only and single-owner.
 _latest_screen_frame = None
 _latest_screen_frame_captured_at = None
@@ -2380,7 +2407,7 @@ def send_push_test(
                     "keys": {"p256dh": subscription.p256dh, "auth": subscription.auth},
                 },
                 data=payload,
-                vapid_private_key=vapid_private,
+                vapid_private_key=_normalize_vapid_private_key(vapid_private),
                 vapid_claims={"sub": vapid_email},
                 timeout=10,
             )
@@ -2460,7 +2487,7 @@ def dispatch_due_proactive_push(
                     },
                 },
                 data=payload,
-                vapid_private_key=vapid_private,
+                vapid_private_key=_normalize_vapid_private_key(vapid_private),
                 vapid_claims={"sub": vapid_email},
                 timeout=10,
             )
