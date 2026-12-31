@@ -14,8 +14,8 @@ android {
         applicationId = "com.nova.nativepreview"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-native-preview"
+        versionCode = 2
+        versionName = "0.2.0-native"
     }
 
     if (!novaKeystorePath.isNullOrBlank()) {
@@ -31,6 +31,12 @@ android {
 
     buildTypes {
         getByName("debug") {
+            if (!novaKeystorePath.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("novaStable")
+            }
+        }
+        getByName("release") {
+            isMinifyEnabled = false
             if (!novaKeystorePath.isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("novaStable")
             }
