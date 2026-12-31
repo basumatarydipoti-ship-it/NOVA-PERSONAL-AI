@@ -606,6 +606,24 @@ fun NovaNativeHome() {
                     "Tools" -> {
                         NativeToolsScreen(authenticated = authenticated)
                     }
+                    "Settings" -> {
+                        NativeSettingsScreen(
+                            authenticated = authenticated,
+                            onSignOut = {
+                                NovaApiClient.clearSession()
+                                authenticated = false
+                                password = ""
+                                messages.clear()
+                                memories.clear()
+                                conversations.clear()
+                                viewingHistory = false
+                                historyTitle = ""
+                                conversationId = UUID.randomUUID().toString()
+                                status = "Signed out of NOVA."
+                                selectedTab = "Chat"
+                            }
+                        )
+                    }
                     else -> {
                         Column(Modifier.fillMaxSize().padding(top = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             NovaOrb(size = 94.dp)
@@ -613,7 +631,7 @@ fun NovaNativeHome() {
                             Text(selectedTab, color = Color(0xFFEAF2FF), fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(8.dp))
                             NativeCard {
-                                Text("Native preferences and account controls will be migrated here.", color = Color(0xFFB2C4DC), fontSize = 14.sp, lineHeight = 21.sp)
+                                Text("This section is not available yet.", color = Color(0xFFB2C4DC), fontSize = 14.sp, lineHeight = 21.sp)
                             }
                             Spacer(Modifier.height(12.dp))
                             TextButton(onClick = { selectedTab = "Chat" }) { Text("Back to chat", color = Color(0xFF8ABEFF)) }
