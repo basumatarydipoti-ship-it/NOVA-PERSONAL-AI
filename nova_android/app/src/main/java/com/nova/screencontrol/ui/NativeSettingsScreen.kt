@@ -91,16 +91,16 @@ fun NativeSettingsScreen(authenticated: Boolean, avatarUri: String?, onAvatarCha
         }
 
         SettingsCard {
-            Text("PROFILE PICTURE", color = Color(0xFF83B9FF), fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
+            Text("MASTER PROFILE PICTURE", color = Color(0xFF83B9FF), fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
-            Text(if (avatarUri.isNullOrBlank()) "No custom avatar selected yet." else "Your selected avatar is saved on this device.", color = Color(0xFFB2C4DC), fontSize = 12.sp)
+            Text(if (avatarUri.isNullOrBlank()) "Add your own photo to the Master profile." else "Your Master profile photo is saved on this device.", color = Color(0xFFB2C4DC), fontSize = 12.sp)
             Spacer(Modifier.height(10.dp))
             OutlinedButton(onClick = { avatarPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (avatarUri.isNullOrBlank()) "CHOOSE PROFILE PICTURE" else "CHANGE PROFILE PICTURE")
+                Text(if (avatarUri.isNullOrBlank()) "CHOOSE MY PHOTO" else "CHANGE MY PHOTO")
             }
             if (!avatarUri.isNullOrBlank()) {
                 Spacer(Modifier.height(4.dp))
-                OutlinedButton(onClick = { onAvatarChanged("") }, modifier = Modifier.fillMaxWidth()) { Text("REMOVE PROFILE PICTURE") }
+                OutlinedButton(onClick = { onAvatarChanged("") }, modifier = Modifier.fillMaxWidth()) { Text("REMOVE MY PHOTO") }
             }
         }
 
