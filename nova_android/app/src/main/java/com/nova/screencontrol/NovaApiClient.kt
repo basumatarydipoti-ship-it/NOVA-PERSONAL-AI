@@ -12,16 +12,26 @@ import java.util.concurrent.TimeUnit
 
 object NovaApiClient {
     private const val BASE_URL = "https://nova-personal-ai-10.onrender.com"
-    private val http = OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS).build()
+    private val jsonType = "application/json".toMediaType()
+    private val http = OkHttpClient.Builder()
+        .callTimeout(65, TimeUnit.SECONDS)
+        .build()
+
     @Volatile var accessToken: String? = null
         private set
 
     fun login(password: String): String {
         val payload = JSONObject().put("password", password).toString()
-        val request = Request.Builder().url("$BASE_URL/login").post(payload.toRequestBody("application/json".toMediaType())).build()
+        val request = Request.Builder()
+            .url("$BASE_URL/login")
+            .post(payload.toRequestBody(jsonType))
+            .build()
+
         http.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw IllegalStateException("Login failed (" + response.code + ").")
+            if (!response.isSuccessful) {
+                throw IllegalStateException(errorDetail(body, "Login failed (" + response.code + ")."))
+            }
             val token = JSONObject(body).optString("access_token")
             if (token.isBlank()) throw IllegalStateException("NOVA did not return a session token.")
             accessToken = token
@@ -29,32 +39,74 @@ object NovaApiClient {
         }
     }
 
+    fun clearSession() {
+        accessToken = null
+    }
+
+    fun sendChat(message: String, conversationId: String): String {
+        val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
+        val cleanMessage = message.trim()
+        if (cleanMessage.isEmpty()) throw IllegalArgumentException("Message cannot be empty.")
+        val payload = JSONObject()
+            .put("message", cleanMessage)
+            .put("conversation_id", conversationId)
+            .toString()
+        val request = Request.Builder()
+            .url("$BASE_URL/chat")
+            .header("Authorization", "Bearer $token")
+            .post(payload.toRequestBody(jsonType))
+            .build()
+
+        http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw IllegalStateException(errorDetail(body, "Chat failed (" + response.code + ")."))
+            }
+            val json = JSONObject(body)
+            val reply = json.optString("reply", json.optString("response", json.optString("message")))
+            if (reply.isBlank()) throw IllegalStateException("NOVA returned an empty reply.")
+            return reply
+        }
+    }
+
+    private fun errorDetail(body: String, fallback: String): String {
+        return try {
+            JSONObject(body).optString("detail").takeIf { it.isNotBlank() } ?: fallback
+        } catch (_: Exception) {
+            fallback
+        }
+    }
+
     fun uploadFrame(bitmap: Bitmap, capturedAt: Long): String {
         val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
         val output = ByteArrayOutputStream()
-        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 55, output)) throw IllegalStateException("Could not encode screen frame.")
+        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 55, output)) {
+            throw IllegalStateException("Could not encode screen frame.")
+        }
         val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
         val payload = JSONObject().put("image_base64", encoded).put("captured_at", capturedAt / 1000L).toString()
-        val request = Request.Builder().url("$BASE_URL/screen/frame").header("Authorization", "Bearer $token").post(payload.toRequestBody("application/json".toMediaType())).build()
+        val request = Request.Builder()
+            .url("$BASE_URL/screen/frame")
+            .header("Authorization", "Bearer $token")
+            .post(payload.toRequestBody(jsonType))
+            .build()
         http.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw IllegalStateException("Frame upload failed (" + response.code + ").")
+            if (!response.isSuccessful) throw IllegalStateException(errorDetail(body, "Frame upload failed (" + response.code + ")."))
             return JSONObject(body).optString("status", "received")
         }
     }
+
     fun understandLatestFrame(): String {
         val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
         val request = Request.Builder()
             .url("$BASE_URL/screen/understand")
             .header("Authorization", "Bearer $token")
-            .post("{}".toRequestBody("application/json".toMediaType()))
+            .post("{}".toRequestBody(jsonType))
             .build()
         http.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                val detail = try { JSONObject(body).optString("detail") } catch (_: Exception) { "" }
-                throw IllegalStateException(if (detail.isNotBlank()) detail else "Screen analysis failed (" + response.code + ").")
-            }
+            if (!response.isSuccessful) throw IllegalStateException(errorDetail(body, "Screen analysis failed (" + response.code + ")."))
             return JSONObject(body).optString("description", "NOVA returned no screen description.")
         }
     }
@@ -68,14 +120,11 @@ object NovaApiClient {
         val request = Request.Builder()
             .url("$BASE_URL/screen/structure/understand")
             .header("Authorization", "Bearer $token")
-            .post(payload.toRequestBody("application/json".toMediaType()))
+            .post(payload.toRequestBody(jsonType))
             .build()
         http.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                val detail = try { JSONObject(body).optString("detail") } catch (_: Exception) { "" }
-                throw IllegalStateException(if (detail.isNotBlank()) detail else "Screen understanding failed (" + response.code + ").")
-            }
+            if (!response.isSuccessful) throw IllegalStateException(errorDetail(body, "Screen understanding failed (" + response.code + ")."))
             return JSONObject(body).optString("description", "NOVA returned no screen description.")
         }
     }
@@ -92,5 +141,4 @@ object NovaApiClient {
             return "cleared"
         }
     }
-
 }
