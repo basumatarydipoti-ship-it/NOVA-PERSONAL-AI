@@ -1,6 +1,9 @@
 package com.nova.screencontrol.ui
 
+import android.content.ComponentName
 import android.content.Intent
+import android.os.Build
+import android.app.NotificationManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
@@ -30,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nova.screencontrol.NovaApiClient
+import com.nova.screencontrol.NovaAccessibilityService
 
 @Composable
 fun NativeSettingsScreen(authenticated: Boolean, onSignOut: () -> Unit) {
@@ -37,6 +41,15 @@ fun NativeSettingsScreen(authenticated: Boolean, onSignOut: () -> Unit) {
     val version = try {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "Native preview"
     } catch (_: Exception) { "Native preview" }
+    val notificationsEnabled = try {
+        context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
+    } catch (_: Exception) { false }
+    val accessibilityEnabled = try {
+        val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        val serviceName = ComponentName(context, NovaAccessibilityService::class.java).flattenToString()
+        enabled.split(':').any { it.equals(serviceName, ignoreCase = true) }
+    } catch (_: Exception) { false }
+    val deviceName = Build.MANUFACTURER + " " + Build.MODEL
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 18.dp, bottom = 24.dp),
@@ -97,6 +110,20 @@ fun NativeSettingsScreen(authenticated: Boolean, onSignOut: () -> Unit) {
         }
 
         SettingsCard {
+            Text("DEVICE & PERMISSIONS", color = Color(0xFF83B9FF), fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(9.dp))
+            SettingsInfoRow("Device", deviceName)
+            SettingsInfoRow("Android", Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")")
+            SettingsInfoRow("Notifications", if (notificationsEnabled) "Enabled" else "Disabled")
+            SettingsInfoRow("Accessibility service", if (accessibilityEnabled) "Enabled" else "Not enabled")
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("REVIEW ACCESSIBILITY ACCESS") }
+        }
+
+        SettingsCard {
             Text("PRIVACY", color = Color(0xFF83B9FF), fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(7.dp))
             Text(
@@ -110,6 +137,7 @@ fun NativeSettingsScreen(authenticated: Boolean, onSignOut: () -> Unit) {
             Spacer(Modifier.height(7.dp))
             Text("NOVA Native Preview", color = Color(0xFFEAF2FF), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text("Version $version", color = Color(0xFF91A7C4), fontSize = 11.sp)
+            Text("Android " + Build.VERSION.RELEASE + " · API " + Build.VERSION.SDK_INT, color = Color(0xFF91A7C4), fontSize = 11.sp)
             Text("Connected to your existing NOVA backend and AI brain.", color = Color(0xFF91A7C4), fontSize = 11.sp)
         }
     }
@@ -124,5 +152,18 @@ private fun SettingsCard(content: @Composable androidx.compose.foundation.layout
         border = BorderStroke(1.dp, Color(0xFF1B3A60))
     ) {
         Column(Modifier.padding(16.dp), content = content)
+    }
+}
+
+ 
+@Composable
+private fun SettingsInfoRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = Color(0xFF91A7C4), fontSize = 12.sp)
+        Text(value, color = Color(0xFFEAF2FF), fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
