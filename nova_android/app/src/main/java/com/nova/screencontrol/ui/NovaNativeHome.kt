@@ -626,7 +626,7 @@ fun NovaNativeHome() {
 }
 
 @Composable
-private fun NovaOrb(size: androidx.compose.ui.unit.Dp) {
+fun NovaOrb(size: androidx.compose.ui.unit.Dp) {
     val transition = rememberInfiniteTransition(label = "nova-orb")
     val pulse by transition.animateFloat(
         initialValue = 0.88f,
