@@ -1,6 +1,8 @@
 package com.nova.screencontrol.ui
 
 import android.content.ComponentName
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Intent
 import android.os.Build
 import android.app.NotificationManager
@@ -25,6 +27,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,8 +47,14 @@ import com.nova.screencontrol.NovaApiClient
 import com.nova.screencontrol.NovaAccessibilityService
 
 @Composable
-fun NativeSettingsScreen(authenticated: Boolean, onSignOut: () -> Unit) {
+fun NativeSettingsScreen(authenticated: Boolean, avatarUri: String?, onAvatarChanged: (String) -> Unit, onSignOut: () -> Unit) {
     val context = LocalContext.current
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            onAvatarChanged(uri.toString())
+        }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     var refreshKey by remember { mutableIntStateOf(0) }
     DisposableEffect(lifecycleOwner) {
@@ -78,6 +87,20 @@ fun NativeSettingsScreen(authenticated: Boolean, onSignOut: () -> Unit) {
             Column {
                 Text("Settings", color = Color(0xFFEAF2FF), fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
                 Text("Your NOVA workspace controls", color = Color(0xFF8CA2C0), fontSize = 11.sp)
+            }
+        }
+
+        SettingsCard {
+            Text("PROFILE PICTURE", color = Color(0xFF83B9FF), fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text(if (avatarUri.isNullOrBlank()) "No custom avatar selected yet." else "Your selected avatar is saved on this device.", color = Color(0xFFB2C4DC), fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(onClick = { avatarPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (avatarUri.isNullOrBlank()) "CHOOSE PROFILE PICTURE" else "CHANGE PROFILE PICTURE")
+            }
+            if (!avatarUri.isNullOrBlank()) {
+                Spacer(Modifier.height(4.dp))
+                OutlinedButton(onClick = { onAvatarChanged("") }, modifier = Modifier.fillMaxWidth()) { Text("REMOVE PROFILE PICTURE") }
             }
         }
 
