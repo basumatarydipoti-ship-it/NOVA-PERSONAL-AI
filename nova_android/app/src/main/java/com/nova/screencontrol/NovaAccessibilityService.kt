@@ -97,6 +97,30 @@ class NovaAccessibilityService : AccessibilityService() {
         }
     }
 
+    /**
+     * Performs one accessibility click on a node from a fresh user-requested snapshot.
+     * The caller must show the target to the user and obtain approval first.
+     */
+    fun clickSnapshotNode(snapshotId: Int): Boolean {
+        if (snapshotId !in 1..80) return false
+        val root = rootInActiveWindow ?: return false
+        var visited = 0
+        fun find(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
+            if (depth > 12 || visited >= 80) return null
+            visited++
+            if (visited == snapshotId) return node
+            for (index in 0 until node.childCount) {
+                val child = node.getChild(index) ?: continue
+                val match = find(child, depth + 1)
+                if (match != null) return match
+            }
+            return null
+        }
+        val target = find(root, 0) ?: return false
+        return target.isEnabled && target.isClickable &&
+            target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
     override fun onInterrupt() {
         // No continuous action is running.
     }
