@@ -69,7 +69,7 @@ fun NativeToolsScreen(authenticated: Boolean) {
             }
             snapshot = result
             analysis = ""
-            screenSummary = "Read \${root.optInt("nodeCount")} screen elements from " +
+            screenSummary = "Read ${root.optInt("nodeCount")} screen elements from " +
                 root.optString("package", "the active app") + "."
             status = "One-time screen snapshot ready on this phone."
         } catch (error: Exception) {
@@ -114,7 +114,7 @@ fun NativeToolsScreen(authenticated: Boolean) {
             status = "Enable NOVA Accessibility Service first."
         } else {
             val done = NovaTapController.performNavigationAction(action)
-            status = if (done) "\$label action sent to Android." else "Android could not complete \$label."
+            status = if (done) "$label action sent to Android." else "Android could not complete $label."
         }
     }
 
