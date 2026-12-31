@@ -78,6 +78,7 @@ fun NativeVoiceScreen(authenticated: Boolean) {
                 it.release()
                 if (player === it) player = null
                 audioFile.delete()
+                working = false
                 status = "Ready"
                 if (liveCall) startListening()
             }
@@ -85,11 +86,13 @@ fun NativeVoiceScreen(authenticated: Boolean) {
                 media.release()
                 if (player === media) player = null
                 audioFile.delete()
+                working = false
                 status = "Audio playback failed."
                 true
             }
             nextPlayer.prepareAsync()
         } catch (error: Exception) {
+            working = false
             status = error.message ?: "Could not play NOVA's voice."
         }
     }
@@ -111,7 +114,6 @@ fun NativeVoiceScreen(authenticated: Boolean) {
                 val audio = NovaApiClient.synthesizeSpeech(answer)
                 mainHandler.post {
                     reply = answer
-                    working = false
                     status = "NOVA is speaking…"
                     playAudio(audio)
                 }
