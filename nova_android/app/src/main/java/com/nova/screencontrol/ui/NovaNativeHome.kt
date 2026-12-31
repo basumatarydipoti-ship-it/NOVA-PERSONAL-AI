@@ -603,6 +603,9 @@ fun NovaNativeHome() {
                             }
                         }
                     }
+                    "Tools" -> {
+                        NativeToolsScreen(authenticated = authenticated)
+                    }
                     else -> {
                         Column(Modifier.fillMaxSize().padding(top = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             NovaOrb(size = 94.dp)
@@ -610,11 +613,7 @@ fun NovaNativeHome() {
                             Text(selectedTab, color = Color(0xFFEAF2FF), fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(8.dp))
                             NativeCard {
-                                Text(
-                                    if (selectedTab == "Tools") "Native phone capabilities and approved screen actions will live here."
-                                    else "Native preferences and account controls will be migrated here.",
-                                    color = Color(0xFFB2C4DC), fontSize = 14.sp, lineHeight = 21.sp
-                                )
+                                Text("Native preferences and account controls will be migrated here.", color = Color(0xFFB2C4DC), fontSize = 14.sp, lineHeight = 21.sp)
                             }
                             Spacer(Modifier.height(12.dp))
                             TextButton(onClick = { selectedTab = "Chat" }) { Text("Back to chat", color = Color(0xFF8ABEFF)) }
