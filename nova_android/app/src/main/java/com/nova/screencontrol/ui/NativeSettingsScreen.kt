@@ -25,6 +25,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,17 +46,26 @@ import com.nova.screencontrol.NovaAccessibilityService
 @Composable
 fun NativeSettingsScreen(authenticated: Boolean, onSignOut: () -> Unit) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var refreshKey by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refreshKey++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val version = try {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "Native preview"
     } catch (_: Exception) { "Native preview" }
-    val notificationsEnabled = try {
+    val notificationsEnabled = remember(refreshKey) { try {
         context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
-    } catch (_: Exception) { false }
-    val accessibilityEnabled = try {
+    } catch (_: Exception) { false } }
+    val accessibilityEnabled = remember(refreshKey) { try {
         val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
         val serviceName = ComponentName(context, NovaAccessibilityService::class.java).flattenToString()
         enabled.split(':').any { it.equals(serviceName, ignoreCase = true) }
-    } catch (_: Exception) { false }
+    } catch (_: Exception) { false } }
     val deviceName = Build.MANUFACTURER + " " + Build.MODEL
 
     Column(
