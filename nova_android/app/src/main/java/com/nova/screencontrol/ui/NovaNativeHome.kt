@@ -771,7 +771,7 @@ fun NovaNativeHome() {
 }
 
 @Composable
-private fun NovaAvatar(size: androidx.compose.ui.unit.Dp, imageUri: String?) {
+fun NovaAvatar(size: androidx.compose.ui.unit.Dp, imageUri: String?) {
     val context = LocalContext.current
     val bitmap = remember(imageUri) {
         if (imageUri.isNullOrBlank()) null else try {
