@@ -4,6 +4,9 @@ import android.os.Handler
 import android.os.Looper
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -35,6 +38,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
@@ -72,7 +77,7 @@ import com.nova.screencontrol.NovaApiClient
 import java.util.UUID
 import kotlinx.coroutines.launch
 
-private data class NativeChatMessage(val text: String, val fromUser: Boolean)
+private data class NativeChatMessage(val text: String, val fromUser: Boolean, val id: Int? = null)
 
 private data class NativeNavItem(val title: String, val symbol: String)
 
@@ -89,14 +94,14 @@ fun NovaNativeHome() {
     var status by remember { mutableStateOf("Sign in to connect to your NOVA account.") }
     val messages = rememberSaveable(
         saver = androidx.compose.runtime.saveable.listSaver(
-            save = { state -> state.map { listOf(it.text, it.fromUser) } },
+            save = { state -> state.map { listOf(it.text, it.fromUser, it.id) } },
             restore = { restored ->
                 mutableStateListOf<NativeChatMessage>().apply {
                     restored.forEach { item ->
                         val values = item as? List<*> ?: return@forEach
                         val text = values.getOrNull(0) as? String ?: return@forEach
                         val fromUser = values.getOrNull(1) as? Boolean ?: false
-                        add(NativeChatMessage(text, fromUser))
+                        add(NativeChatMessage(text, fromUser, values.getOrNull(2) as? Int))
                     }
                 }
             }
@@ -251,7 +256,7 @@ fun NovaNativeHome() {
                 mainHandler.post {
                     conversationId = item.conversationId
                     messages.clear()
-                    loaded.forEach { messages.add(NativeChatMessage(it.content, it.role == "user")) }
+                    loaded.forEach { messages.add(NativeChatMessage(it.content, it.role == "user", it.id)) }
                     historyTitle = item.title
                     viewingHistory = true
                     selectedTab = "Chat"
@@ -277,9 +282,11 @@ fun NovaNativeHome() {
         status = "NOVA is thinking..."
         Thread {
             try {
-                val reply = NovaApiClient.sendChat(prompt, conversationId)
+                NovaApiClient.sendChat(prompt, conversationId)
+                val saved = NovaApiClient.getConversation(conversationId)
                 mainHandler.post {
-                    messages.add(NativeChatMessage(reply, false))
+                    messages.clear()
+                    saved.forEach { messages.add(NativeChatMessage(it.content, it.role == "user", it.id)) }
                     busy = false
                     status = "Connected"
                 }
@@ -537,6 +544,7 @@ fun NovaNativeHome() {
                                                     bottom = 5.dp
                                                 )
                                             )
+                                            var showMessageMenu by remember(message.id, message.text) { mutableStateOf(false) }
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start,
@@ -557,6 +565,56 @@ fun NovaNativeHome() {
                                                 if (message.fromUser) {
                                                     Spacer(Modifier.width(8.dp))
                                                     NovaAvatar(size = 38.dp, imageUri = masterAvatarUri)
+                                                }
+                                            }
+                                            Row(
+                                                modifier = Modifier.padding(
+                                                    start = if (message.fromUser) 0.dp else 46.dp,
+                                                    end = if (message.fromUser) 46.dp else 0.dp,
+                                                    top = 4.dp
+                                                ),
+                                                horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                TextButton(onClick = {
+                                                    val clipboard = appContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                    clipboard.setPrimaryClip(ClipData.newPlainText("NOVA message", message.text))
+                                                    status = "Message copied."
+                                                }) { Text("Copy", color = Color(0xFFAAAAAA), fontSize = 10.sp) }
+                                                TextButton(onClick = {
+                                                    val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message.text)
+                                                    appContext.startActivity(Intent.createChooser(share, "Share message").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                                }) { Text("Share", color = Color(0xFFAAAAAA), fontSize = 10.sp) }
+                                                TextButton(onClick = {
+                                                    val id = message.id
+                                                    if (id == null) status = "This message is not synced yet."
+                                                    else Thread {
+                                                        try {
+                                                            NovaApiClient.deleteMessage(conversationId, id)
+                                                            mainHandler.post {
+                                                                messages.remove(message)
+                                                                status = "Message permanently deleted."
+                                                            }
+                                                        } catch (error: Exception) {
+                                                            mainHandler.post { status = error.message ?: "Could not delete message." }
+                                                        }
+                                                    }.start()
+                                                }) { Text("Delete", color = Color(0xFFAAAAAA), fontSize = 10.sp) }
+                                                Box {
+                                                    TextButton(onClick = { showMessageMenu = true }) { Text("More ⋯", color = Color(0xFFAAAAAA), fontSize = 10.sp) }
+                                                    DropdownMenu(expanded = showMessageMenu, onDismissRequest = { showMessageMenu = false }) {
+                                                        DropdownMenuItem(text = { Text("Copy message") }, onClick = {
+                                                            showMessageMenu = false
+                                                            val clipboard = appContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                            clipboard.setPrimaryClip(ClipData.newPlainText("NOVA message", message.text))
+                                                            status = "Message copied."
+                                                        })
+                                                        DropdownMenuItem(text = { Text("Share message") }, onClick = {
+                                                            showMessageMenu = false
+                                                            val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message.text)
+                                                            appContext.startActivity(Intent.createChooser(share, "Share message").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                                        })
+                                                    }
                                                 }
                                             }
                                         }
