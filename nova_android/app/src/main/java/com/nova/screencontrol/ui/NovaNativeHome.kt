@@ -2,6 +2,8 @@ package com.nova.screencontrol.ui
 
 import android.os.Handler
 import android.os.Looper
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -10,6 +12,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,7 +57,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -71,6 +76,8 @@ private data class NativeNavItem(val title: String, val symbol: String)
 
 @Composable
 fun NovaNativeHome() {
+    val appContext = LocalContext.current
+    var avatarUri by rememberSaveable { mutableStateOf(appContext.getSharedPreferences("nova_profile", android.content.Context.MODE_PRIVATE).getString("avatar_uri", null)) }
     var selectedTab by rememberSaveable { mutableStateOf("Chat") }
     var authenticated by remember { mutableStateOf(NovaApiClient.accessToken != null) }
     var password by remember { mutableStateOf("") }
@@ -334,7 +341,7 @@ fun NovaNativeHome() {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    NovaAvatarPlaceholder(size = 38.dp)
+                    NovaAvatar(size = 38.dp, imageUri = avatarUri)
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text("Master", color = Color(0xFFEAEAEA), fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -347,7 +354,7 @@ fun NovaNativeHome() {
     ) {
         Scaffold(
             containerColor = Color(0xFF050505),
-            topBar = {
+            topBar = if (!authenticated && selectedTab == "Chat") null else {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).background(Color(0xFF090909), RoundedCornerShape(30.dp)).padding(horizontal = 12.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -362,13 +369,13 @@ fun NovaNativeHome() {
                             Text("☰", color = Color(0xFFE8E8E8), fontSize = 20.sp)
                         }
                     }
-                    NovaAvatarPlaceholder(size = 46.dp)
+                    NovaAvatar(size = 46.dp, imageUri = avatarUri)
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("NOVA", color = Color(0xFFEAEAEA), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.8.sp)
                             Spacer(Modifier.width(5.dp))
-                            Text("✓", color = Color(0xFFE5E5E5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Surface(shape = CircleShape, color = Color(0xFFEAEAEA), modifier = Modifier.size(17.dp)) { Box(contentAlignment = Alignment.Center) { Text("✓", color = Color(0xFF080808), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold) } }
                         }
                         
                     }
@@ -414,17 +421,17 @@ fun NovaNativeHome() {
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
-                                NovaAvatarPlaceholder(size = 86.dp)
+                                NovaAvatar(size = 86.dp, imageUri = avatarUri)
                                 Spacer(Modifier.height(26.dp))
-                                Text("Your space. Your NOVA.", color = Color(0xFFEAEAEA), fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+                                Text("NOVA", color = Color(0xFFEAEAEA), fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
                                 Spacer(Modifier.height(7.dp))
-                                Text("A private intelligence, ready when you are.", color = Color(0xFFAAAAAA), fontSize = 13.sp)
+                                Text("PERSONAL AI", color = Color(0xFFAAAAAA), fontSize = 10.sp, letterSpacing = 2.4.sp)
                                 Spacer(Modifier.height(28.dp))
                                 NativeCard {
-                                    Text("WELCOME BACK", color = Color(0xFFE0E0E0), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                                    
                                     Spacer(Modifier.height(8.dp))
                                     Text("Unlock NOVA", color = Color(0xFFEAEAEA), fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("Use your existing NOVA password. This signs in through the current backend.", color = Color(0xFFAAAAAA), fontSize = 12.sp, lineHeight = 18.sp)
+                                    
                                     Spacer(Modifier.height(14.dp))
                                     OutlinedTextField(
                                         value = password,
@@ -469,7 +476,7 @@ fun NovaNativeHome() {
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center
                                 ) {
-                                    NovaAvatarPlaceholder(size = 86.dp)
+                                    NovaAvatar(size = 86.dp, imageUri = avatarUri)
                                     Spacer(Modifier.height(22.dp))
                                     Text("Hey, Master.", color = Color(0xFFEFEFEF), fontSize = 25.sp, fontWeight = FontWeight.Bold)
                                     Spacer(Modifier.height(8.dp))
@@ -533,7 +540,7 @@ fun NovaNativeHome() {
                                                 verticalAlignment = Alignment.Top
                                             ) {
                                                 if (!message.fromUser) {
-                                                    NovaAvatarPlaceholder(size = 38.dp)
+                                                    NovaAvatar(size = 38.dp, imageUri = avatarUri)
                                                     Spacer(Modifier.width(8.dp))
                                                 }
                                                 Surface(
@@ -546,7 +553,7 @@ fun NovaNativeHome() {
                                                 }
                                                 if (message.fromUser) {
                                                     Spacer(Modifier.width(8.dp))
-                                                    NovaAvatarPlaceholder(size = 38.dp)
+                                                    NovaAvatar(size = 38.dp, imageUri = avatarUri)
                                                 }
                                             }
                                         }
@@ -606,7 +613,7 @@ fun NovaNativeHome() {
                     "Memory" -> {
                         Column(Modifier.fillMaxSize().padding(top = 18.dp, bottom = 10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                NovaAvatarPlaceholder(size = 52.dp)
+                                NovaAvatar(size = 52.dp, imageUri = avatarUri)
                                 Spacer(Modifier.width(12.dp))
                                 Column {
                                     Text("Memory", color = Color(0xFFEAEAEA), fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
@@ -670,7 +677,7 @@ fun NovaNativeHome() {
                     "History" -> {
                         Column(Modifier.fillMaxSize().padding(top = 18.dp, bottom = 10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                NovaAvatarPlaceholder(size = 52.dp)
+                                NovaAvatar(size = 52.dp, imageUri = avatarUri)
                                 Spacer(Modifier.width(12.dp))
                                 Column {
                                     Text("History", color = Color(0xFFEAEAEA), fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
@@ -721,6 +728,11 @@ fun NovaNativeHome() {
                     "Settings" -> {
                         NativeSettingsScreen(
                             authenticated = authenticated,
+                            avatarUri = avatarUri,
+                            onAvatarChanged = { selected ->
+                                avatarUri = selected
+                                appContext.getSharedPreferences("nova_profile", android.content.Context.MODE_PRIVATE).edit().putString("avatar_uri", selected).apply()
+                            },
                             onSignOut = {
                                 NovaApiClient.clearSession()
                                 authenticated = false
@@ -738,7 +750,7 @@ fun NovaNativeHome() {
                     }
                     else -> {
                         Column(Modifier.fillMaxSize().padding(top = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            NovaAvatarPlaceholder(size = 94.dp)
+                            NovaAvatar(size = 94.dp, imageUri = avatarUri)
                             Spacer(Modifier.height(20.dp))
                             Text(selectedTab, color = Color(0xFFEAEAEA), fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(8.dp))
@@ -756,15 +768,17 @@ fun NovaNativeHome() {
 }
 
 @Composable
-private fun NovaAvatarPlaceholder(size: androidx.compose.ui.unit.Dp) {
-    Surface(
-        modifier = Modifier.size(size),
-        shape = CircleShape,
-        color = Color(0xFF171717),
-        border = BorderStroke(1.dp, Color(0xFF777777))
-    ) {
+private fun NovaAvatar(size: androidx.compose.ui.unit.Dp, imageUri: String?) {
+    val context = LocalContext.current
+    val bitmap = remember(imageUri) {
+        if (imageUri.isNullOrBlank()) null else try {
+            context.contentResolver.openInputStream(Uri.parse(imageUri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+        } catch (_: Exception) { null }
+    }
+    Surface(modifier = Modifier.size(size), shape = CircleShape, color = Color(0xFF171717), border = BorderStroke(1.dp, Color(0xFF777777))) {
         Box(contentAlignment = Alignment.Center) {
-            Text("＋", color = Color(0xFFBDBDBD), fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Light)
+            if (bitmap != null) Image(bitmap = bitmap, contentDescription = "NOVA profile picture", modifier = Modifier.fillMaxSize())
+            else Text("＋", color = Color(0xFFBDBDBD), fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Light)
         }
     }
 }
