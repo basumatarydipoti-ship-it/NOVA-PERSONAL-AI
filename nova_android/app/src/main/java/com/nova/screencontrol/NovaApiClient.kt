@@ -77,6 +77,65 @@ object NovaApiClient {
         }
     }
 
+
+    data class SavedMemory(
+        val id: Int,
+        val category: String,
+        val content: String,
+        val createdAt: String?
+    )
+
+    fun listMemories(): List<SavedMemory> {
+        val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
+        val request = Request.Builder()
+            .url("$BASE_URL/memory")
+            .header("Authorization", "Bearer $token")
+            .get()
+            .build()
+        http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(errorDetail(body, "Memory loading failed (" + response.code + ")."))
+            val records = JSONObject(body).optJSONArray("memories") ?: org.json.JSONArray()
+            return (0 until records.length()).mapNotNull { index ->
+                val item = records.optJSONObject(index) ?: return@mapNotNull null
+                SavedMemory(
+                    id = item.optInt("id"),
+                    category = item.optString("category", "general"),
+                    content = item.optString("content"),
+                    createdAt = item.optString("created_at").takeIf { it.isNotBlank() }
+                )
+            }
+        }
+    }
+
+    fun saveMemory(content: String, category: String = "general"): String {
+        val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
+        val payload = JSONObject().put("category", category).put("content", content.trim()).toString()
+        val request = Request.Builder()
+            .url("$BASE_URL/memory")
+            .header("Authorization", "Bearer $token")
+            .post(payload.toRequestBody(jsonType))
+            .build()
+        http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(errorDetail(body, "Memory save failed (" + response.code + ")."))
+            return JSONObject(body).optString("status", "saved")
+        }
+    }
+
+    fun deleteMemory(memoryId: Int) {
+        val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
+        val request = Request.Builder()
+            .url("$BASE_URL/memory/$memoryId")
+            .header("Authorization", "Bearer $token")
+            .delete()
+            .build()
+        http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(errorDetail(body, "Memory delete failed (" + response.code + ")."))
+        }
+    }
+
     fun uploadFrame(bitmap: Bitmap, capturedAt: Long): String {
         val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
         val output = ByteArrayOutputStream()
