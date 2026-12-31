@@ -234,6 +234,13 @@ textarea.field{min-height:100px;resize:vertical;line-height:1.6}
 }
 .item-text{font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 .item-meta{font-size:10px;color:var(--muted);margin-top:4px}
+@media(max-width:640px){
+ .file-item{flex-direction:column;align-items:stretch;justify-content:flex-start;gap:10px}
+ .file-item>div:first-child{width:100%;min-width:0;flex:1 1 auto}
+ .file-item .item-text{font-size:14px;overflow-wrap:anywhere;word-break:normal}
+ .file-item>div:last-child{width:100%;display:flex;flex-wrap:wrap;gap:7px}
+ .file-item>div:last-child .btn{flex:0 1 auto;min-height:40px}
+}
 .empty-note{color:var(--muted);font-size:12px;padding:20px;text-align:center}
 .tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:900px;margin:0 auto}
 .tool-card{
