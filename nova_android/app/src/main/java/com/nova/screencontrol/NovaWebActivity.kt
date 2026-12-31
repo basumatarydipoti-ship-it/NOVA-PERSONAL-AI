@@ -77,6 +77,14 @@ class NovaWebActivity : ComponentActivity() {
                             catch (_: Exception) { response.put("ok", false).put("error", "Could not prepare the screen snapshot.") }
                         }
                     }
+                    "click_snapshot_node" -> {
+                        val snapshotId = request.optInt("snapshotId", -1)
+                        val expectedPackage = request.optString("expectedPackage")
+                        val expectedLabel = request.optString("expectedLabel")
+                        val clicked = NovaTapController.clickSnapshotNode(snapshotId, expectedPackage, expectedLabel)
+                        response.put("ok", clicked)
+                        if (!clicked) response.put("error", "Screen changed or target could not be verified. Read the screen again.")
+                    }
                     else -> response.put("ok", false).put("error", "Unsupported NOVA Android request.")
                 }
                 replyProxy.postMessage(response.toString())
