@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,10 +71,10 @@ private data class NativeNavItem(val title: String, val symbol: String)
 
 @Composable
 fun NovaNativeHome() {
-    var selectedTab by remember { mutableStateOf("Chat") }
+    var selectedTab by rememberSaveable { mutableStateOf("Chat") }
     var authenticated by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
-    var draft by remember { mutableStateOf("") }
+    var draft by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Sign in to connect to your NOVA account.") }
     val messages = remember { mutableStateListOf<NativeChatMessage>() }
@@ -81,12 +82,12 @@ fun NovaNativeHome() {
     val conversations = remember { mutableStateListOf<NovaApiClient.ConversationSummary>() }
     var historyBusy by remember { mutableStateOf(false) }
     var historyStatus by remember { mutableStateOf("Your previous conversations appear here.") }
-    var viewingHistory by remember { mutableStateOf(false) }
-    var historyTitle by remember { mutableStateOf("") }
-    var memoryDraft by remember { mutableStateOf("") }
+    var viewingHistory by rememberSaveable { mutableStateOf(false) }
+    var historyTitle by rememberSaveable { mutableStateOf("") }
+    var memoryDraft by rememberSaveable { mutableStateOf("") }
     var memoryBusy by remember { mutableStateOf(false) }
     var memoryStatus by remember { mutableStateOf("Your saved memories stay in NOVA’s database.") }
-    var conversationId by remember { mutableStateOf(UUID.randomUUID().toString()) }
+    var conversationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
