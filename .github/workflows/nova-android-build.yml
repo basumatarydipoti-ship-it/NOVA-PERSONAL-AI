@@ -1,7 +1,7 @@
 name: NOVA Android build
 # Rebuild after permanent signing secrets are configured.
 # Native File Manager and Settings reminder-controls compile verification.
-# v0.5.0 native Android workspace state-restoration verification.
+# Native Android chat state restoration and lifecycle resilience build.
 
 on:
   push:
