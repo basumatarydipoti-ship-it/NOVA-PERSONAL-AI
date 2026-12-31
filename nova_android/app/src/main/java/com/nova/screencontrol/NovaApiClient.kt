@@ -192,6 +192,51 @@ object NovaApiClient {
         }
     }
 
+
+    fun sendLiveCall(message: String, conversationId: String): String {
+        val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
+        val cleanMessage = message.trim()
+        if (cleanMessage.isEmpty()) throw IllegalArgumentException("Message cannot be empty.")
+        val payload = JSONObject()
+            .put("message", cleanMessage)
+            .put("conversation_id", conversationId)
+            .toString()
+        val request = Request.Builder()
+            .url("$BASE_URL/live-call")
+            .header("Authorization", "Bearer $token")
+            .post(payload.toRequestBody(jsonType))
+            .build()
+        http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(errorDetail(body, "Live Call failed (" + response.code + ")."))
+            val reply = JSONObject(body).optString("reply")
+            if (reply.isBlank()) throw IllegalStateException("NOVA returned an empty Live Call response.")
+            return reply
+        }
+    }
+
+    fun synthesizeSpeech(text: String): ByteArray {
+        val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
+        val cleanText = text.trim()
+        if (cleanText.isEmpty() || cleanText.length > 3000) {
+            throw IllegalArgumentException("Speech text must contain 1–3000 characters.")
+        }
+        val payload = JSONObject().put("text", cleanText).toString()
+        val request = Request.Builder()
+            .url("$BASE_URL/tts")
+            .header("Authorization", "Bearer $token")
+            .post(payload.toRequestBody(jsonType))
+            .build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                val body = response.body?.string().orEmpty()
+                throw IllegalStateException(errorDetail(body, "Speech generation failed (" + response.code + ")."))
+            }
+            return response.body?.bytes()?.takeIf { it.isNotEmpty() }
+                ?: throw IllegalStateException("NOVA returned empty audio.")
+        }
+    }
+
     fun uploadFrame(bitmap: Bitmap, capturedAt: Long): String {
         val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
         val output = ByteArrayOutputStream()
