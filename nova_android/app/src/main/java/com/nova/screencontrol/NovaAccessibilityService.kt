@@ -223,6 +223,10 @@ object NovaTapController {
         return activeService?.readCurrentScreenSnapshot()
     }
 
+    fun clickSnapshotNode(snapshotId: Int): Boolean {
+        return activeService?.clickSnapshotNode(snapshotId) ?: false
+    }
+
     fun isAvailable(): Boolean = activeService != null
 }
 
