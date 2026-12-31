@@ -4686,7 +4686,7 @@ if(novaAndroidConnected()){
  };
 }
 
-function novaAndroidRequest(action){
+function novaAndroidRequest(action,payload={}){
  return new Promise((resolve,reject) => {
   if(!novaAndroidConnected()){
    reject(new Error("Phone control is available inside the NOVA Android app, not the browser/PWA."));
@@ -4699,7 +4699,7 @@ function novaAndroidRequest(action){
   },12000);
   novaAndroidPendingRequests.set(id,{resolve,reject,timeout});
   try{
-   window.NOVAAndroid.postMessage(JSON.stringify({id,action}));
+   window.NOVAAndroid.postMessage(JSON.stringify({id,action,...payload}));
   }catch(error){
    clearTimeout(timeout);
    novaAndroidPendingRequests.delete(id);
