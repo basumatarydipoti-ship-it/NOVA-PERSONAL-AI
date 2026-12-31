@@ -1,0 +1,275 @@
+package com.nova.screencontrol.ui
+
+import android.Manifest
+import android.content.Intent
+import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
+import java.io.File
+import java.util.Locale
+import java.util.UUID
+
+@Composable
+fun NativeVoiceScreen(authenticated: Boolean) {
+    val context = LocalContext.current
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var liveCall by remember { mutableStateOf(false) }
+    var language by remember { mutableStateOf("en-IN") }
+    var listening by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Choose Voice Mode or Live Call, then tap the microphone.") }
+    var transcript by remember { mutableStateOf("") }
+    var reply by remember { mutableStateOf("") }
+    var callId by remember { mutableStateOf(UUID.randomUUID().toString()) }
+    var chatId by remember { mutableStateOf(UUID.randomUUID().toString()) }
+    var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    var player by remember { mutableStateOf<MediaPlayer?>(null) }
+
+    fun playAudio(bytes: ByteArray) {
+        try {
+            player?.release()
+            val audioFile = File(context.cacheDir, "nova-voice-${System.currentTimeMillis()}.mp3")
+            audioFile.writeBytes(bytes)
+            val nextPlayer = MediaPlayer()
+            player = nextPlayer
+            nextPlayer.setDataSource(audioFile.absolutePath)
+            nextPlayer.setOnPreparedListener { it.start() }
+            nextPlayer.setOnCompletionListener {
+                it.release()
+                if (player === it) player = null
+                audioFile.delete()
+                status = "Ready"
+            }
+            nextPlayer.setOnErrorListener { media, _, _ ->
+                media.release()
+                if (player === media) player = null
+                audioFile.delete()
+                status = "Audio playback failed."
+                true
+            }
+            nextPlayer.prepareAsync()
+        } catch (error: Exception) {
+            status = error.message ?: "Could not play NOVA's voice."
+        }
+    }
+
+    fun processSpeech(spoken: String) {
+        val clean = spoken.trim()
+        if (clean.isEmpty() || working) return
+        transcript = clean
+        listening = false
+        working = true
+        status = if (liveCall) "NOVA is listening and thinking…" else "NOVA is preparing a reply…"
+        Thread {
+            try {
+                val answer = if (liveCall) {
+                    NovaApiClient.sendLiveCall(clean, callId)
+                } else {
+                    NovaApiClient.sendChat(clean, chatId)
+                }
+                val audio = NovaApiClient.synthesizeSpeech(answer)
+                mainHandler.post {
+                    reply = answer
+                    working = false
+                    status = "NOVA is speaking…"
+                    playAudio(audio)
+                }
+            } catch (error: Exception) {
+                mainHandler.post {
+                    working = false
+                    listening = false
+                    status = error.message ?: "Voice request failed."
+                }
+            }
+        }.start()
+    }
+
+    fun startListening() {
+        if (!authenticated || working || listening) return
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            status = "Speech recognition is not available on this device."
+            return
+        }
+        try {
+            recognizer?.destroy()
+            val next = SpeechRecognizer.createSpeechRecognizer(context)
+            recognizer = next
+            next.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: android.os.Bundle?) { status = "Listening…" }
+                override fun onBeginningOfSpeech() { status = "I'm listening…" }
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() { status = "Processing your words…" }
+                override fun onError(error: Int) {
+                    listening = false
+                    status = when (error) {
+                        SpeechRecognizer.ERROR_NO_MATCH -> "I didn't catch that. Try again."
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I didn't hear anything. Try again."
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is required."
+                        else -> "Speech recognition stopped. Tap the microphone to retry."
+                    }
+                    next.destroy()
+                    if (recognizer === next) recognizer = null
+                }
+                override fun onResults(results: android.os.Bundle?) {
+                    val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    next.destroy()
+                    if (recognizer === next) recognizer = null
+                    processSpeech(words)
+                }
+                override fun onPartialResults(partialResults: android.os.Bundle?) {}
+                override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
+            })
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            listening = true
+            next.startListening(intent)
+        } catch (error: Exception) {
+            listening = false
+            status = error.message ?: "Could not start the microphone."
+        }
+    }
+
+    val microphonePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startListening() else status = "Microphone permission was not granted."
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            recognizer?.destroy()
+            player?.release()
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(top = 18.dp, bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("NOVA VOICE", color = Color(0xFFEAF2FF), fontSize = 23.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp)
+        Text("Speak naturally. NOVA replies using your existing Fish Audio voice.", color = Color(0xFF8CA2C0), fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = { liveCall = false; status = "Voice Mode selected." },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(containerColor = if (!liveCall) Color(0xFF246CC1) else Color(0xFF10243D))
+            ) { Text("VOICE MODE") }
+            Button(
+                onClick = { liveCall = true; status = "Live Call selected."; callId = UUID.randomUUID().toString() },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(containerColor = if (liveCall) Color(0xFF246CC1) else Color(0xFF10243D))
+            ) { Text("LIVE CALL") }
+        }
+        Spacer(Modifier.height(2.dp))
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Surface(
+                color = Color(0xFF07162A),
+                shape = CircleShape,
+                border = BorderStroke(1.dp, Color(0xFF214A78)),
+                modifier = Modifier.size(226.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    NovaOrb(size = 176.dp)
+                }
+            }
+            if (listening || working) {
+                Surface(
+                    color = Color(0xFF12345A).copy(alpha = 0.92f),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                ) {
+                    Text(if (listening) "LISTENING" else "THINKING", color = Color(0xFFB9D8FF), fontSize = 10.sp, letterSpacing = 1.5.sp, modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp))
+                }
+            }
+        }
+        if (transcript.isNotBlank()) {
+            Surface(color = Color(0xFF0B1A2E), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("YOU SAID", color = Color(0xFF83B9FF), fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+                    Text(transcript, color = Color(0xFFE3EDFC), fontSize = 13.sp, maxLines = 3)
+                }
+            }
+        }
+        if (reply.isNotBlank()) {
+            Surface(color = Color(0xFF0B1A2E), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("NOVA", color = Color(0xFF83B9FF), fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+                    Text(reply, color = Color(0xFFE3EDFC), fontSize = 13.sp, maxLines = 5)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { language = "hi-IN"; status = "Hindi speech recognition selected." },
+                modifier = Modifier.weight(1f)
+            ) { Text(if (language == "hi-IN") "✓ Hindi" else "Hindi") }
+            OutlinedButton(
+                onClick = { language = "en-IN"; status = "English speech recognition selected." },
+                modifier = Modifier.weight(1f)
+            ) { Text(if (language == "en-IN") "✓ English" else "English") }
+        }
+        Button(
+            onClick = {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    startListening()
+                } else {
+                    microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            },
+            enabled = authenticated && !working && !listening,
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(18.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2876CE))
+        ) {
+            Text(if (listening) "LISTENING…" else if (liveCall) "START SPEAKING" else "TAP TO SPEAK", fontSize = 13.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(status, color = Color(0xFF7892B5), fontSize = 11.sp)
+        if (!authenticated) Text("Unlock NOVA in Chat to use voice.", color = Color(0xFFFFA6B2), fontSize = 11.sp)
+    }
+}
