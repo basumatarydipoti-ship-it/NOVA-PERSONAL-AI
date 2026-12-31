@@ -78,10 +78,15 @@ fun NovaNativeHome() {
     var status by remember { mutableStateOf("Sign in to connect to your NOVA account.") }
     val messages = remember { mutableStateListOf<NativeChatMessage>() }
     val memories = remember { mutableStateListOf<NovaApiClient.SavedMemory>() }
+    val conversations = remember { mutableStateListOf<NovaApiClient.ConversationSummary>() }
+    var historyBusy by remember { mutableStateOf(false) }
+    var historyStatus by remember { mutableStateOf("Your previous conversations appear here.") }
+    var viewingHistory by remember { mutableStateOf(false) }
+    var historyTitle by remember { mutableStateOf("") }
     var memoryDraft by remember { mutableStateOf("") }
     var memoryBusy by remember { mutableStateOf(false) }
     var memoryStatus by remember { mutableStateOf("Your saved memories stay in NOVA’s database.") }
-    val conversationId = remember { UUID.randomUUID().toString() }
+    var conversationId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -187,6 +192,55 @@ fun NovaNativeHome() {
         }.start()
     }
 
+    fun refreshHistory() {
+        if (!authenticated || historyBusy) return
+        historyBusy = true
+        historyStatus = "Loading conversation history..."
+        Thread {
+            try {
+                val loaded = NovaApiClient.listConversations()
+                mainHandler.post {
+                    conversations.clear()
+                    conversations.addAll(loaded)
+                    historyBusy = false
+                    historyStatus = if (loaded.isEmpty()) "No saved conversations yet." else "${loaded.size} conversations"
+                }
+            } catch (error: Exception) {
+                mainHandler.post {
+                    historyBusy = false
+                    historyStatus = error.message ?: "Could not load conversation history."
+                }
+            }
+        }.start()
+    }
+
+    fun openConversation(item: NovaApiClient.ConversationSummary) {
+        if (historyBusy) return
+        historyBusy = true
+        historyStatus = "Opening conversation..."
+        Thread {
+            try {
+                val loaded = NovaApiClient.getConversation(item.conversationId)
+                mainHandler.post {
+                    conversationId = item.conversationId
+                    messages.clear()
+                    loaded.forEach { messages.add(NativeChatMessage(it.content, it.role == "user")) }
+                    historyTitle = item.title
+                    viewingHistory = true
+                    selectedTab = "Chat"
+                    historyBusy = false
+                    status = "Previous conversation loaded."
+                    scope.launch { drawerState.close() }
+                }
+            } catch (error: Exception) {
+                mainHandler.post {
+                    historyBusy = false
+                    historyStatus = error.message ?: "Could not open conversation."
+                }
+            }
+        }.start()
+    }
+
     fun sendMessage() {
         val prompt = draft.trim()
         if (prompt.isEmpty() || busy || !authenticated) return
@@ -241,6 +295,7 @@ fun NovaNativeHome() {
                         onClick = {
                             selectedTab = item.title
                             if (item.title == "Memory") refreshMemories()
+                            if (item.title == "History") refreshHistory()
                             scope.launch { drawerState.close() }
                         },
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
@@ -350,6 +405,19 @@ fun NovaNativeHome() {
                                 }
                             }
                         } else {
+                            if (viewingHistory) {
+                                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(onClick = {
+                                        viewingHistory = false
+                                        messages.clear()
+                                        conversationId = UUID.randomUUID().toString()
+                                        historyTitle = ""
+                                    }) { Text("← New chat", color = Color(0xFF8ABEFF)) }
+                                    Spacer(Modifier.weight(1f))
+                                    Text("HISTORY", color = Color(0xFF7892B5), fontSize = 9.sp, letterSpacing = 1.4.sp)
+                                }
+                                Text(historyTitle, color = Color(0xFFEAF2FF), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
+                            }
                             if (messages.isEmpty()) {
                                 Column(
                                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -493,6 +561,48 @@ fun NovaNativeHome() {
                             }
                         }
                     }
+                    "History" -> {
+                        Column(Modifier.fillMaxSize().padding(top = 18.dp, bottom = 10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                NovaOrb(size = 52.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text("History", color = Color(0xFFEAF2FF), fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Your saved conversations", color = Color(0xFF8CA2C0), fontSize = 11.sp)
+                                }
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick = { refreshHistory() }, enabled = !historyBusy) { Text("Refresh", color = Color(0xFF8ABEFF)) }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            if (!authenticated) {
+                                NativeCard { Text("Unlock NOVA in Chat to access your conversation history.", color = Color(0xFFB2C4DC), fontSize = 14.sp) }
+                            } else {
+                                Text(historyStatus, color = Color(0xFF7892B5), fontSize = 11.sp, modifier = Modifier.padding(bottom = 9.dp))
+                                if (conversations.isEmpty()) {
+                                    NativeCard { Text(if (historyBusy) "Loading…" else "No saved conversations to show yet.", color = Color(0xFFB2C4DC), fontSize = 13.sp) }
+                                } else {
+                                    LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                        items(conversations, key = { it.conversationId }) { item ->
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth().clickable { openConversation(item) },
+                                                color = Color(0xE60B1A2E),
+                                                shape = RoundedCornerShape(19.dp),
+                                                border = BorderStroke(1.dp, Color(0xFF1B3A60))
+                                            ) {
+                                                Column(Modifier.padding(16.dp)) {
+                                                    Text(item.title, color = Color(0xFFEAF2FF), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                                    Spacer(Modifier.height(5.dp))
+                                                    Text(item.lastMessage, color = Color(0xFF91A7C4), fontSize = 11.sp, maxLines = 2)
+                                                    Spacer(Modifier.height(8.dp))
+                                                    Text("${item.messageCount} messages", color = Color(0xFF6F9BCB), fontSize = 10.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     else -> {
                         Column(Modifier.fillMaxSize().padding(top = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             NovaOrb(size = 94.dp)
@@ -501,11 +611,8 @@ fun NovaNativeHome() {
                             Spacer(Modifier.height(8.dp))
                             NativeCard {
                                 Text(
-                                    when (selectedTab) {
-                                        "History" -> "Your previous conversations will be connected here in the next migration stage."
-                                        "Tools" -> "Native phone capabilities and approved screen actions will live here."
-                                        else -> "Native preferences and account controls will be migrated here."
-                                    },
+                                    if (selectedTab == "Tools") "Native phone capabilities and approved screen actions will live here."
+                                    else "Native preferences and account controls will be migrated here.",
                                     color = Color(0xFFB2C4DC), fontSize = 14.sp, lineHeight = 21.sp
                                 )
                             }
