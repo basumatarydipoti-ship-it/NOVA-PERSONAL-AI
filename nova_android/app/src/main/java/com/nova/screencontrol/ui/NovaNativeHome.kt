@@ -95,6 +95,7 @@ fun NovaNativeHome() {
         NativeNavItem("Memory", "◈"),
         NativeNavItem("History", "◷"),
         NativeNavItem("Tools", "⌘"),
+        NativeNavItem("Files", "▤"),
         NativeNavItem("Settings", "⚙")
     )
 
@@ -605,6 +606,9 @@ fun NovaNativeHome() {
                     }
                     "Tools" -> {
                         NativeToolsScreen(authenticated = authenticated)
+                    }
+                    "Files" -> {
+                        NativeFileManagerScreen(authenticated = authenticated)
                     }
                     "Settings" -> {
                         NativeSettingsScreen(
