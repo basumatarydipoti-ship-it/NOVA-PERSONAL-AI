@@ -84,6 +84,14 @@ def _normalize_vapid_private_key(value: str) -> str:
     return cleaned
 
 
+def _normalize_vapid_claims_subject(value: str) -> str:
+    """Ensure the VAPID subject uses the required mailto: URI format."""
+    subject = value.strip()
+    if not subject.lower().startswith("mailto:"):
+        subject = f"mailto:{subject}"
+    return subject
+
+
 # Latest explicitly uploaded Android screen frame; memory-only and single-owner.
 _latest_screen_frame = None
 _latest_screen_frame_captured_at = None
@@ -2408,7 +2416,7 @@ def send_push_test(
                 },
                 data=payload,
                 vapid_private_key=_normalize_vapid_private_key(vapid_private),
-                vapid_claims={"sub": vapid_email},
+                vapid_claims={"sub": _normalize_vapid_claims_subject(vapid_email)},
                 timeout=10,
             )
             delivered += 1
@@ -2488,7 +2496,7 @@ def dispatch_due_proactive_push(
                 },
                 data=payload,
                 vapid_private_key=_normalize_vapid_private_key(vapid_private),
-                vapid_claims={"sub": vapid_email},
+                vapid_claims={"sub": _normalize_vapid_claims_subject(vapid_email)},
                 timeout=10,
             )
             delivered += 1
