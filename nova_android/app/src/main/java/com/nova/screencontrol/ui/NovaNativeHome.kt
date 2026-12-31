@@ -72,12 +72,26 @@ private data class NativeNavItem(val title: String, val symbol: String)
 @Composable
 fun NovaNativeHome() {
     var selectedTab by rememberSaveable { mutableStateOf("Chat") }
-    var authenticated by remember { mutableStateOf(false) }
+    var authenticated by remember { mutableStateOf(NovaApiClient.accessToken != null) }
     var password by remember { mutableStateOf("") }
     var draft by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Sign in to connect to your NOVA account.") }
-    val messages = remember { mutableStateListOf<NativeChatMessage>() }
+    val messages = rememberSaveable(
+        saver = androidx.compose.runtime.saveable.listSaver(
+            save = { state -> state.map { listOf(it.text, it.fromUser) } },
+            restore = { restored ->
+                mutableStateListOf<NativeChatMessage>().apply {
+                    restored.forEach { item ->
+                        val values = item as? List<*> ?: return@forEach
+                        val text = values.getOrNull(0) as? String ?: return@forEach
+                        val fromUser = values.getOrNull(1) as? Boolean ?: false
+                        add(NativeChatMessage(text, fromUser))
+                    }
+                }
+            }
+        )
+    ) { mutableStateListOf<NativeChatMessage>() }
     val memories = remember { mutableStateListOf<NovaApiClient.SavedMemory>() }
     val conversations = remember { mutableStateListOf<NovaApiClient.ConversationSummary>() }
     var historyBusy by remember { mutableStateOf(false) }
