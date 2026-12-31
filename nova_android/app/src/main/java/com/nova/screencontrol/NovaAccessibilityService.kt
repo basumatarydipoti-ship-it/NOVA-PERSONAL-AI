@@ -3,6 +3,9 @@ package com.nova.screencontrol
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
+import android.graphics.Rect
+import org.json.JSONArray
+import org.json.JSONObject
 import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityEvent
@@ -18,7 +21,80 @@ class NovaAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Screen structure observation is added in a later step.
+        // Deliberately do not cache screen content from background events.
+        // A snapshot is collected only when the user explicitly requests one.
+    }
+
+    /**
+     * Reads a bounded semantic snapshot of the currently active app.
+     * This method is called only from an explicit user action; it does not
+     * upload or retain the result. Password fields are always redacted.
+     */
+    fun readCurrentScreenSnapshot(): String {
+        val root = rootInActiveWindow ?: return JSONObject()
+            .put("ok", false)
+            .put("error", "No active app window is available.")
+            .toString()
+
+        return try {
+            val nodes = JSONArray()
+            var visited = 0
+            appendSnapshotNode(root, nodes, 0, intArrayOf(0), 80)
+            val packageName = root.packageName?.toString().orEmpty()
+            JSONObject()
+                .put("ok", true)
+                .put("package", packageName)
+                .put("capturedAt", System.currentTimeMillis())
+                .put("nodeCount", nodes.length())
+                .put("nodes", nodes)
+                .toString()
+        } catch (error: Exception) {
+            JSONObject()
+                .put("ok", false)
+                .put("error", error.message ?: "Could not read the active screen.")
+                .toString()
+        }
+    }
+
+    private fun appendSnapshotNode(
+        node: AccessibilityNodeInfo,
+        output: JSONArray,
+        depth: Int,
+        counter: IntArray,
+        maxNodes: Int
+    ) {
+        if (depth > 12 || counter[0] >= maxNodes) return
+        counter[0]++
+
+        val bounds = Rect()
+        node.getBoundsInScreen(bounds)
+        val isPassword = node.isPassword
+        val text = if (isPassword) "" else node.text?.toString().orEmpty().take(160)
+        val description = if (isPassword) "" else node.contentDescription?.toString().orEmpty().take(160)
+
+        if (text.isNotBlank() || description.isNotBlank() || node.isClickable ||
+            node.isEditable || node.isScrollable || node.isCheckable) {
+            output.put(JSONObject()
+                .put("id", counter[0])
+                .put("depth", depth)
+                .put("class", node.className?.toString().orEmpty().take(100))
+                .put("text", text)
+                .put("description", description)
+                .put("bounds", JSONArray(listOf(bounds.left, bounds.top, bounds.right, bounds.bottom)))
+                .put("clickable", node.isClickable)
+                .put("editable", node.isEditable)
+                .put("scrollable", node.isScrollable)
+                .put("checkable", node.isCheckable)
+                .put("checked", node.isChecked)
+                .put("enabled", node.isEnabled)
+                .put("password", isPassword))
+        }
+
+        for (index in 0 until node.childCount) {
+            if (counter[0] >= maxNodes) break
+            val child = node.getChild(index) ?: continue
+            appendSnapshotNode(child, output, depth + 1, counter, maxNodes)
+        }
     }
 
     override fun onInterrupt() {
@@ -117,6 +193,10 @@ object NovaTapController {
 
     fun typeIntoFocusedField(value: String): Boolean {
         return activeService?.typeIntoFocusedField(value) ?: false
+    }
+
+    fun readCurrentScreenSnapshot(): String? {
+        return activeService?.readCurrentScreenSnapshot()
     }
 
     fun isAvailable(): Boolean = activeService != null
