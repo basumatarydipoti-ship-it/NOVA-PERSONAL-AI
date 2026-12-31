@@ -4,6 +4,8 @@ import android.os.Handler
 import android.os.Looper
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -12,6 +14,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,7 +61,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +81,8 @@ private data class NativeNavItem(val title: String, val symbol: String)
 
 @Composable
 fun NovaNativeHome() {
+    val appContext = LocalContext.current
+    var avatarUri by rememberSaveable { mutableStateOf(appContext.getSharedPreferences("nova_profile", android.content.Context.MODE_PRIVATE).getString("avatar_uri", null)) }
     val appContext = LocalContext.current
     var avatarUri by rememberSaveable { mutableStateOf(appContext.getSharedPreferences("nova_profile", android.content.Context.MODE_PRIVATE).getString("avatar_uri", null)) }
     var selectedTab by rememberSaveable { mutableStateOf("Chat") }
