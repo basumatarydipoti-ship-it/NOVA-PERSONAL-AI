@@ -101,9 +101,14 @@ class NovaAccessibilityService : AccessibilityService() {
      * Performs one accessibility click on a node from a fresh user-requested snapshot.
      * The caller must show the target to the user and obtain approval first.
      */
-    fun clickSnapshotNode(snapshotId: Int): Boolean {
-        if (snapshotId !in 1..80) return false
+    fun clickSnapshotNode(snapshotId: Int, expectedPackage: String, expectedLabel: String): Boolean {
+        if (snapshotId !in 1..80 || expectedPackage.isBlank() || expectedLabel.isBlank()) return false
         val root = rootInActiveWindow ?: return false
+        val currentPackage = root.packageName?.toString().orEmpty()
+        if (!currentPackage.equals(expectedPackage, ignoreCase = true)) return false
+        val blockedPackageTerms = listOf("bank", "wallet", "payment", "finance", "upi", "paytm", "phonepe", "gpay", "googlepay")
+        if (blockedPackageTerms.any { currentPackage.contains(it, ignoreCase = true) }) return false
+        val blockedLabelTerms = listOf("pay", "payment", "transfer", "upi", "wallet", "purchase", "buy", "checkout", "delete", "remove", "erase", "logout", "log out", "sign out", "password", "pin", "otp", "submit", "send", "confirm", "place order")
         var visited = 0
         fun find(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
             if (depth > 12 || visited >= 80) return null
@@ -117,6 +122,9 @@ class NovaAccessibilityService : AccessibilityService() {
             return null
         }
         val target = find(root, 0) ?: return false
+        val currentLabel = (target.text?.toString().orEmpty().ifBlank { target.contentDescription?.toString().orEmpty() }).trim()
+        if (!currentLabel.equals(expectedLabel.trim(), ignoreCase = true)) return false
+        if (blockedLabelTerms.any { currentLabel.contains(it, ignoreCase = true) }) return false
         return target.isEnabled && target.isClickable &&
             target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
@@ -223,8 +231,8 @@ object NovaTapController {
         return activeService?.readCurrentScreenSnapshot()
     }
 
-    fun clickSnapshotNode(snapshotId: Int): Boolean {
-        return activeService?.clickSnapshotNode(snapshotId) ?: false
+    fun clickSnapshotNode(snapshotId: Int, expectedPackage: String, expectedLabel: String): Boolean {
+        return activeService?.clickSnapshotNode(snapshotId, expectedPackage, expectedLabel) ?: false
     }
 
     fun isAvailable(): Boolean = activeService != null
