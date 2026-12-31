@@ -1,6 +1,7 @@
 package com.nova.screencontrol.ui
 
 import android.Manifest
+import com.nova.screencontrol.NovaApiClient
 import android.content.Intent
 import android.media.MediaPlayer
 import android.os.Handler
