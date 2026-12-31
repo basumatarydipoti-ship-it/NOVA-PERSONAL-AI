@@ -3,6 +3,7 @@ name: NOVA Android build
 # Native File Manager and Settings reminder-controls compile verification.
 # Native Android chat state restoration and lifecycle resilience build.
 # Master profile photo is stored separately from NOVA's avatar.
+# Include Master avatar preview in native Settings.
 
 on:
   push:
