@@ -373,7 +373,7 @@ fun NovaNativeHome() {
                         Text("Your personal AI companion", color = Color(0xFF7894B8), fontSize = 10.sp)
                     }
                     Spacer(Modifier.weight(1f))
-                    Surface(color = Color(0xFF171717), shape = CircleShape) {
+                    Surface(onClick = { selectedTab = "Voice" }, color = Color(0xFF171717), shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, Color(0xFF555555))) {
                         Row(Modifier.padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(6.dp).background(if (authenticated) Color(0xFF63D7AE) else Color(0xFF6FAEFF), CircleShape))
                             Spacer(Modifier.width(6.dp))
@@ -392,10 +392,10 @@ fun NovaNativeHome() {
                         },
                         color = Color(0xFF171717),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.size(38.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text("＋", color = Color(0xFFE8E8E8), fontSize = 21.sp)
+                            Text("＋", color = Color(0xFFE8E8E8), fontSize = 25.sp)
                         }
                     }
                 }
@@ -541,7 +541,9 @@ fun NovaNativeHome() {
                                 border = BorderStroke(1.dp, Color(0xFF555555)),
                                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp)
                             ) {
-                                Row(Modifier.padding(start = 14.dp, end = 7.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.padding(start = 8.dp, end = 7.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(onClick = { selectedTab = "Files" }, color = Color(0xFF171717), shape = CircleShape, border = BorderStroke(1.dp, Color(0xFF555555)), modifier = Modifier.size(48.dp)) { Box(contentAlignment = Alignment.Center) { Text("＋", color = Color.White, fontSize = 25.sp) } }
+                                    Spacer(Modifier.width(7.dp))
                                     OutlinedTextField(
                                         value = draft,
                                         onValueChange = { draft = it },
