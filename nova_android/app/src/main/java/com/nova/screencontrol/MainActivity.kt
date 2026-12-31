@@ -30,6 +30,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var passwordInput: EditText
     private val io = Executors.newSingleThreadExecutor()
     private var pendingTextForNotification: String? = null
+    private var pendingScreenReadNotification = false
     private var taskScriptEditor: EditText? = null
     private val dialerRoleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         val roleManager = getSystemService(RoleManager::class.java)
@@ -77,8 +78,15 @@ class MainActivity : ComponentActivity() {
         }
     }
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) pendingTextForNotification?.let { postTypingNotification(it) }
-        else status.text = "Allow notifications to use the NOVA typing action."
+        if (granted) {
+            if (pendingScreenReadNotification) {
+                pendingScreenReadNotification = false
+                postScreenReadNotification()
+            } else pendingTextForNotification?.let { postTypingNotification(it) }
+        } else {
+            pendingScreenReadNotification = false
+            status.text = "Allow notifications to use the NOVA screen-read action."
+        }
     }
 
     private val capturePermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -175,6 +183,46 @@ class MainActivity : ComponentActivity() {
             .show()
     }
 
+    private fun postScreenReadNotification() {
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val channelId = NovaReadScreenReceiver.CHANNEL_ID
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(channelId, "NOVA screen reading", NotificationManager.IMPORTANCE_HIGH)
+            )
+        }
+        val intent = Intent(this, NovaReadScreenReceiver::class.java)
+        val pendingIntent = PendingIntent.getBroadcast(
+            this, 4208, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = Notification.Builder(this, channelId)
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setContentTitle("NOVA screen reader ready")
+            .setContentText("Switch to any app, then tap READ SCREEN in this notification.")
+            .setAutoCancel(true)
+            .addAction(Notification.Action.Builder(android.R.drawable.ic_menu_view, "READ SCREEN", pendingIntent).build())
+            .build()
+        manager.notify(4208, notification)
+        status.text = "Ready. Switch to the app you want NOVA to inspect, open notifications, and tap READ SCREEN."
+    }
+
+    private fun prepareScreenReadNotification() {
+        if (NovaApiClient.accessToken.isNullOrBlank()) {
+            status.text = "Sign in to NOVA before reading another app's screen."
+            return
+        }
+        if (!NovaTapController.isAvailable()) {
+            status.text = "Enable NOVA Accessibility Service first."
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingScreenReadNotification = true
+            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else postScreenReadNotification()
+    }
+
     private fun postTypingNotification(value: String) {
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -236,6 +284,10 @@ class MainActivity : ComponentActivity() {
                     finally { if (!snapshot.first.isRecycled) snapshot.first.recycle() }
                 }
             }
+        }
+        val prepareScreenRead = Button(this).apply {
+            text = "Prepare one-time screen read"
+            setOnClickListener { prepareScreenReadNotification() }
         }
         val startMonitor = Button(this).apply {
             text = "Start live screen monitoring"
@@ -494,7 +546,7 @@ class MainActivity : ComponentActivity() {
             startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
             status.text = "Screen capture stopped."
         } }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(startMonitor); addView(stopMonitor); addView(understand); addView(enableIncomingCalls); addView(callNumberInput); addView(callMessageInput); addView(prepareSimCall); addView(appPackageInput); addView(launchApp); addView(taskScriptInput); addView(speakTask); addView(runTask); addView(stopTask); addView(back); addView(home); addView(recents); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(prepareScreenRead); addView(startMonitor); addView(stopMonitor); addView(understand); addView(enableIncomingCalls); addView(callNumberInput); addView(callMessageInput); addView(prepareSimCall); addView(appPackageInput); addView(launchApp); addView(taskScriptInput); addView(speakTask); addView(runTask); addView(stopTask); addView(back); addView(home); addView(recents); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
         setContentView(layout)
     }
 

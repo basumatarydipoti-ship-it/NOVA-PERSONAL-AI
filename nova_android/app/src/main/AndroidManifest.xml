@@ -69,6 +69,10 @@
             android:name=".NovaTypeTextReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".NovaReadScreenReceiver"
+            android:exported="false" />
+
         <service
             android:name=".NovaAccessibilityService"
             android:label="@string/accessibility_service_name"

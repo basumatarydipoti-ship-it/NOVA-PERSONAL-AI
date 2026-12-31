@@ -59,6 +59,27 @@ object NovaApiClient {
         }
     }
 
+    fun understandScreenStructure(snapshotJson: String): String {
+        val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
+        if (snapshotJson.isBlank() || snapshotJson.length > 30000) {
+            throw IllegalStateException("Screen structure is empty or too large.")
+        }
+        val payload = JSONObject().put("snapshot_json", snapshotJson).toString()
+        val request = Request.Builder()
+            .url("$BASE_URL/screen/structure/understand")
+            .header("Authorization", "Bearer $token")
+            .post(payload.toRequestBody("application/json".toMediaType()))
+            .build()
+        http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val detail = try { JSONObject(body).optString("detail") } catch (_: Exception) { "" }
+                throw IllegalStateException(if (detail.isNotBlank()) detail else "Screen understanding failed (" + response.code + ").")
+            }
+            return JSONObject(body).optString("description", "NOVA returned no screen description.")
+        }
+    }
+
     fun clearRemoteFrame(): String {
         val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
         val request = Request.Builder()
