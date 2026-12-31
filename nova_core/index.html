@@ -3615,7 +3615,7 @@ $("createFileTestBtn").onclick=()=>{
    projectFiles=[...projectFiles,{id:makeId(),name:fileName,content:second,folderId:folder.id,versions:[]}];
    if(!saveStore(KEYS.files,projectFiles)){projectFiles=oldFiles;throw new Error("Could not create hello.txt.");}
    const created=projectFiles.find(f=>f.folderId===folder.id&&f.name===fileName);
-   projectFiles=projectFiles.map(f=>f.id===created.id?{...f,versions:[{content:first,savedAt:Date.now()}],content:first}:f);
+   projectFiles=projectFiles.map(f=>f.id===created.id?{...f,versions:[{content:first,savedAt:Date.now()}],content:second}:f);
    if(!saveStore(KEYS.files,projectFiles)){projectFiles=oldFiles;throw new Error("Could not save test version.");}
   }
   activeFileFolderId=folder.id;resetFileEditor();renderFiles();
