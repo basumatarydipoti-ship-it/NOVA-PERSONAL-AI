@@ -24,6 +24,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import java.util.concurrent.Executors
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
@@ -312,6 +313,40 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        val reviewControls = Button(this).apply {
+            text = "Review screen controls"
+            setOnClickListener {
+                if (!NovaTapController.isAvailable()) { status.text = "Enable NOVA Accessibility Service first."; return@setOnClickListener }
+                val snapshotText = NovaTapController.readCurrentScreenSnapshot()
+                if (snapshotText.isNullOrBlank()) { status.text = "Could not read the active screen."; return@setOnClickListener }
+                try {
+                    val root = JSONObject(snapshotText)
+                    if (!root.optBoolean("ok")) { status.text = root.optString("error", "Screen read failed."); return@setOnClickListener }
+                    val nodes = root.optJSONArray("nodes") ?: org.json.JSONArray()
+                    val choices = ArrayList<String>()
+                    val ids = ArrayList<Int>()
+                    for (index in 0 until nodes.length()) {
+                        val node = nodes.optJSONObject(index) ?: continue
+                        if (!node.optBoolean("clickable") || !node.optBoolean("enabled")) continue
+                        val label = node.optString("text").ifBlank { node.optString("description").ifBlank { node.optString("class", "Control") } }.take(90)
+                        val bounds = node.optJSONArray("bounds")
+                        val position = if (bounds != null && bounds.length() == 4) " [${bounds.optInt(0)},${bounds.optInt(1)}–${bounds.optInt(2)},${bounds.optInt(3)}]" else ""
+                        ids.add(node.optInt("id")); choices.add("$label$position")
+                    }
+                    if (choices.isEmpty()) status.text = "No enabled clickable controls were found on this screen."
+                    else AlertDialog.Builder(this@MainActivity).setTitle("Choose a control to review").setItems(choices.toTypedArray()) { _, selected ->
+                        val nodeId = ids[selected]
+                        AlertDialog.Builder(this@MainActivity).setTitle("Approve one tap?")
+                            .setMessage("NOVA will click this control on the currently active screen:\n\n${choices[selected]}\n\nOnly approve if this is the exact control you intend.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Approve tap") { _, _ ->
+                                val completed = NovaTapController.clickSnapshotNode(nodeId)
+                                status.text = if (completed) "Approved accessibility click sent. Check the app to verify the result." else "Click not completed. The screen may have changed or the control may no longer be clickable."
+                            }.show()
+                    }.setNegativeButton("Cancel", null).show()
+                } catch (error: Exception) { status.text = error.message ?: "Could not list screen controls." }
+            }
+        }
         val enableIncomingCalls = Button(this).apply {
             text = "Make NOVA default phone app"
             setOnClickListener {
@@ -546,7 +581,7 @@ class MainActivity : ComponentActivity() {
             startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply { action = ScreenCaptureService.ACTION_STOP })
             status.text = "Screen capture stopped."
         } }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(prepareScreenRead); addView(startMonitor); addView(stopMonitor); addView(understand); addView(enableIncomingCalls); addView(callNumberInput); addView(callMessageInput); addView(prepareSimCall); addView(appPackageInput); addView(launchApp); addView(taskScriptInput); addView(speakTask); addView(runTask); addView(stopTask); addView(back); addView(home); addView(recents); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 40, 32, 32); addView(status); addView(passwordInput); addView(login); addView(start); addView(send); addView(prepareScreenRead); addView(startMonitor); addView(stopMonitor); addView(understand); addView(reviewControls); addView(enableIncomingCalls); addView(callNumberInput); addView(callMessageInput); addView(prepareSimCall); addView(appPackageInput); addView(launchApp); addView(taskScriptInput); addView(speakTask); addView(runTask); addView(stopTask); addView(back); addView(home); addView(recents); addView(tapXInput); addView(tapYInput); addView(enableAccessibility); addView(tap); addView(swipeStartX); addView(swipeStartY); addView(swipeEndX); addView(swipeEndY); addView(swipeDuration); addView(swipe); addView(typeTextInput); addView(prepareTyping); addView(clearRemote); addView(stop) }
         setContentView(layout)
     }
 
