@@ -106,13 +106,13 @@ fun NovaNativeHome() {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val navItems = listOf(
-        NativeNavItem("Chat", "✦"),
-        NativeNavItem("Voice", "♫"),
-        NativeNavItem("Memory", "◈"),
+        NativeNavItem("Chat", "◈"),
+        NativeNavItem("Memory", "✧"),
         NativeNavItem("History", "◷"),
         NativeNavItem("Tools", "⌘"),
-        NativeNavItem("Files", "▤"),
-        NativeNavItem("Settings", "⚙")
+        NativeNavItem("Settings", "⚙"),
+        NativeNavItem("Voice", "♫"),
+        NativeNavItem("Files", "▤")
     )
 
     fun signIn() {
@@ -295,16 +295,21 @@ fun NovaNativeHome() {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    NovaOrb(size = 48.dp)
+                    NovaBrandMark(size = 42.dp)
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("NOVA", fontSize = 20.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                        Text("NOVA", fontSize = 19.sp, letterSpacing = 2.sp, fontWeight = FontWeight.ExtraBold)
                         Text("PERSONAL AI", color = Color(0xFF7892B5), fontSize = 9.sp, letterSpacing = 2.sp)
                     }
                 }
                 Spacer(Modifier.height(22.dp))
                 Text("WORKSPACE", color = Color(0xFF607B9F), fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.padding(start = 22.dp, bottom = 10.dp))
+                Text("WORKSPACE", color = Color(0xFF6885A8), fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, bottom = 8.dp))
                 navItems.forEach { item ->
+                    if (item.title == "Voice") {
+                        Spacer(Modifier.height(14.dp))
+                        Text("NATIVE FEATURES", color = Color(0xFF6885A8), fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, bottom = 8.dp))
+                    }
                     NavigationDrawerItem(
                         label = { Text(item.title, fontWeight = if (selectedTab == item.title) FontWeight.SemiBold else FontWeight.Normal) },
                         icon = { Text(item.symbol, fontSize = 19.sp, color = if (selectedTab == item.title) Color(0xFF8CC2FF) else Color(0xFF7892B5)) },
@@ -325,15 +330,16 @@ fun NovaNativeHome() {
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                Surface(
-                    color = Color(0xFF0D2038),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().padding(14.dp)
+                androidx.compose.material3.HorizontalDivider(color = Color(0xFF1A304B), modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text("PRIVATE WORKSPACE", color = Color(0xFF8CBFFF), fontSize = 9.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(5.dp))
-                        Text("Your NOVA account and existing AI brain stay connected.", color = Color(0xFF91A7C4), fontSize = 12.sp, lineHeight = 17.sp)
+                    NovaOrb(size = 38.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("Master", color = Color(0xFFEAF2FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("● Private workspace", color = Color(0xFF45C5FF), fontSize = 10.sp)
                     }
                 }
                 Spacer(Modifier.height(18.dp))
@@ -341,7 +347,7 @@ fun NovaNativeHome() {
         }
     ) {
         Scaffold(
-            containerColor = Color(0xFF030914),
+            containerColor = Color(0xFF050B16),
             topBar = {
                 Row(
                     modifier = Modifier.fillMaxWidth().background(Color(0xF5071222)).padding(horizontal = 16.dp, vertical = 13.dp),
@@ -357,17 +363,40 @@ fun NovaNativeHome() {
                             Text("☰", color = Color(0xFFB9D8FF), fontSize = 20.sp)
                         }
                     }
-                    Spacer(Modifier.width(12.dp))
+                    NovaOrb(size = 34.dp)
+                    Spacer(Modifier.width(10.dp))
                     Column {
-                        Text("NOVA", color = Color(0xFFEAF2FF), fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                        Text(selectedTab.uppercase(), color = Color(0xFF7894B8), fontSize = 9.sp, letterSpacing = 1.7.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("NOVA", color = Color(0xFFEAF2FF), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.8.sp)
+                            Spacer(Modifier.width(5.dp))
+                            Text("✓", color = Color(0xFF58C8FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text("Your personal AI companion", color = Color(0xFF7894B8), fontSize = 10.sp)
                     }
                     Spacer(Modifier.weight(1f))
                     Surface(color = Color(0xFF10243A), shape = CircleShape) {
-                        Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(6.dp).background(if (authenticated) Color(0xFF63D7AE) else Color(0xFF6FAEFF), CircleShape))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (authenticated) "ONLINE" else "NATIVE", color = Color(0xFFAAC8EE), fontSize = 9.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
+                            Text(if (authenticated) "ONLINE" else "OFFLINE", color = Color(0xFFAAC8EE), fontSize = 9.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Spacer(Modifier.width(7.dp))
+                    Surface(
+                        onClick = {
+                            messages.clear()
+                            conversationId = UUID.randomUUID().toString()
+                            viewingHistory = false
+                            historyTitle = ""
+                            draft = ""
+                            status = "New conversation"
+                        },
+                        color = Color(0xFF10243D),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("＋", color = Color(0xFFB9D8FF), fontSize = 21.sp)
                         }
                     }
                 }
@@ -375,7 +404,7 @@ fun NovaNativeHome() {
         ) { insets ->
             Column(
                 modifier = Modifier.fillMaxSize().padding(insets).imePadding()
-                    .background(Brush.verticalGradient(listOf(Color(0xFF07162A), Color(0xFF040B17), Color(0xFF030711))))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF07101E), Color(0xFF050B16), Color(0xFF030813))))
                     .padding(horizontal = 16.dp)
             ) {
                 when (selectedTab) {
@@ -441,13 +470,42 @@ fun NovaNativeHome() {
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center
                                 ) {
-                                    NovaOrb(size = 116.dp)
-                                    Spacer(Modifier.height(20.dp))
-                                    Text("Good to have you here.", color = Color(0xFFEAF2FF), fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("What are we thinking about today?", color = Color(0xFF8CA2C0), fontSize = 13.sp)
+                                    NovaOrb(size = 86.dp)
                                     Spacer(Modifier.height(22.dp))
-                                    Surface(color = Color(0xFF0A1B30), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0xFF183657))) {
-                                        Text("Your conversations connect to your existing NOVA brain.", color = Color(0xFF91A9C8), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp))
+                                    Text("Welcome back, Master.", color = Color(0xFFEAF2FF), fontSize = 27.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.7).sp)
+                                    Spacer(Modifier.height(8.dp))
+                                    Text("I'm NOVA, your personal AI companion. What shall we work on today?", color = Color(0xFF8CA2C0), fontSize = 13.sp, lineHeight = 20.sp)
+                                    Spacer(Modifier.height(25.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf("Plan my day", "Content ideas").forEachIndexed { index, label ->
+                                            Surface(
+                                                onClick = {
+                                                    draft = if (index == 0) "Help me plan my day." else "Give me ideas for content creation."
+                                                    sendMessage()
+                                                },
+                                                color = Color(0xFF0B1729),
+                                                shape = RoundedCornerShape(24.dp),
+                                                border = BorderStroke(1.dp, Color(0xFF1D4268))
+                                            ) {
+                                                Text(label, color = Color(0xFFC7E4FF), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp))
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.height(9.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf("Business thinking", "Teach me something").forEachIndexed { index, label ->
+                                            Surface(
+                                                onClick = {
+                                                    draft = if (index == 0) "Help me think through a business idea." else "Explain something I'm trying to learn."
+                                                    sendMessage()
+                                                },
+                                                color = Color(0xFF0B1729),
+                                                shape = RoundedCornerShape(24.dp),
+                                                border = BorderStroke(1.dp, Color(0xFF1D4268))
+                                            ) {
+                                                Text(label, color = Color(0xFFC7E4FF), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp))
+                                            }
+                                        }
                                     }
                                 }
                             } else {
@@ -479,9 +537,9 @@ fun NovaNativeHome() {
                                 }
                             }
                             Surface(
-                                color = Color(0xFF0B192B),
-                                shape = RoundedCornerShape(22.dp),
-                                border = BorderStroke(1.dp, Color(0xFF1B385B)),
+                                color = Color(0xFF0B1729),
+                                shape = RoundedCornerShape(18.dp),
+                                border = BorderStroke(1.dp, Color(0xFF285B8C)),
                                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp)
                             ) {
                                 Row(Modifier.padding(start = 14.dp, end = 7.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -663,6 +721,19 @@ fun NovaNativeHome() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NovaBrandMark(size: androidx.compose.ui.unit.Dp) {
+    Box(
+        Modifier.size(size).background(
+            Brush.linearGradient(listOf(Color(0xFF1675ED), Color(0xFF20C9ED))),
+            RoundedCornerShape(14.dp)
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        Text("N", color = Color.White, fontSize = (size.value * 0.48f).sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
