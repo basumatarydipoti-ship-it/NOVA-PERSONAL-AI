@@ -14,8 +14,8 @@ android {
         applicationId = "com.nova.nativepreview"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0-native"
+        versionCode = 4
+        versionName = "0.4.0-native"
     }
 
     if (!novaKeystorePath.isNullOrBlank()) {
@@ -63,6 +63,7 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.10.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
 
     // Native NOVA interface foundation (Jetpack Compose).
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
