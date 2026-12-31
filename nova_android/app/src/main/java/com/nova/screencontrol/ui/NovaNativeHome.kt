@@ -80,8 +80,6 @@ private data class NativeNavItem(val title: String, val symbol: String)
 fun NovaNativeHome() {
     val appContext = LocalContext.current
     var avatarUri by rememberSaveable { mutableStateOf(appContext.getSharedPreferences("nova_profile", android.content.Context.MODE_PRIVATE).getString("avatar_uri", null)) }
-    val appContext = LocalContext.current
-    var avatarUri by rememberSaveable { mutableStateOf(appContext.getSharedPreferences("nova_profile", android.content.Context.MODE_PRIVATE).getString("avatar_uri", null)) }
     var selectedTab by rememberSaveable { mutableStateOf("Chat") }
     var authenticated by remember { mutableStateOf(NovaApiClient.accessToken != null) }
     var password by remember { mutableStateOf("") }
