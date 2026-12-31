@@ -325,13 +325,14 @@ class MainActivity : ComponentActivity() {
                     val nodes = root.optJSONArray("nodes") ?: org.json.JSONArray()
                     val choices = ArrayList<String>()
                     val ids = ArrayList<Int>()
+                    val labels = ArrayList<String>()
                     for (index in 0 until nodes.length()) {
                         val node = nodes.optJSONObject(index) ?: continue
                         if (!node.optBoolean("clickable") || !node.optBoolean("enabled")) continue
                         val label = node.optString("text").ifBlank { node.optString("description").ifBlank { node.optString("class", "Control") } }.take(90)
                         val bounds = node.optJSONArray("bounds")
                         val position = if (bounds != null && bounds.length() == 4) " [${bounds.optInt(0)},${bounds.optInt(1)}–${bounds.optInt(2)},${bounds.optInt(3)}]" else ""
-                        ids.add(node.optInt("id")); choices.add("$label$position")
+                        ids.add(node.optInt("id")); labels.add(label); choices.add("$label$position")
                     }
                     if (choices.isEmpty()) status.text = "No enabled clickable controls were found on this screen."
                     else AlertDialog.Builder(this@MainActivity).setTitle("Choose a control to review").setItems(choices.toTypedArray()) { _, selected ->
@@ -340,7 +341,7 @@ class MainActivity : ComponentActivity() {
                             .setMessage("NOVA will click this control on the currently active screen:\n\n${choices[selected]}\n\nOnly approve if this is the exact control you intend.")
                             .setNegativeButton("Cancel", null)
                             .setPositiveButton("Approve tap") { _, _ ->
-                                val completed = NovaTapController.clickSnapshotNode(nodeId)
+                                val completed = NovaTapController.clickSnapshotNode(nodeId, root.optString("package"), labels[selected])
                                 status.text = if (completed) "Approved accessibility click sent. Check the app to verify the result." else "Click not completed. The screen may have changed or the control may no longer be clickable."
                             }.show()
                     }.setNegativeButton("Cancel", null).show()
