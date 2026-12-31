@@ -2,12 +2,19 @@ package com.nova.screencontrol.ui
 
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,20 +32,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,12 +62,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nova.screencontrol.NovaApiClient
 import java.util.UUID
+import kotlinx.coroutines.launch
 
 private data class NativeChatMessage(val text: String, val fromUser: Boolean)
 
+private data class NativeNavItem(val title: String, val symbol: String)
+
 @Composable
 fun NovaNativeHome() {
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember { mutableStateOf("Chat") }
     var authenticated by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var draft by remember { mutableStateOf("") }
@@ -66,6 +79,15 @@ fun NovaNativeHome() {
     val messages = remember { mutableStateListOf<NativeChatMessage>() }
     val conversationId = remember { UUID.randomUUID().toString() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val navItems = listOf(
+        NativeNavItem("Chat", "✦"),
+        NativeNavItem("Memory", "◈"),
+        NativeNavItem("History", "◷"),
+        NativeNavItem("Tools", "⌘"),
+        NativeNavItem("Settings", "⚙")
+    )
 
     fun signIn() {
         if (password.isBlank() || busy) return
@@ -115,241 +137,275 @@ fun NovaNativeHome() {
         }.start()
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            NavigationBar(
-                containerColor = Color(0xFF081222),
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.navigationBarsPadding()
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = Color(0xFF071426),
+                drawerContentColor = Color(0xFFE8F1FF)
             ) {
-                val tabs = listOf("Chat", "Memory", "Tools", "Settings")
-                val symbols = listOf("✦", "◈", "⌘", "⚙")
-                tabs.forEachIndexed { index, label ->
-                    NavigationBarItem(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        icon = { Text(symbols[index], fontSize = 20.sp) },
-                        label = { Text(label, fontSize = 11.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color(0xFF75AEFF),
-                            selectedTextColor = Color(0xFF9BC4FF),
-                            indicatorColor = Color(0xFF172D4B),
-                            unselectedIconColor = Color(0xFF71839F),
-                            unselectedTextColor = Color(0xFF71839F)
+                Spacer(Modifier.height(24.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    NovaOrb(size = 48.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("NOVA", fontSize = 20.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                        Text("PERSONAL AI", color = Color(0xFF7892B5), fontSize = 9.sp, letterSpacing = 2.sp)
+                    }
+                }
+                Spacer(Modifier.height(22.dp))
+                Text("WORKSPACE", color = Color(0xFF607B9F), fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.padding(start = 22.dp, bottom = 10.dp))
+                navItems.forEach { item ->
+                    NavigationDrawerItem(
+                        label = { Text(item.title, fontWeight = if (selectedTab == item.title) FontWeight.SemiBold else FontWeight.Normal) },
+                        icon = { Text(item.symbol, fontSize = 19.sp, color = if (selectedTab == item.title) Color(0xFF8CC2FF) else Color(0xFF7892B5)) },
+                        selected = selectedTab == item.title,
+                        onClick = {
+                            selectedTab = item.title
+                            scope.launch { drawerState.close() }
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+                        colors = androidx.compose.material3.NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = Color(0xFF142F50),
+                            unselectedContainerColor = Color.Transparent,
+                            selectedTextColor = Color(0xFFEAF3FF),
+                            unselectedTextColor = Color(0xFF9AAEC8)
                         )
                     )
                 }
+                Spacer(Modifier.weight(1f))
+                Surface(
+                    color = Color(0xFF0D2038),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(14.dp)
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("PRIVATE WORKSPACE", color = Color(0xFF8CBFFF), fontSize = 9.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(5.dp))
+                        Text("Your NOVA account and existing AI brain stay connected.", color = Color(0xFF91A7C4), fontSize = 12.sp, lineHeight = 17.sp)
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
             }
         }
-    ) { insets ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(insets)
-                .imePadding()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF071326), Color(0xFF040914), Color(0xFF030711))
-                    )
-                )
-                .padding(horizontal = 18.dp, vertical = 14.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFF10294A),
-                    modifier = Modifier.size(44.dp)
+    ) {
+        Scaffold(
+            containerColor = Color(0xFF030914),
+            topBar = {
+                Row(
+                    modifier = Modifier.fillMaxWidth().background(Color(0xF5071222)).padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text("N", color = Color(0xFF9CC7FF), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("NOVA", color = MaterialTheme.colorScheme.onBackground, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
-                    Text("PERSONAL AI", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, letterSpacing = 2.sp)
-                }
-                Spacer(Modifier.weight(1f))
-                Surface(color = Color(0xFF102238), shape = CircleShape) {
-                    Text(
-                        if (authenticated) "CONNECTED" else "NATIVE",
-                        color = if (authenticated) Color(0xFF79D6B0) else Color(0xFF9BC4FF),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(22.dp))
-            Text(
-                when (selectedTab) {
-                    0 -> "Your space, Master."
-                    1 -> "Your memories"
-                    2 -> "NOVA tools"
-                    else -> "Settings"
-                },
-                color = MaterialTheme.colorScheme.onBackground,
-                fontSize = 25.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                when (selectedTab) {
-                    0 -> if (authenticated) "Talk to NOVA." else "Sign in to your existing NOVA account."
-                    1 -> "Memory integration is the next migration stage."
-                    2 -> "Native phone capabilities will live here."
-                    else -> "Your NOVA preferences will live here."
-                },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp
-            )
-            Spacer(Modifier.height(16.dp))
-
-            if (selectedTab == 0) {
-                if (!authenticated) {
-                    Spacer(Modifier.weight(1f))
-                    NativeCard {
-                        Text("WELCOME BACK", color = Color(0xFF8ABEFF), fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(10.dp))
-                        Text("Unlock NOVA", color = Color(0xFFEAF2FF), fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(6.dp))
-                        Text("Use the same NOVA password you already use. This native sign-in uses the existing backend login and does not change your current app.", color = Color(0xFF9AACC4), fontSize = 13.sp, lineHeight = 19.sp)
-                        Spacer(Modifier.height(16.dp))
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("NOVA password") },
-                            singleLine = true,
-                            enabled = !busy,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Button(
-                            onClick = { signIn() },
-                            enabled = password.isNotBlank() && !busy,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2367B7))
-                        ) {
-                            Text(if (busy) "Connecting..." else "Unlock NOVA")
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text(status, color = Color(0xFF91A8C6), fontSize = 12.sp)
-                    }
-                    Spacer(Modifier.weight(1f))
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    Surface(
+                        onClick = { scope.launch { drawerState.open() } },
+                        color = Color(0xFF10243D),
+                        shape = RoundedCornerShape(13.dp),
+                        modifier = Modifier.size(42.dp)
                     ) {
-                        if (messages.isEmpty()) {
-                            item {
-                                NativeCard {
-                                    Text("NOVA IS READY", color = Color(0xFF8ABEFF), fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
-                                    Spacer(Modifier.height(8.dp))
-                                    Text("What shall we work on?", color = Color(0xFFEAF2FF), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("Your messages are sent to your existing NOVA brain.", color = Color(0xFF9AACC4), fontSize = 13.sp)
-                                }
-                            }
-                        }
-                        items(messages) { message ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start
-                            ) {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(0.9f),
-                                    color = if (message.fromUser) Color(0xFF14345A) else Color(0xCC0C1A2D),
-                                    shape = RoundedCornerShape(18.dp),
-                                    border = BorderStroke(1.dp, if (message.fromUser) Color(0xFF28558A) else Color(0xFF1A3558))
-                                ) {
-                                    Text(
-                                        message.text,
-                                        modifier = Modifier.padding(14.dp),
-                                        color = Color(0xFFE6F0FF),
-                                        fontSize = 14.sp,
-                                        lineHeight = 21.sp
-                                    )
-                                }
-                            }
-                        }
-                        if (busy) {
-                            item {
-                                Text("NOVA is thinking...", color = Color(0xFF8ABEFF), fontSize = 12.sp, modifier = Modifier.padding(6.dp))
-                            }
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("☰", color = Color(0xFFB9D8FF), fontSize = 20.sp)
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = draft,
-                            onValueChange = { draft = it },
-                            modifier = Modifier.weight(1f),
-                            placeholder = { Text("Message NOVA...") },
-                            maxLines = 4,
-                            enabled = !busy
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = { sendMessage() },
-                            enabled = draft.isNotBlank() && !busy,
-                            modifier = Modifier.size(54.dp),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2367B7))
-                        ) {
-                            Text("↑", fontSize = 23.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("NOVA", color = Color(0xFFEAF2FF), fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        Text(selectedTab.uppercase(), color = Color(0xFF7894B8), fontSize = 9.sp, letterSpacing = 1.7.sp)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Surface(color = Color(0xFF10243A), shape = CircleShape) {
+                        Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(6.dp).background(if (authenticated) Color(0xFF63D7AE) else Color(0xFF6FAEFF), CircleShape))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (authenticated) "ONLINE" else "NATIVE", color = Color(0xFFAAC8EE), fontSize = 9.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    Text(status, color = Color(0xFF7189A8), fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
                 }
-            } else {
-                NativeCard {
-                    Text(
-                        when (selectedTab) {
-                            1 -> "MEMORY"
-                            2 -> "TOOLS"
-                            else -> "SETTINGS"
-                        },
-                        color = Color(0xFF8ABEFF),
-                        fontSize = 10.sp,
-                        letterSpacing = 1.8.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(9.dp))
-                    Text(
-                        when (selectedTab) {
-                            1 -> "Your existing memories will be connected here next."
-                            2 -> "Screen understanding and approved phone actions will be migrated here."
-                            else -> "Native preferences and account controls will be added here."
-                        },
-                        color = Color(0xFFE6F0FF),
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp
-                    )
-                }
-                Spacer(Modifier.weight(1f))
             }
-            Text(
-                "NOVA • NATIVE ANDROID",
-                color = Color(0xFF536985),
-                fontSize = 10.sp,
-                letterSpacing = 1.5.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)
-            )
+        ) { insets ->
+            Column(
+                modifier = Modifier.fillMaxSize().padding(insets).imePadding()
+                    .background(Brush.verticalGradient(listOf(Color(0xFF07162A), Color(0xFF040B17), Color(0xFF030711))))
+                    .padding(horizontal = 16.dp)
+            ) {
+                when (selectedTab) {
+                    "Chat" -> {
+                        if (!authenticated) {
+                            Column(
+                                modifier = Modifier.fillMaxSize().padding(bottom = 20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                NovaOrb(size = 142.dp)
+                                Spacer(Modifier.height(26.dp))
+                                Text("Your space. Your NOVA.", color = Color(0xFFEAF2FF), fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.height(7.dp))
+                                Text("A private intelligence, ready when you are.", color = Color(0xFF8CA2C0), fontSize = 13.sp)
+                                Spacer(Modifier.height(28.dp))
+                                NativeCard {
+                                    Text("WELCOME BACK", color = Color(0xFF83B9FF), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.height(8.dp))
+                                    Text("Unlock NOVA", color = Color(0xFFEAF2FF), fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Use your existing NOVA password. This signs in through the current backend.", color = Color(0xFF91A7C4), fontSize = 12.sp, lineHeight = 18.sp)
+                                    Spacer(Modifier.height(14.dp))
+                                    OutlinedTextField(
+                                        value = password,
+                                        onValueChange = { password = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("NOVA password") },
+                                        singleLine = true,
+                                        enabled = !busy,
+                                        visualTransformation = PasswordVisualTransformation(),
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                                    )
+                                    Spacer(Modifier.height(12.dp))
+                                    Button(
+                                        onClick = { signIn() },
+                                        enabled = password.isNotBlank() && !busy,
+                                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF246CC1))
+                                    ) {
+                                        Text(if (busy) "Connecting..." else "UNLOCK NOVA", letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    Text(status, color = Color(0xFF91A7C4), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                                }
+                            }
+                        } else {
+                            if (messages.isEmpty()) {
+                                Column(
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    NovaOrb(size = 116.dp)
+                                    Spacer(Modifier.height(20.dp))
+                                    Text("Good to have you here.", color = Color(0xFFEAF2FF), fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("What are we thinking about today?", color = Color(0xFF8CA2C0), fontSize = 13.sp)
+                                    Spacer(Modifier.height(22.dp))
+                                    Surface(color = Color(0xFF0A1B30), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0xFF183657))) {
+                                        Text("Your conversations connect to your existing NOVA brain.", color = Color(0xFF91A9C8), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp))
+                                    }
+                                }
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    items(messages) { message ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start,
+                                            verticalAlignment = Alignment.Top
+                                        ) {
+                                            if (!message.fromUser) {
+                                                NovaOrb(size = 30.dp)
+                                                Spacer(Modifier.width(8.dp))
+                                            }
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(if (message.fromUser) 0.86f else 0.88f),
+                                                color = if (message.fromUser) Color(0xFF12345A) else Color(0xD90C1B30),
+                                                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (message.fromUser) 18.dp else 5.dp, bottomEnd = if (message.fromUser) 5.dp else 18.dp),
+                                                border = BorderStroke(1.dp, if (message.fromUser) Color(0xFF28598E) else Color(0xFF193758))
+                                            ) {
+                                                Text(message.text, modifier = Modifier.padding(15.dp), color = Color(0xFFE6F0FF), fontSize = 14.sp, lineHeight = 21.sp)
+                                            }
+                                        }
+                                    }
+                                    if (busy) item { Text("NOVA is thinking…", color = Color(0xFF8ABEFF), fontSize = 12.sp, modifier = Modifier.padding(start = 42.dp)) }
+                                }
+                            }
+                            Surface(
+                                color = Color(0xFF0B192B),
+                                shape = RoundedCornerShape(22.dp),
+                                border = BorderStroke(1.dp, Color(0xFF1B385B)),
+                                modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp)
+                            ) {
+                                Row(Modifier.padding(start = 14.dp, end = 7.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedTextField(
+                                        value = draft,
+                                        onValueChange = { draft = it },
+                                        modifier = Modifier.weight(1f),
+                                        placeholder = { Text("Message NOVA…", color = Color(0xFF7189A8)) },
+                                        maxLines = 4,
+                                        enabled = !busy,
+                                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = Color.Transparent,
+                                            unfocusedBorderColor = Color.Transparent,
+                                            disabledBorderColor = Color.Transparent,
+                                            focusedContainerColor = Color.Transparent,
+                                            unfocusedContainerColor = Color.Transparent
+                                        )
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Button(
+                                        onClick = { sendMessage() },
+                                        enabled = draft.isNotBlank() && !busy,
+                                        modifier = Modifier.size(48.dp),
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                                        shape = CircleShape,
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2876CE))
+                                    ) { Text("↑", fontSize = 23.sp, fontWeight = FontWeight.Bold) }
+                                }
+                            }
+                            Text(status, color = Color(0xFF607B9C), fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp))
+                        }
+                    }
+                    else -> {
+                        Column(Modifier.fillMaxSize().padding(top = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            NovaOrb(size = 94.dp)
+                            Spacer(Modifier.height(20.dp))
+                            Text(selectedTab, color = Color(0xFFEAF2FF), fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(8.dp))
+                            NativeCard {
+                                Text(
+                                    when (selectedTab) {
+                                        "Memory" -> "Your saved NOVA memories will be brought into this native space next."
+                                        "History" -> "Your previous conversations will be connected here in the next migration stage."
+                                        "Tools" -> "Native phone capabilities and approved screen actions will live here."
+                                        else -> "Native preferences and account controls will be migrated here."
+                                    },
+                                    color = Color(0xFFB2C4DC), fontSize = 14.sp, lineHeight = 21.sp
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            TextButton(onClick = { selectedTab = "Chat" }) { Text("Back to chat", color = Color(0xFF8ABEFF)) }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun NativeCard(content: @Composable ColumnScope.() -> Unit) {
+private fun NovaOrb(size: androidx.compose.ui.unit.Dp) {
+    val transition = rememberInfiniteTransition(label = "nova-orb")
+    val pulse by transition.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(animation = tween(2200, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+        label = "orb-pulse"
+    )
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawCircle(brush = Brush.radialGradient(listOf(Color(0x663B9CFF), Color(0x22316ED0), Color.Transparent)), radius = this.size.minDimension * 0.5f * pulse)
+            drawCircle(brush = Brush.radialGradient(listOf(Color(0xFF77BFFF), Color(0xFF2366B9), Color(0xFF071A36))), radius = this.size.minDimension * 0.34f * pulse)
+            drawCircle(color = Color(0xFFB7DEFF).copy(alpha = 0.75f), radius = this.size.minDimension * 0.055f, center = center.copy(x = center.x - this.size.width * 0.07f, y = center.y - this.size.height * 0.08f))
+        }
+        Text("N", color = Color(0xFFE5F3FF), fontSize = (size.value * 0.27f).sp, fontWeight = FontWeight.Light)
+    }
+}
+
+@Composable
+private fun NativeCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = Color(0xCC0C1A2D),
+        color = Color(0xE60B1A2E),
         shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, Color(0xFF1A3558))
+        border = BorderStroke(1.dp, Color(0xFF1B3A60))
     ) {
         Column(Modifier.padding(18.dp), content = content)
     }
