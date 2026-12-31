@@ -23,7 +23,7 @@ class ScreenMonitorService : Service() {
     @Volatile private var uploadInFlight = false
     @Volatile private var failureCount = 0
 
-    private val tick = object : Runnable {
+    private val tick: Runnable = object : Runnable {
         override fun run() {
             if (!running) return
             if (uploadInFlight) {
