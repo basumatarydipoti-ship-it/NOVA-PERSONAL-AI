@@ -303,7 +303,6 @@ fun NovaNativeHome() {
                     }
                 }
                 Spacer(Modifier.height(22.dp))
-                Text("WORKSPACE", color = Color(0xFF607B9F), fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.padding(start = 22.dp, bottom = 10.dp))
                 Text("WORKSPACE", color = Color(0xFF6885A8), fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, bottom = 8.dp))
                 navItems.forEach { item ->
                     if (item.title == "Voice") {
@@ -558,6 +557,17 @@ fun NovaNativeHome() {
                                             unfocusedContainerColor = Color.Transparent
                                         )
                                     )
+                                    Spacer(Modifier.width(5.dp))
+                                    Surface(
+                                        onClick = { selectedTab = "Voice" },
+                                        color = Color(0xFF10243D),
+                                        shape = RoundedCornerShape(13.dp),
+                                        modifier = Modifier.size(43.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text("♫", color = Color(0xFF9BCBFF), fontSize = 19.sp)
+                                        }
+                                    }
                                     Spacer(Modifier.width(5.dp))
                                     Button(
                                         onClick = { sendMessage() },
