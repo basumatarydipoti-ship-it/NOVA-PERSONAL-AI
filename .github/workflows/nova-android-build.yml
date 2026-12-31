@@ -1,5 +1,6 @@
 name: NOVA Android build
 # Rebuild after permanent signing secrets are configured.
+# Native File Manager compile verification.
 
 on:
   push:
