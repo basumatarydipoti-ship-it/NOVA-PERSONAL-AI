@@ -1295,13 +1295,20 @@ img.nova-header-mark{
     <textarea class="field" id="fileContentInput" rows="5" style="margin-top:9px" placeholder="File content..." maxlength="1000000"></textarea>
     <div class="btn-row">
      <button class="btn primary" id="saveFileBtn">Save file</button>
+     <button class="btn" id="cancelFileEditBtn" type="button" style="display:none">Cancel edit</button>
      <label class="btn" for="uploadFiles">Upload files</label>
      <input class="file-input" id="uploadFiles" type="file" multiple>
      <button class="btn" id="exportFilesBtn">Export ZIP</button>
     </div>
-    <div class="item-meta">Text files only. Large files may exceed your browser storage limit.</div>
+    <div class="item-meta">Text files are stored in this browser. Versions are kept locally on this device.</div>
    </div>
-   <div class="panel"><div class="panel-title">Your files</div><div id="fileList"></div></div>
+   <div class="panel">
+    <div class="panel-title">Your workspace</div>
+    <div class="btn-row"><button class="btn primary" id="newFolderBtn" type="button">＋ New folder</button><button class="btn" id="upFolderBtn" type="button" disabled>↑ Parent folder</button></div>
+    <div class="item-meta" id="fileBreadcrumb" style="margin:9px 0">Workspace /</div>
+    <input class="field" id="fileSearchInput" placeholder="Search files and folders..." style="margin-bottom:10px">
+    <div id="fileList"></div>
+   </div>
   </div>
  </div>
 </section>
@@ -1496,7 +1503,8 @@ const KEYS = {
  chats:"nova_chats",
  active:"nova_activeChat",
  draft:"nova_codeDraft",
- files:"nova_projectFiles"
+ files:"nova_projectFiles",
+ folders:"nova_projectFolders"
 };
 
 const LIMITS = {
@@ -1558,6 +1566,9 @@ let token = "";
 let chats = [];
 let memories = [];
 let projectFiles = [];
+let projectFolders = [];
+let activeFileFolderId = null;
+let editingFileId = null;
 let activeChatId = readStore(KEYS.active, "") || "";
 let sending = false;
 let pyodideInstance = null;
@@ -1622,6 +1633,7 @@ function normalizeData(){
  const rawChats = readStore(KEYS.chats, []);
  const rawMemories = readStore(KEYS.memories, []);
  const rawFiles = readStore(KEYS.files, []);
+ const rawFolders = readStore(KEYS.folders, []);
 
  chats = (Array.isArray(rawChats) ? rawChats : [])
   .filter(c => c && typeof c === "object")
@@ -1652,18 +1664,18 @@ function normalizeData(){
   }))
   .filter(m => m.text.trim());
 
- projectFiles = (Array.isArray(rawFiles) ? rawFiles : [])
-  .filter(f => f && typeof f === "object")
-  .slice(0,300)
-  .map(f => ({
-   id:String(f.id || makeId()),
-   name:String(f.name ?? "Untitled").slice(0,LIMITS.fileName),
-   content:String(f.content ?? "").slice(0,LIMITS.fileContent)
-  }));
+ projectFolders = (Array.isArray(rawFolders) ? rawFolders : []).filter(f => f && typeof f === "object").slice(0,200).map(f => ({id:String(f.id || makeId()),name:cleanFileName(f.name),parentId:f.parentId ? String(f.parentId) : null}));
+ const folderIds = new Set(projectFolders.map(f => f.id));
+ projectFiles = (Array.isArray(rawFiles) ? rawFiles : []).filter(f => f && typeof f === "object").slice(0,300).map(f => ({
+  id:String(f.id || makeId()),name:cleanFileName(f.name),content:String(f.content ?? "").slice(0,LIMITS.fileContent),
+  folderId:folderIds.has(String(f.folderId || "")) ? String(f.folderId) : null,
+  versions:(Array.isArray(f.versions) ? f.versions : []).slice(-10).map(v => ({content:String(v.content ?? "").slice(0,LIMITS.fileContent),savedAt:Number(v.savedAt) || Date.now()}))
+ }));
 
  saveStore(KEYS.chats, chats);
  saveStore(KEYS.memories, memories);
  saveStore(KEYS.files, projectFiles);
+ saveStore(KEYS.folders, projectFolders);
 }
 
 function toast(message){
@@ -3498,196 +3510,94 @@ function cleanFileName(name){
   .slice(0,LIMITS.fileName) || "Untitled";
 }
 
+function getFileFolder(id){return projectFolders.find(f=>f.id===id)||null;}
+function getFolderPath(id){const p=[];let f=getFileFolder(id),guard=0;while(f&&guard++<20){p.unshift(f.name);f=getFileFolder(f.parentId);}return p.join("/");}
+function resetFileEditor(){editingFileId=null;$("fileNameInput").value="";$("fileContentInput").value="";$("saveFileBtn").textContent="Save file";$("cancelFileEditBtn").style.display="none";}
 function renderFiles(){
- const list = $("fileList");
- list.innerHTML = "";
-
- if(!Array.isArray(projectFiles) || !projectFiles.length){
-  list.innerHTML = '<div class="empty-note">No project files yet.</div>';
-  return;
- }
-
- projectFiles.forEach(file => {
-  const content = String(file.content ?? "");
-  const item = document.createElement("div");
-  item.className = "file-item";
-
-  const info = document.createElement("div");
-  info.style.flex = "1";
-  info.style.minWidth = "0";
-
-  const name = document.createElement("div");
-  name.className = "item-text";
-  name.textContent = String(file.name ?? "Untitled");
-
-  const meta = document.createElement("div");
-  meta.className = "item-meta";
-  meta.textContent = content.length + " characters";
-
-  info.append(name,meta);
-
-  const actions = document.createElement("div");
-  actions.style.display = "flex";
-  actions.style.gap = "6px";
-
-  const edit = document.createElement("button");
-  edit.className = "btn";
-  edit.textContent = "Edit";
-
-  edit.addEventListener("click",() => {
-   $("fileNameInput").value = String(file.name ?? "");
-   $("fileContentInput").value = content;
-   $("fileNameInput").scrollIntoView({behavior:"smooth",block:"center"});
-  });
-
-  const del = document.createElement("button");
-  del.className = "btn danger";
-  del.textContent = "×";
-  del.setAttribute("aria-label","Delete " + file.name);
-
-  del.addEventListener("click",() => {
-   if(!confirm("Delete " + file.name + "?")) return;
-
-   projectFiles = projectFiles.filter(f => f.id !== file.id);
-   saveStore(KEYS.files,projectFiles);
-   renderFiles();
-   toast("File deleted.");
-  });
-
-  actions.append(edit,del);
-  item.append(info,actions);
-  list.append(item);
+ const list=$("fileList");if(!list)return;list.innerHTML="";
+ if(activeFileFolderId&&!getFileFolder(activeFileFolderId))activeFileFolderId=null;
+ $("fileBreadcrumb").textContent="Workspace / "+(getFolderPath(activeFileFolderId)||"");
+ $("upFolderBtn").disabled=!activeFileFolderId;
+ const q=String($("fileSearchInput").value||"").trim().toLowerCase();
+ const folders=projectFolders.filter(f=>f.parentId===activeFileFolderId&&(!q||f.name.toLowerCase().includes(q)));
+ const files=projectFiles.filter(f=>f.folderId===activeFileFolderId&&(!q||f.name.toLowerCase().includes(q)));
+ if(!folders.length&&!files.length){list.innerHTML='<div class="empty-note">'+(q?"No matching items.":"This folder is empty.")+'</div>';return;}
+ folders.forEach(folder=>{
+  const item=document.createElement("div");item.className="file-item";const info=document.createElement("div");info.style.flex="1";info.style.minWidth="0";
+  const name=document.createElement("div");name.className="item-text";name.textContent="📁 "+folder.name;
+  const meta=document.createElement("div");meta.className="item-meta";meta.textContent=projectFolders.filter(x=>x.parentId===folder.id).length+" folders · "+projectFiles.filter(x=>x.folderId===folder.id).length+" files";info.append(name,meta);
+  const actions=document.createElement("div");actions.style.display="flex";actions.style.gap="6px";
+  const open=document.createElement("button");open.className="btn primary";open.textContent="Open";open.onclick=()=>{activeFileFolderId=folder.id;renderFiles();};
+  const rename=document.createElement("button");rename.className="btn";rename.textContent="Rename";rename.onclick=()=>{
+   const v=prompt("New folder name:",folder.name);if(v===null)return;const n=cleanFileName(v);
+   if(projectFolders.some(x=>x.id!==folder.id&&x.parentId===folder.parentId&&x.name.toLowerCase()===n.toLowerCase())){toast("Choose a unique folder name.");return;}
+   const old=projectFolders;projectFolders=projectFolders.map(x=>x.id===folder.id?{...x,name:n}:x);if(!saveStore(KEYS.folders,projectFolders)){projectFolders=old;return;}renderFiles();
+  };
+  const del=document.createElement("button");del.className="btn danger";del.textContent="×";del.onclick=()=>{
+   if(projectFolders.some(x=>x.parentId===folder.id)||projectFiles.some(x=>x.folderId===folder.id)){toast("Move or delete the folder contents first.");return;}
+   if(!confirm("Delete folder "+folder.name+"?"))return;const old=projectFolders;projectFolders=projectFolders.filter(x=>x.id!==folder.id);if(!saveStore(KEYS.folders,projectFolders)){projectFolders=old;return;}renderFiles();
+  };
+  actions.append(open,rename,del);item.append(info,actions);list.append(item);
+ });
+ files.forEach(file=>{
+  const item=document.createElement("div");item.className="file-item";const info=document.createElement("div");info.style.flex="1";info.style.minWidth="0";
+  const name=document.createElement("div");name.className="item-text";name.textContent="📄 "+file.name;
+  const meta=document.createElement("div");meta.className="item-meta";meta.textContent=String(file.content??"").length+" characters · "+(file.versions?.length||0)+" saved versions";info.append(name,meta);
+  const actions=document.createElement("div");actions.style.display="flex";actions.style.gap="6px";
+  const edit=document.createElement("button");edit.className="btn";edit.textContent="Edit";edit.onclick=()=>{editingFileId=file.id;$("fileNameInput").value=file.name;$("fileContentInput").value=String(file.content??"");$("saveFileBtn").textContent="Update file";$("cancelFileEditBtn").style.display="inline-flex";$("fileNameInput").scrollIntoView({behavior:"smooth",block:"center"});};
+  const rename=document.createElement("button");rename.className="btn";rename.textContent="Rename";rename.onclick=()=>{
+   const v=prompt("New file name:",file.name);if(v===null)return;const n=cleanFileName(v);
+   if(projectFiles.some(x=>x.id!==file.id&&x.folderId===file.folderId&&x.name.toLowerCase()===n.toLowerCase())){toast("A file with that name already exists here.");return;}
+   const old=projectFiles;projectFiles=projectFiles.map(x=>x.id===file.id?{...x,name:n}:x);if(!saveStore(KEYS.files,projectFiles)){projectFiles=old;return;}renderFiles();
+  };
+  const history=document.createElement("button");history.className="btn";history.textContent="Versions";history.disabled=!(file.versions?.length);history.onclick=()=>{
+   const versions=[...(file.versions||[])].reverse();const v=prompt("Choose a version number to restore:\n"+versions.map((x,i)=>(i+1)+". "+new Date(x.savedAt).toLocaleString()).join("\n"));if(v===null)return;const n=Number(v);
+   if(!Number.isInteger(n)||n<1||n>versions.length){toast("Invalid version number.");return;}if(!confirm("Restore this saved version of "+file.name+"?"))return;
+   const old=projectFiles,chosen=versions[n-1];projectFiles=projectFiles.map(x=>x.id===file.id?{...x,versions:[...(x.versions||[]),{content:x.content,savedAt:Date.now()}].slice(-10),content:chosen.content}:x);
+   if(!saveStore(KEYS.files,projectFiles)){projectFiles=old;return;}renderFiles();toast("Previous version restored.");
+  };
+  const del=document.createElement("button");del.className="btn danger";del.textContent="×";del.onclick=()=>{
+   if(!confirm("Delete "+file.name+"?"))return;const old=projectFiles;projectFiles=projectFiles.filter(x=>x.id!==file.id);if(!saveStore(KEYS.files,projectFiles)){projectFiles=old;return;}if(editingFileId===file.id)resetFileEditor();renderFiles();
+  };
+  actions.append(edit,rename,history,del);item.append(info,actions);list.append(item);
  });
 }
-
-$("saveFileBtn").addEventListener("click",() => {
- const nameInput = $("fileNameInput");
- const contentInput = $("fileContentInput");
-
- const name = cleanFileName(nameInput.value);
- const content = contentInput.value;
-
- if(!nameInput.value.trim()){
-  toast("Enter a file name.");
-  return;
- }
-
- if(content.length > LIMITS.fileContent){
-  toast("File content is too large.");
-  return;
- }
-
- const existing = projectFiles.find(f => f.name === name);
-
- if(existing){
-  existing.content = content;
- }else{
-  projectFiles.push({
-   id:makeId(),
-   name,
-   content
-  });
- }
-
- if(!saveStore(KEYS.files,projectFiles)) return;
-
- nameInput.value = "";
- contentInput.value = "";
- renderFiles();
- toast("File saved.");
-});
-
-$("uploadFiles").addEventListener("change",async event => {
- const selected = [...event.target.files];
-
- try{
-  let totalSize = 0;
-  const additions = [];
-
-  for(const file of selected){
-   if(file.size > LIMITS.uploadFile){
-    throw new Error(file.name + " is larger than the 1 MB upload limit.");
-   }
-
-   totalSize += file.size;
-
-   if(totalSize > LIMITS.uploadTotal){
-    throw new Error("The selected files exceed the 5 MB upload limit.");
-   }
-
-   const looksText = file.type.startsWith("text/") ||
-    /\.(txt|md|json|js|css|html|py|csv|xml|yaml|yml|log|sql)$/i.test(file.name);
-
-   if(!looksText){
-    throw new Error(file.name + " is not a supported text file.");
-   }
-
-   additions.push({
-    id:makeId(),
-    name:cleanFileName(file.name),
-    content:await file.text()
-   });
+$("newFolderBtn").onclick=()=>{
+ const v=prompt("New folder name:");if(v===null)return;const name=cleanFileName(v);
+ if(projectFolders.some(x=>x.parentId===activeFileFolderId&&x.name.toLowerCase()===name.toLowerCase())){toast("Choose a unique folder name.");return;}
+ if(projectFolders.length>=200){toast("Folder limit reached.");return;}const old=projectFolders;projectFolders=[...projectFolders,{id:makeId(),name,parentId:activeFileFolderId}];if(!saveStore(KEYS.folders,projectFolders)){projectFolders=old;return;}renderFiles();toast("Folder created.");
+};
+$("upFolderBtn").onclick=()=>{const f=getFileFolder(activeFileFolderId);activeFileFolderId=f?.parentId||null;renderFiles();};
+$("fileSearchInput").addEventListener("input",renderFiles);
+$("cancelFileEditBtn").onclick=resetFileEditor;
+$("saveFileBtn").onclick=()=>{
+ const ni=$("fileNameInput"),ci=$("fileContentInput"),name=cleanFileName(ni.value),content=ci.value;
+ if(!ni.value.trim()){toast("Enter a file name.");return;}if(content.length>LIMITS.fileContent){toast("File content is too large.");return;}
+ const editing=editingFileId?projectFiles.find(x=>x.id===editingFileId):null,folder=editing?editing.folderId:activeFileFolderId;
+ if(projectFiles.some(x=>x.id!==editingFileId&&x.folderId===folder&&x.name.toLowerCase()===name.toLowerCase())){toast("A file with that name already exists in this folder.");return;}
+ const old=projectFiles;
+ if(editing){const versions=[...(editing.versions||[])];if(editing.content!==content)versions.push({content:editing.content,savedAt:Date.now()});projectFiles=projectFiles.map(x=>x.id===editing.id?{...x,name,content,versions:versions.slice(-10)}:x);}
+ else projectFiles=[...projectFiles,{id:makeId(),name,content,folderId:activeFileFolderId,versions:[]}];
+ if(!saveStore(KEYS.files,projectFiles)){projectFiles=old;return;}resetFileEditor();renderFiles();toast(editing?"File updated. Previous version saved.":"File saved.");
+};
+$("uploadFiles").addEventListener("change",async e=>{
+ const selected=[...e.target.files];try{let total=0;const additions=[];
+  for(const f of selected){if(f.size>LIMITS.uploadFile)throw new Error(f.name+" is larger than the 1 MB upload limit.");total+=f.size;if(total>LIMITS.uploadTotal)throw new Error("The selected files exceed the 5 MB upload limit.");
+   if(!(f.type.startsWith("text/")||/\.(txt|md|json|js|css|html|py|csv|xml|yaml|yml|log|sql)$/i.test(f.name)))throw new Error(f.name+" is not a supported text file.");
+   additions.push({id:makeId(),name:cleanFileName(f.name),content:await f.text(),folderId:activeFileFolderId,versions:[]});
   }
-
-  projectFiles.push(...additions);
-  projectFiles = projectFiles.slice(-300);
-
-  if(!saveStore(KEYS.files,projectFiles)) return;
-
-  renderFiles();
-  toast(additions.length + " file(s) added.");
-
- }catch(error){
-  toast("File upload failed: " + error.message);
- }finally{
-  event.target.value = "";
- }
+  const old=projectFiles,combined=[...projectFiles,...additions];for(const f of additions)if(combined.some(x=>x.id!==f.id&&x.folderId===f.folderId&&x.name.toLowerCase()===f.name.toLowerCase()))throw new Error("A selected file name already exists in this folder: "+f.name);
+  projectFiles=combined.slice(-300);if(!saveStore(KEYS.files,projectFiles)){projectFiles=old;return;}renderFiles();toast(additions.length+" file(s) added.");
+ }catch(error){toast("File upload failed: "+error.message);}finally{e.target.value="";}
 });
+$("exportFilesBtn").onclick=async()=>{
+ if(!projectFiles.length){toast("There are no files to export.");return;}const b=$("exportFilesBtn");b.disabled=true;b.textContent="Preparing ZIP...";
+ try{if(!window.JSZip)await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js");const zip=new window.JSZip();
+  projectFiles.forEach(f=>{const p=getFolderPath(f.folderId);zip.file((p?p+"/":"")+cleanFileName(f.name),String(f.content??""));});
+  const blob=await zip.generateAsync({type:"blob"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="nova-project-files.zip";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);toast("ZIP export created.");
+ }catch(error){toast("ZIP export failed: "+error.message);}finally{b.disabled=false;b.textContent="Export ZIP";}
+};
 
-$("exportFilesBtn").addEventListener("click",async() => {
- if(!projectFiles.length){
-  toast("There are no files to export.");
-  return;
- }
-
- const button = $("exportFilesBtn");
- button.disabled = true;
- button.textContent = "Preparing ZIP...";
-
- try{
-  if(!window.JSZip){
-   await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js");
-  }
-
-  const zip = new window.JSZip();
-
-  projectFiles.forEach(file => {
-   zip.file(
-    cleanFileName(file.name),
-    String(file.content ?? "")
-   );
-  });
-
-  const blob = await zip.generateAsync({type:"blob"});
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-
-  anchor.href = url;
-  anchor.download = "nova-project-files.zip";
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-
-  setTimeout(() => URL.revokeObjectURL(url),1500);
-  toast("ZIP export created.");
-
- }catch(error){
-  toast("ZIP export failed: " + error.message);
- }finally{
-  button.disabled = false;
-  button.textContent = "Export ZIP";
- }
-});
 /* =========================================================
    NOVA VOICE INPUT
 ========================================================= */
