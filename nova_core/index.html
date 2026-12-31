@@ -2440,13 +2440,16 @@ async function enableNovaPush(){
   const keyData = await api("/push/public-key");
   if(!keyData.public_key) throw new Error("NOVA's push server is not configured yet.");
 
+  // Renew any old subscription so it is bound to the current VAPID public key.
   let subscription = await registration.pushManager.getSubscription();
-  if(!subscription){
-   subscription = await registration.pushManager.subscribe({
-    userVisibleOnly:true,
-    applicationServerKey:decodeVapidKey(keyData.public_key)
-   });
+  if(subscription){
+   await subscription.unsubscribe();
+   subscription = null;
   }
+  subscription = await registration.pushManager.subscribe({
+   userVisibleOnly:true,
+   applicationServerKey:decodeVapidKey(keyData.public_key)
+  });
 
   await api("/push/subscribe",{
    method:"POST",
