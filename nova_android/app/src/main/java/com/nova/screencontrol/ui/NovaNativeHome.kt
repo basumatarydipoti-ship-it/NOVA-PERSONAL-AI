@@ -354,7 +354,7 @@ fun NovaNativeHome() {
     ) {
         Scaffold(
             containerColor = Color(0xFF050505),
-            topBar = if (!authenticated && selectedTab == "Chat") null else {
+            topBar = { if (authenticated || selectedTab != "Chat") {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).background(Color(0xFF090909), RoundedCornerShape(30.dp)).padding(horizontal = 12.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -406,7 +406,7 @@ fun NovaNativeHome() {
                         }
                     }
                 }
-            }
+            } }
         ) { insets ->
             Column(
                 modifier = Modifier.fillMaxSize().padding(insets).imePadding()
