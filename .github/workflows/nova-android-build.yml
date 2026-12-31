@@ -2,6 +2,7 @@ name: NOVA Android build
 # Rebuild after permanent signing secrets are configured.
 # Native File Manager and Settings reminder-controls compile verification.
 # Native Android chat state restoration and lifecycle resilience build.
+# Master profile photo is stored separately from NOVA's avatar.
 
 on:
   push:
