@@ -1234,6 +1234,19 @@ img.nova-header-mark{
    <button class="tool-card" data-tool="studio"><div class="tool-icon">⌘</div><strong>Developer Studio</strong><span>Write and run Python code in your browser.</span></button>
    <button class="tool-card" data-tool="files"><div class="tool-icon">▤</div><strong>File Manager</strong><span>Keep project files and export them as a ZIP.</span></button>
   </div>
+  <div class="panel" id="screenUnderstandingPanel" style="margin-top:18px">
+   <div class="panel-title">NOVA Screen Understanding</div>
+   <div class="item-meta" style="margin-bottom:10px">Choose a screenshot from your phone. NOVA will describe the visible app, text and controls. Nothing is tapped or changed.</div>
+   <input class="file-input" type="file" id="screenImageInput" accept="image/*">
+   <div class="btn-row">
+    <label class="btn" for="screenImageInput">Choose screenshot</label>
+    <button class="btn primary" id="analyzeScreenBtn" type="button" disabled>Ask NOVA to understand</button>
+    <button class="btn" id="clearScreenBtn" type="button">Clear</button>
+   </div>
+   <img id="screenPreview" alt="Selected screenshot preview" style="display:none;max-width:100%;max-height:260px;object-fit:contain;border-radius:10px;margin-top:12px">
+   <div class="item-meta" id="screenUnderstandingStatus" style="margin-top:10px">No screenshot selected.</div>
+   <div class="output" id="screenUnderstandingResult" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px">NOVA's screen analysis will appear here.</div>
+  </div>
   <div class="panel" id="agentPanel" style="margin-top:18px">
    <div class="panel-title">NOVA Agent · Task execution</div>
    <div class="item-meta" style="margin-bottom:10px">Give NOVA a goal. Review its plan, approve the task, and start each step. External actions still require separate approval.</div>
@@ -1499,6 +1512,52 @@ img.nova-header-mark{
 
 <script>
 "use strict";
+
+/* =========================================================
+   SCREEN UNDERSTANDING · STAGE 1
+========================================================= */
+let selectedScreenImage = null;
+$("screenImageInput").addEventListener("change", event => {
+ const file=event.target.files?.[0];
+ if(!file)return;
+ if(!file.type.startsWith("image/")){toast("Choose an image screenshot.");event.target.value="";return;}
+ if(file.size>12*1024*1024){toast("Choose an image smaller than 12 MB.");event.target.value="";return;}
+ selectedScreenImage=file;
+ $("screenPreview").src=URL.createObjectURL(file);
+ $("screenPreview").style.display="block";
+ $("analyzeScreenBtn").disabled=false;
+ $("screenUnderstandingStatus").textContent="Screenshot selected: "+file.name;
+ $("screenUnderstandingResult").textContent="Ready for NOVA to analyse.";
+});
+$("clearScreenBtn").addEventListener("click",async()=>{
+ selectedScreenImage=null;$("screenImageInput").value="";$("screenPreview").removeAttribute("src");$("screenPreview").style.display="none";
+ $("analyzeScreenBtn").disabled=true;$("screenUnderstandingStatus").textContent="No screenshot selected.";
+ $("screenUnderstandingResult").textContent="NOVA's screen analysis will appear here.";
+ try{await api("/screen/frame",{method:"DELETE"});}catch(error){console.warn("Could not clear server screen frame:",error);}
+});
+$("analyzeScreenBtn").addEventListener("click",async()=>{
+ if(!selectedScreenImage)return;
+ const button=$("analyzeScreenBtn"),status=$("screenUnderstandingStatus"),output=$("screenUnderstandingResult");
+ button.disabled=true;button.textContent="Analysing...";
+ status.textContent="Preparing screenshot securely...";
+ try{
+  const bitmap=await createImageBitmap(selectedScreenImage);
+  const scale=Math.min(1,1280/Math.max(bitmap.width,bitmap.height));
+  const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+  canvas.getContext("2d",{alpha:false}).drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+  let quality=.82,blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",quality));
+  while(blob&&blob.size>700*1024&&quality>.4){quality-=.1;blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",quality));}
+  if(!blob||blob.size>768*1024)throw new Error("Could not compress screenshot below the safe upload limit.");
+  const bytes=new Uint8Array(await blob.arrayBuffer());let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+  status.textContent="Sending screenshot to NOVA...";
+  await api("/screen/frame",{method:"POST",body:JSON.stringify({image_base64:btoa(binary),captured_at:Date.now()})});
+  status.textContent="NOVA is examining the screenshot...";
+  const result=await api("/screen/understand",{method:"POST"});
+  output.textContent=result.description||"NOVA couldn't describe this screen.";
+  status.textContent="Analysis complete. Screenshot is held temporarily in backend memory.";
+ }catch(error){output.textContent="Screen analysis failed: "+(error.message||"Unknown error");status.textContent="Please try another screenshot."; }
+ finally{button.disabled=!selectedScreenImage;button.textContent="Ask NOVA to understand";}
+});
 
 /* =========================================================
    NOVA CONFIGURATION
