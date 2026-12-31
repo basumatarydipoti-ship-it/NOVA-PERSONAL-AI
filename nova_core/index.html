@@ -1267,6 +1267,19 @@ img.nova-header-mark{
    <div class="item-meta" id="screenUnderstandingStatus" style="margin-top:10px">No screenshot selected.</div>
    <div class="output" id="screenUnderstandingResult" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px">NOVA's screen analysis will appear here.</div>
   </div>
+  <div class="panel" id="novaPhoneControlPanel" style="margin-top:18px">
+   <div class="panel-title">NOVA Phone Control</div>
+   <div class="item-meta" style="margin-bottom:10px">Use NOVA's Android Accessibility connection to read the currently active screen once. Screen content is only sent to NOVA when you press the understand button.</div>
+   <div class="btn-row">
+    <button class="btn" id="novaAndroidCheckBtn" type="button">Check phone connection</button>
+    <button class="btn" id="novaAndroidSettingsBtn" type="button">Enable Accessibility</button>
+    <button class="btn primary" id="novaAndroidReadBtn" type="button">Read current screen</button>
+    <button class="btn primary" id="novaAndroidUnderstandBtn" type="button" disabled>Ask NOVA to understand</button>
+   </div>
+   <div class="item-meta" id="novaAndroidStatus" style="margin-top:10px">Open NOVA inside its Android app to connect phone controls.</div>
+   <div class="output" id="novaAndroidScreenOutput">No phone screen has been read.</div>
+   <div class="output" id="novaAndroidUnderstandingOutput">NOVA's explanation will appear here.</div>
+  </div>
   <div class="panel" id="agentPanel" style="margin-top:18px">
    <div class="panel-title">NOVA Agent · Task execution</div>
    <div class="item-meta" style="margin-bottom:10px">Give NOVA a goal. Review its plan, approve the task, and start each step. External actions still require separate approval.</div>
@@ -4639,6 +4652,136 @@ $("clearChatBgBtn").addEventListener("click",async() => {
   toast("Could not reset chat background.");
  }
 });
+
+/* =========================================================
+   NOVA ANDROID PHONE CONTROL BRIDGE
+========================================================= */
+
+let novaLatestNativeSnapshot = null;
+let novaAndroidRequestCounter = 0;
+const novaAndroidPendingRequests = new Map();
+
+function novaAndroidConnected(){
+ return !!(window.NOVAAndroid && typeof window.NOVAAndroid.postMessage === "function");
+}
+
+if(novaAndroidConnected()){
+ window.NOVAAndroid.onmessage = event => {
+  let response;
+  try{ response = JSON.parse(event.data); }catch(error){ return; }
+  const pending = novaAndroidPendingRequests.get(response.id);
+  if(!pending) return;
+  clearTimeout(pending.timeout);
+  novaAndroidPendingRequests.delete(response.id);
+  pending.resolve(response);
+ };
+}
+
+function novaAndroidRequest(action){
+ return new Promise((resolve,reject) => {
+  if(!novaAndroidConnected()){
+   reject(new Error("Phone control is available inside the NOVA Android app, not the browser/PWA."));
+   return;
+  }
+  const id = "nova-android-" + (++novaAndroidRequestCounter) + "-" + Date.now();
+  const timeout = setTimeout(() => {
+   novaAndroidPendingRequests.delete(id);
+   reject(new Error("NOVA phone connection timed out. Try again."));
+  },12000);
+  novaAndroidPendingRequests.set(id,{resolve,reject,timeout});
+  try{
+   window.NOVAAndroid.postMessage(JSON.stringify({id,action}));
+  }catch(error){
+   clearTimeout(timeout);
+   novaAndroidPendingRequests.delete(id);
+   reject(error);
+  }
+ });
+}
+
+function setNovaAndroidStatus(message){
+ const element = $("novaAndroidStatus");
+ if(element) element.textContent = message;
+}
+
+async function checkNovaAndroidAccessibility(){
+ try{
+  const result = await novaAndroidRequest("accessibility_status");
+  if(!result.ok) throw new Error(result.error || "Phone connection check failed.");
+  setNovaAndroidStatus(result.enabled
+   ? "Connected. NOVA Accessibility is enabled."
+   : "Connected, but NOVA Accessibility is not enabled. Tap Enable Accessibility.");
+ }catch(error){
+  setNovaAndroidStatus(error.message || "NOVA Android connection is unavailable.");
+ }
+}
+
+$("novaAndroidCheckBtn").addEventListener("click",checkNovaAndroidAccessibility);
+
+$("novaAndroidSettingsBtn").addEventListener("click",async() => {
+ try{
+  const result = await novaAndroidRequest("open_accessibility_settings");
+  if(!result.ok) throw new Error(result.error || "Could not open Android settings.");
+  setNovaAndroidStatus("Android Accessibility settings opened. Enable NOVA, then return here.");
+ }catch(error){
+  setNovaAndroidStatus(error.message || "Could not open Accessibility settings.");
+ }
+});
+
+$("novaAndroidReadBtn").addEventListener("click",async() => {
+ const readButton = $("novaAndroidReadBtn");
+ readButton.disabled = true;
+ $("novaAndroidUnderstandBtn").disabled = true;
+ $("novaAndroidUnderstandingOutput").textContent = "NOVA has not analysed this screen yet.";
+ setNovaAndroidStatus("Reading the active screen once...");
+ try{
+  const result = await novaAndroidRequest("read_screen_once");
+  if(!result.ok) throw new Error(result.error || "Could not read the active screen.");
+  novaLatestNativeSnapshot = result.snapshot;
+  const nodes = Array.isArray(result.snapshot.nodes) ? result.snapshot.nodes : [];
+  const interactive = nodes.filter(node => node.enabled && (node.clickable || node.editable || node.scrollable));
+  $("novaAndroidScreenOutput").textContent =
+   "App: " + (result.snapshot.package || "Unknown") +
+   "\nNodes read: " + nodes.length +
+   "\nInteractive controls detected: " + interactive.length +
+   "\n\nScreen snapshot is held temporarily in this page. It has not been sent to NOVA's backend.";
+  $("novaAndroidUnderstandBtn").disabled = false;
+  setNovaAndroidStatus("Screen read complete. Press Ask NOVA to understand to send this snapshot for analysis.");
+ }catch(error){
+  novaLatestNativeSnapshot = null;
+  $("novaAndroidScreenOutput").textContent = "No screen snapshot available.";
+  setNovaAndroidStatus(error.message || "Screen read failed.");
+ }finally{
+  readButton.disabled = false;
+ }
+});
+
+$("novaAndroidUnderstandBtn").addEventListener("click",async() => {
+ if(!novaLatestNativeSnapshot){
+  setNovaAndroidStatus("Read the current screen first.");
+  return;
+ }
+ const button = $("novaAndroidUnderstandBtn");
+ button.disabled = true;
+ $("novaAndroidUnderstandingOutput").textContent = "NOVA is understanding the current screen...";
+ try{
+  const result = await api("/screen/structure/understand",{
+   method:"POST",
+   body:JSON.stringify({snapshot_json:JSON.stringify(novaLatestNativeSnapshot)})
+  });
+  $("novaAndroidUnderstandingOutput").textContent = result.description || "NOVA received the screen but returned no explanation.";
+  setNovaAndroidStatus("NOVA finished analysing the one-time screen snapshot.");
+ }catch(error){
+  $("novaAndroidUnderstandingOutput").textContent = error.message || "Screen understanding failed.";
+  setNovaAndroidStatus("NOVA could not analyse this screen.");
+ }finally{
+  button.disabled = false;
+ }
+});
+
+if(novaAndroidConnected()){
+ checkNovaAndroidAccessibility();
+}
 
 /* =========================================================
    STARTUP
