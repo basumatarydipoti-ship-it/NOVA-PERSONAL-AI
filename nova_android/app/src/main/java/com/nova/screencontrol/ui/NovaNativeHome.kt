@@ -77,6 +77,10 @@ fun NovaNativeHome() {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Sign in to connect to your NOVA account.") }
     val messages = remember { mutableStateListOf<NativeChatMessage>() }
+    val memories = remember { mutableStateListOf<NovaApiClient.SavedMemory>() }
+    var memoryDraft by remember { mutableStateOf("") }
+    var memoryBusy by remember { mutableStateOf(false) }
+    var memoryStatus by remember { mutableStateOf("Your saved memories stay in NOVA’s database.") }
     val conversationId = remember { UUID.randomUUID().toString() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -107,6 +111,77 @@ fun NovaNativeHome() {
                 mainHandler.post {
                     busy = false
                     status = error.message ?: "Could not connect to NOVA."
+                }
+            }
+        }.start()
+    }
+
+
+    fun refreshMemories() {
+        if (!authenticated || memoryBusy) return
+        memoryBusy = true
+        memoryStatus = "Loading saved memories..."
+        Thread {
+            try {
+                val loaded = NovaApiClient.listMemories()
+                mainHandler.post {
+                    memories.clear()
+                    memories.addAll(loaded)
+                    memoryBusy = false
+                    memoryStatus = if (loaded.isEmpty()) "No saved memories yet." else "${loaded.size} saved memories"
+                }
+            } catch (error: Exception) {
+                mainHandler.post {
+                    memoryBusy = false
+                    memoryStatus = error.message ?: "Could not load memories."
+                }
+            }
+        }.start()
+    }
+
+    fun addMemory() {
+        val content = memoryDraft.trim()
+        if (content.isEmpty() || memoryBusy || !authenticated) return
+        memoryBusy = true
+        memoryStatus = "Saving memory..."
+        Thread {
+            try {
+                val result = NovaApiClient.saveMemory(content)
+                val loaded = NovaApiClient.listMemories()
+                mainHandler.post {
+                    memories.clear()
+                    memories.addAll(loaded)
+                    memoryDraft = ""
+                    memoryBusy = false
+                    memoryStatus = if (result == "already_saved") "That memory is already saved." else "Memory saved permanently."
+                }
+            } catch (error: Exception) {
+                mainHandler.post {
+                    memoryBusy = false
+                    memoryStatus = error.message ?: "Could not save memory."
+                }
+            }
+        }.start()
+    }
+
+    fun removeMemory(memoryId: Int) {
+        if (memoryBusy || !authenticated) return
+        memoryBusy = true
+        memoryStatus = "Deleting memory..."
+        Thread {
+            try {
+                NovaApiClient.deleteMemory(memoryId)
+                val loaded = NovaApiClient.listMemories()
+                mainHandler.post {
+                    memories.clear()
+                    memories.addAll(loaded)
+                    memoryBusy = false
+                    memoryStatus = "Memory deleted."
+                }
+            } catch (error: Exception) {
+                mainHandler.post {
+                    memoryBusy = false
+                    memoryStatus = error.message ?: "Could not delete memory."
                 }
             }
         }.start()
@@ -165,6 +240,7 @@ fun NovaNativeHome() {
                         selected = selectedTab == item.title,
                         onClick = {
                             selectedTab = item.title
+                            if (item.title == "Memory") refreshMemories()
                             scope.launch { drawerState.close() }
                         },
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
@@ -353,6 +429,70 @@ fun NovaNativeHome() {
                             Text(status, color = Color(0xFF607B9C), fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp))
                         }
                     }
+                    "Memory" -> {
+                        Column(Modifier.fillMaxSize().padding(top = 18.dp, bottom = 10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                NovaOrb(size = 52.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text("Memory", color = Color(0xFFEAF2FF), fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Permanent memories from your NOVA database", color = Color(0xFF8CA2C0), fontSize = 11.sp)
+                                }
+                            }
+                            Spacer(Modifier.height(16.dp))
+                            if (!authenticated) {
+                                NativeCard { Text("Unlock NOVA in Chat to access your private saved memories.", color = Color(0xFFB2C4DC), fontSize = 14.sp) }
+                            } else {
+                                NativeCard {
+                                    Text("SAVE A MEMORY", color = Color(0xFF83B9FF), fontSize = 10.sp, letterSpacing = 1.7.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.height(8.dp))
+                                    OutlinedTextField(
+                                        value = memoryDraft,
+                                        onValueChange = { memoryDraft = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        placeholder = { Text("Write something NOVA should remember…") },
+                                        minLines = 2,
+                                        maxLines = 4,
+                                        enabled = !memoryBusy
+                                    )
+                                    Spacer(Modifier.height(9.dp))
+                                    Button(
+                                        onClick = { addMemory() },
+                                        enabled = memoryDraft.isNotBlank() && !memoryBusy,
+                                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                                        shape = RoundedCornerShape(13.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF246CC1))
+                                    ) { Text(if (memoryBusy) "PLEASE WAIT…" else "SAVE MEMORY") }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("SAVED MEMORIES", color = Color(0xFF83B9FF), fontSize = 10.sp, letterSpacing = 1.7.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.weight(1f))
+                                    TextButton(onClick = { refreshMemories() }, enabled = !memoryBusy) { Text("Refresh", color = Color(0xFF8ABEFF)) }
+                                }
+                                Text(memoryStatus, color = Color(0xFF7892B5), fontSize = 11.sp, modifier = Modifier.padding(bottom = 8.dp))
+                                if (memories.isEmpty()) {
+                                    NativeCard { Text(if (memoryBusy) "Loading…" else "No saved memories to show yet.", color = Color(0xFFB2C4DC), fontSize = 13.sp) }
+                                } else {
+                                    LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.weight(1f)) {
+                                        items(memories, key = { it.id }) { memory ->
+                                            NativeCard {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(memory.category.uppercase(), color = Color(0xFF83B9FF), fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
+                                                    Spacer(Modifier.weight(1f))
+                                                    TextButton(onClick = { removeMemory(memory.id) }, enabled = !memoryBusy) {
+                                                        Text("Delete", color = Color(0xFFFF91A3), fontSize = 11.sp)
+                                                    }
+                                                }
+                                                Text(memory.content, color = Color(0xFFE3EDFC), fontSize = 13.sp, lineHeight = 19.sp)
+                                                memory.createdAt?.let { Text(it.take(10), color = Color(0xFF6F86A4), fontSize = 9.sp, modifier = Modifier.padding(top = 7.dp)) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     else -> {
                         Column(Modifier.fillMaxSize().padding(top = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             NovaOrb(size = 94.dp)
@@ -362,7 +502,6 @@ fun NovaNativeHome() {
                             NativeCard {
                                 Text(
                                     when (selectedTab) {
-                                        "Memory" -> "Your saved NOVA memories will be brought into this native space next."
                                         "History" -> "Your previous conversations will be connected here in the next migration stage."
                                         "Tools" -> "Native phone capabilities and approved screen actions will live here."
                                         else -> "Native preferences and account controls will be migrated here."
