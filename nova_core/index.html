@@ -1299,6 +1299,7 @@ img.nova-header-mark{
      <label class="btn" for="uploadFiles">Upload files</label>
      <input class="file-input" id="uploadFiles" type="file" multiple>
      <button class="btn" id="exportFilesBtn">Export ZIP</button>
+     <button class="btn" id="createFileTestBtn" type="button">Create test files</button>
     </div>
     <div class="item-meta">Text files are stored in this browser. Versions are kept locally on this device.</div>
    </div>
@@ -3590,6 +3591,37 @@ $("uploadFiles").addEventListener("change",async e=>{
   projectFiles=combined.slice(-300);if(!saveStore(KEYS.files,projectFiles)){projectFiles=old;return;}renderFiles();toast(additions.length+" file(s) added.");
  }catch(error){toast("File upload failed: "+error.message);}finally{e.target.value="";}
 });
+$("createFileTestBtn").onclick=()=>{
+ try{
+  const folderName="TEST";
+  let folder=projectFolders.find(f=>f.parentId===null&&f.name.toLowerCase()===folderName.toLowerCase());
+  if(!folder){
+   if(projectFolders.length>=200)throw new Error("Folder limit reached.");
+   folder={id:makeId(),name:folderName,parentId:null};
+   const oldFolders=projectFolders;projectFolders=[...projectFolders,folder];
+   if(!saveStore(KEYS.folders,projectFolders)){projectFolders=oldFolders;throw new Error("Could not save TEST folder.");}
+  }
+  const fileName="hello.txt";
+  let file=projectFiles.find(f=>f.folderId===folder.id&&f.name.toLowerCase()===fileName.toLowerCase());
+  const first="Hello, Master! NOVA File Manager test file.";
+  const second=first+"\nVersion 2: editing and version history are working.";
+  if(file){
+   const oldFiles=projectFiles;
+   projectFiles=projectFiles.map(f=>f.id===file.id?{...f,content:first,versions:[...(f.versions||[]),{content:f.content,savedAt:Date.now()}].slice(-10)}:f);
+   if(!saveStore(KEYS.files,projectFiles)){projectFiles=oldFiles;throw new Error("Could not update hello.txt.");}
+  }else{
+   if(projectFiles.length>=300)throw new Error("File limit reached.");
+   const oldFiles=projectFiles;
+   projectFiles=[...projectFiles,{id:makeId(),name:fileName,content:second,folderId:folder.id,versions:[]}];
+   if(!saveStore(KEYS.files,projectFiles)){projectFiles=oldFiles;throw new Error("Could not create hello.txt.");}
+   const created=projectFiles.find(f=>f.folderId===folder.id&&f.name===fileName);
+   projectFiles=projectFiles.map(f=>f.id===created.id?{...f,versions:[{content:first,savedAt:Date.now()}],content:first}:f);
+   if(!saveStore(KEYS.files,projectFiles)){projectFiles=oldFiles;throw new Error("Could not save test version.");}
+  }
+  activeFileFolderId=folder.id;resetFileEditor();renderFiles();
+  toast("Created TEST/hello.txt with a saved version. Open Versions to inspect it.");
+ }catch(error){toast("File Manager test setup failed: "+error.message);}
+};
 $("exportFilesBtn").onclick=async()=>{
  if(!projectFiles.length){toast("There are no files to export.");return;}const b=$("exportFilesBtn");b.disabled=true;b.textContent="Preparing ZIP...";
  try{if(!window.JSZip)await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js");const zip=new window.JSZip();
