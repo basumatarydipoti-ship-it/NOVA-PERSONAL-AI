@@ -78,6 +78,62 @@ object NovaApiClient {
     }
 
 
+    data class ConversationSummary(
+        val conversationId: String,
+        val title: String,
+        val lastMessage: String,
+        val updatedAt: String?,
+        val messageCount: Int
+    )
+
+    data class ConversationMessage(
+        val id: Int,
+        val role: String,
+        val content: String,
+        val createdAt: String?
+    )
+
+    fun listConversations(): List<ConversationSummary> {
+        val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
+        val request = Request.Builder().url("$BASE_URL/history")
+            .header("Authorization", "Bearer $token").get().build()
+        http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(errorDetail(body, "History loading failed (" + response.code + ")."))
+            val records = JSONObject(body).optJSONArray("conversations") ?: org.json.JSONArray()
+            return (0 until records.length()).mapNotNull { index ->
+                val item = records.optJSONObject(index) ?: return@mapNotNull null
+                ConversationSummary(
+                    conversationId = item.optString("conversation_id"),
+                    title = item.optString("title").ifBlank { "Conversation" },
+                    lastMessage = item.optString("last_message"),
+                    updatedAt = item.optString("updated_at").takeIf { it.isNotBlank() && it != "null" },
+                    messageCount = item.optInt("message_count")
+                )
+            }
+        }
+    }
+
+    fun getConversation(conversationId: String): List<ConversationMessage> {
+        val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
+        val request = Request.Builder().url("$BASE_URL/history/$conversationId")
+            .header("Authorization", "Bearer $token").get().build()
+        http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(errorDetail(body, "Conversation loading failed (" + response.code + ")."))
+            val records = JSONObject(body).optJSONArray("messages") ?: org.json.JSONArray()
+            return (0 until records.length()).mapNotNull { index ->
+                val item = records.optJSONObject(index) ?: return@mapNotNull null
+                ConversationMessage(
+                    id = item.optInt("id"),
+                    role = item.optString("role"),
+                    content = item.optString("content"),
+                    createdAt = item.optString("created_at").takeIf { it.isNotBlank() && it != "null" }
+                )
+            }
+        }
+    }
+
     data class SavedMemory(
         val id: Int,
         val category: String,
