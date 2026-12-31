@@ -92,6 +92,12 @@ fun NativeSettingsScreen(authenticated: Boolean, avatarUri: String?, onAvatarCha
 
         SettingsCard {
             Text("MASTER PROFILE PICTURE", color = Color(0xFF83B9FF), fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NovaAvatar(size = 64.dp, imageUri = avatarUri)
+                Spacer(Modifier.width(12.dp))
+                Text("Your photo · Master", color = Color(0xFFEAEAEA), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
             Spacer(Modifier.height(8.dp))
             Text(if (avatarUri.isNullOrBlank()) "Add your own photo to the Master profile." else "Your Master profile photo is saved on this device.", color = Color(0xFFB2C4DC), fontSize = 12.sp)
             Spacer(Modifier.height(10.dp))
