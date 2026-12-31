@@ -80,8 +80,7 @@ fun NativeVoiceScreen(authenticated: Boolean) {
                 if (player === it) player = null
                 audioFile.delete()
                 working = false
-                status = "Ready"
-                if (liveCall) startListening()
+                status = if (liveCall) "Live Call ready for your next turn." else "Ready"
             }
             nextPlayer.setOnErrorListener { media, _, _ ->
                 media.release()
