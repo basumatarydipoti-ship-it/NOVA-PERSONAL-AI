@@ -513,22 +513,41 @@ fun NovaNativeHome() {
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     items(messages) { message ->
-                                        Row(
+                                        Column(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start,
-                                            verticalAlignment = Alignment.Top
+                                            horizontalAlignment = if (message.fromUser) Alignment.End else Alignment.Start
                                         ) {
-                                            if (!message.fromUser) {
-                                                NovaAvatarPlaceholder(size = 38.dp)
-                                                Spacer(Modifier.width(8.dp))
-                                            }
-                                            Surface(
-                                                modifier = Modifier.fillMaxWidth(if (message.fromUser) 0.86f else 0.88f),
-                                                color = if (message.fromUser) Color(0xFF1C1C1C) else Color(0xFF151515),
-                                                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (message.fromUser) 18.dp else 5.dp, bottomEnd = if (message.fromUser) 5.dp else 18.dp),
-                                                border = BorderStroke(1.dp, if (message.fromUser) Color(0xFF484848) else Color(0xFF383838))
+                                            Text(
+                                                if (message.fromUser) "Master" else "NOVA",
+                                                color = Color(0xFF929292),
+                                                fontSize = 11.sp,
+                                                modifier = Modifier.padding(
+                                                    start = if (message.fromUser) 0.dp else 50.dp,
+                                                    end = if (message.fromUser) 50.dp else 0.dp,
+                                                    bottom = 5.dp
+                                                )
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start,
+                                                verticalAlignment = Alignment.Top
                                             ) {
-                                                Text(message.text, modifier = Modifier.padding(15.dp), color = Color(0xFFE6F0FF), fontSize = 14.sp, lineHeight = 21.sp)
+                                                if (!message.fromUser) {
+                                                    NovaAvatarPlaceholder(size = 38.dp)
+                                                    Spacer(Modifier.width(8.dp))
+                                                }
+                                                Surface(
+                                                    modifier = Modifier.fillMaxWidth(if (message.fromUser) 0.78f else 0.84f),
+                                                    color = if (message.fromUser) Color(0xFF1C1C1C) else Color(0xFF151515),
+                                                    shape = RoundedCornerShape(22.dp),
+                                                    border = BorderStroke(1.dp, if (message.fromUser) Color(0xFF484848) else Color(0xFF383838))
+                                                ) {
+                                                    Text(message.text, modifier = Modifier.padding(horizontal = 15.dp, vertical = 15.dp), color = Color(0xFFE6E6E6), fontSize = 14.sp, lineHeight = 22.sp)
+                                                }
+                                                if (message.fromUser) {
+                                                    Spacer(Modifier.width(8.dp))
+                                                    NovaAvatarPlaceholder(size = 38.dp)
+                                                }
                                             }
                                         }
                                     }
