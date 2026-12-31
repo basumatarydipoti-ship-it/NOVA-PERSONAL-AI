@@ -39,6 +39,10 @@
         </activity>
 
         <activity
+            android:name=".NovaNativeActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".IncomingCallActivity"
             android:exported="false"
             android:showWhenLocked="true"
