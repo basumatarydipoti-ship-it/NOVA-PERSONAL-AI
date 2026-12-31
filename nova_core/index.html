@@ -3558,7 +3558,7 @@ function renderFiles(){
    if(projectFiles.some(x=>x.id!==file.id&&x.folderId===file.folderId&&x.name.toLowerCase()===n.toLowerCase())){toast("A file with that name already exists here.");return;}
    const old=projectFiles;projectFiles=projectFiles.map(x=>x.id===file.id?{...x,name:n}:x);if(!saveStore(KEYS.files,projectFiles)){projectFiles=old;return;}renderFiles();
   };
-  const history=document.createElement("button");history.className="btn";history.textContent="Versions";history.disabled=!(file.versions?.length);history.onclick=()=>{
+  const history=document.createElement("button");history.className="btn";history.textContent="Restore version";history.disabled=!(file.versions?.length);history.onclick=()=>{
    const versions=[...(file.versions||[])].reverse();const v=prompt("Choose a version number to restore:\n"+versions.map((x,i)=>(i+1)+". "+new Date(x.savedAt).toLocaleString()).join("\n"));if(v===null)return;const n=Number(v);
    if(!Number.isInteger(n)||n<1||n>versions.length){toast("Invalid version number.");return;}if(!confirm("Restore this saved version of "+file.name+"?"))return;
    const old=projectFiles,chosen=versions[n-1];projectFiles=projectFiles.map(x=>x.id===file.id?{...x,versions:[...(x.versions||[]),{content:x.content,savedAt:Date.now()}].slice(-10),content:chosen.content}:x);
