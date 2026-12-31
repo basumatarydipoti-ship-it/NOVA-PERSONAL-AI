@@ -79,6 +79,7 @@ fun NativeVoiceScreen(authenticated: Boolean) {
                 if (player === it) player = null
                 audioFile.delete()
                 status = "Ready"
+                if (liveCall) startListening()
             }
             nextPlayer.setOnErrorListener { media, _, _ ->
                 media.release()
@@ -256,18 +257,42 @@ fun NativeVoiceScreen(authenticated: Boolean) {
         }
         Button(
             onClick = {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                if (listening) {
+                    recognizer?.cancel()
+                    recognizer?.destroy()
+                    recognizer = null
+                    listening = false
+                    status = "Listening stopped."
+                } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                     startListening()
                 } else {
                     microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
                 }
             },
-            enabled = authenticated && !working && !listening,
+            enabled = authenticated && !working,
             modifier = Modifier.fillMaxWidth().height(56.dp),
             shape = RoundedCornerShape(18.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2876CE))
         ) {
-            Text(if (listening) "LISTENING…" else if (liveCall) "START SPEAKING" else "TAP TO SPEAK", fontSize = 13.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
+            Text(if (listening) "STOP LISTENING" else if (liveCall) "START LIVE CALL" else "TAP TO SPEAK", fontSize = 13.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
+        }
+        if (liveCall) {
+            OutlinedButton(
+                onClick = {
+                    recognizer?.cancel()
+                    recognizer?.destroy()
+                    recognizer = null
+                    player?.stop()
+                    player?.release()
+                    player = null
+                    listening = false
+                    working = false
+                    liveCall = false
+                    callId = UUID.randomUUID().toString()
+                    status = "Live Call ended."
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("END LIVE CALL") }
         }
         Text(status, color = Color(0xFF7892B5), fontSize = 11.sp)
         if (!authenticated) Text("Unlock NOVA in Chat to use voice.", color = Color(0xFFFFA6B2), fontSize = 11.sp)
