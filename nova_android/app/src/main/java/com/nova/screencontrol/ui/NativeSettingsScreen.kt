@@ -1,0 +1,128 @@
+package com.nova.screencontrol.ui
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nova.screencontrol.NovaApiClient
+
+@Composable
+fun NativeSettingsScreen(authenticated: Boolean, onSignOut: () -> Unit) {
+    val context = LocalContext.current
+    val version = try {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "Native preview"
+    } catch (_: Exception) { "Native preview" }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 18.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            NovaOrb(size = 52.dp)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("Settings", color = Color(0xFFEAF2FF), fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                Text("Your NOVA workspace controls", color = Color(0xFF8CA2C0), fontSize = 11.sp)
+            }
+        }
+
+        SettingsCard {
+            Text("ACCOUNT", color = Color(0xFF83B9FF), fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text(if (authenticated) "Connected to NOVA" else "Not signed in", color = Color(0xFFEAF2FF), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (authenticated) "Your current session is active. Sign out here when you finish using this device."
+                else "Open Chat and unlock NOVA with your existing password.",
+                color = Color(0xFF9DB1CB), fontSize = 12.sp, lineHeight = 18.sp
+            )
+            if (authenticated) {
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = onSignOut,
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF87364A))
+                ) { Text("SIGN OUT OF NOVA") }
+            }
+        }
+
+        SettingsCard {
+            Text("ANDROID APP SETTINGS", color = Color(0xFF83B9FF), fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text("Manage Android permissions and notification preferences for NOVA.", color = Color(0xFFB2C4DC), fontSize = 13.sp, lineHeight = 19.sp)
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = {
+                    context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("NOTIFICATION SETTINGS") }
+            Spacer(Modifier.height(5.dp))
+            OutlinedButton(
+                onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("ACCESSIBILITY SETTINGS") }
+            Spacer(Modifier.height(5.dp))
+            OutlinedButton(
+                onClick = {
+                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("APP PERMISSIONS & DETAILS") }
+        }
+
+        SettingsCard {
+            Text("PRIVACY", color = Color(0xFF83B9FF), fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(7.dp))
+            Text(
+                "NOVA does not read your screen in the background. Screen understanding starts only when you choose a screen action in Tools. A snapshot is sent to NOVA only after you ask it to understand the screen.",
+                color = Color(0xFFB2C4DC), fontSize = 13.sp, lineHeight = 20.sp
+            )
+        }
+
+        SettingsCard {
+            Text("ABOUT", color = Color(0xFF83B9FF), fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(7.dp))
+            Text("NOVA Native Preview", color = Color(0xFFEAF2FF), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("Version $version", color = Color(0xFF91A7C4), fontSize = 11.sp)
+            Text("Connected to your existing NOVA backend and AI brain.", color = Color(0xFF91A7C4), fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = Color(0xE60B1A2E),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, Color(0xFF1B3A60))
+    ) {
+        Column(Modifier.padding(16.dp), content = content)
+    }
+}
