@@ -1601,6 +1601,24 @@ when relevant.
 `;
 
 
+/* =========================================================
+   APPLICATION STATE
+========================================================= */
+
+let token = "";
+let chats = [];
+let memories = [];
+let projectFiles = [];
+let projectFolders = [];
+let activeFileFolderId = null;
+let editingFileId = null;
+let activeChatId = readStore(KEYS.active, "") || "";
+let sending = false;
+let pyodideInstance = null;
+let driveBusy = false;
+
+const $ = id => document.getElementById(id);
+
 /* CHAT SCREEN ATTACHMENT — PLUS BUTTON */
 let selectedChatImage = null;
 let chatImagePreviewUrl = "";
@@ -1646,23 +1664,6 @@ async function understandChatImage(file){
  return String(result.description||"No image description was returned.");
 }
 
-/* =========================================================
-   APPLICATION STATE
-========================================================= */
-
-let token = "";
-let chats = [];
-let memories = [];
-let projectFiles = [];
-let projectFolders = [];
-let activeFileFolderId = null;
-let editingFileId = null;
-let activeChatId = readStore(KEYS.active, "") || "";
-let sending = false;
-let pyodideInstance = null;
-let driveBusy = false;
-
-const $ = id => document.getElementById(id);
 
 /* =========================================================
    SCREEN UNDERSTANDING · STAGE 1
