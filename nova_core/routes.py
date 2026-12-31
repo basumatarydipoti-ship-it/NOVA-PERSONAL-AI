@@ -2474,6 +2474,28 @@ def read_conversation(conversation_id: str, owner_id: str = Depends(verify_sessi
     }
 
 
+@router.delete("/history/{conversation_id}/message/{message_id}")
+def delete_conversation_message(
+    conversation_id: str,
+    message_id: int,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    if not conversation_id or len(conversation_id) > 100:
+        raise HTTPException(status_code=400, detail="Invalid conversation ID.")
+    record = db.scalars(
+        select(Message).where(
+            Message.id == message_id,
+            Message.conversation_id == conversation_id,
+        )
+    ).first()
+    if record is None:
+        raise HTTPException(status_code=404, detail="Message not found in this conversation.")
+    db.delete(record)
+    db.commit()
+    return {"status": "deleted", "message_id": message_id, "conversation_id": conversation_id}
+
+
 @router.get("/memory")
 def list_saved_memories(owner_id: str = Depends(verify_session), db: Session = Depends(get_database)):
     records = db.scalars(select(Memory).order_by(desc(Memory.id)).limit(500)).all()
