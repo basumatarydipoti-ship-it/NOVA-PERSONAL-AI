@@ -9,6 +9,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
+import java.util.UUID
 
 object NovaApiClient {
     private const val BASE_URL = "https://nova-personal-ai-10.onrender.com"
@@ -19,6 +20,32 @@ object NovaApiClient {
 
     @Volatile var accessToken: String? = null
         private set
+
+    private val runtimeSessionId: String = UUID.randomUUID().toString()
+
+    fun reportRuntimeEvent(event: String) {
+        val token = accessToken ?: return
+        val payload = JSONObject()
+            .put("event", event)
+            .put("session_id", runtimeSessionId)
+            .toString()
+        Thread {
+            try {
+                val request = Request.Builder()
+                    .url("$BASE_URL/runtime/event")
+                    .header("Authorization", "Bearer $token")
+                    .post(payload.toRequestBody(jsonType))
+                    .build()
+                http.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        android.util.Log.w("NOVA_RUNTIME", "Runtime event rejected: " + response.code)
+                    }
+                }
+            } catch (error: Exception) {
+                android.util.Log.w("NOVA_RUNTIME", "Runtime event could not be delivered", error)
+            }
+        }.start()
+    }
 
     fun login(password: String): String {
         val payload = JSONObject().put("password", password).toString()
@@ -35,11 +62,13 @@ object NovaApiClient {
             val token = JSONObject(body).optString("access_token")
             if (token.isBlank()) throw IllegalStateException("NOVA did not return a session token.")
             accessToken = token
+            reportRuntimeEvent("session_start")
             return "Authenticated with NOVA."
         }
     }
 
     fun clearSession() {
+        reportRuntimeEvent("sign_out")
         accessToken = null
     }
 
