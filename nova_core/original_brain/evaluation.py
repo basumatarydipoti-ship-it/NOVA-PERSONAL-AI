@@ -33,7 +33,7 @@ def evaluate_checkpoint(
     model.eval()
 
     dataset = TokenWindowDataset(
-        dataset_path, ByteTokenizer(), sequence_length=config.max_sequence_length
+        dataset_path, ByteTokenizer(), sequence_length=config.max_sequence_length, split="eval"
     )
     if not len(dataset):
         raise ValueError("no approved evaluation windows found")
