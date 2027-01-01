@@ -6053,6 +6053,35 @@ def chat(
                       "live_provider_reachability": "not_tested"},
         }
 
+    # Execute provider checks only when the user explicitly requests a live test.
+    # Ordinary chat remains unchanged and does not incur provider-check latency.
+    live_health_check_results = None
+    requests_live_health_check = bool(re.search(
+        r"(?is)\\b(?:run|perform|execute|do|start|test|check)\\b"
+        r".{0,100}\\b(?:live\\s+)?(?:system\\s+|provider\\s+|api\\s+)?health[\\s-]?checks?\\b"
+        r"|\\bhealth[\\s-]?checks?\\b.{0,100}\\b(?:run|perform|execute|test|check)\\b",
+        message,
+    ))
+    if requests_live_health_check:
+        try:
+            live_health_check_results = run_provider_health_checks(
+                owner_id=owner_id,
+                db=db,
+            )
+            for provider_key, provider_result in live_health_check_results["checks"].items():
+                target = "ai_engine" if provider_key == "gemini" else "voice"
+                system_diagnostics_context[target]["live_provider_reachability"] = provider_result["status"]
+            system_diagnostics_context["live_health_check_execution"] = live_health_check_results
+        except Exception as health_exc:
+            db.rollback()
+            print("NOVA CHAT LIVE HEALTH CHECK ERROR:", repr(health_exc))
+            live_health_check_results = {
+                "status": "failed",
+                "error_type": type(health_exc).__name__,
+                "checks": {},
+            }
+            system_diagnostics_context["live_health_check_execution"] = live_health_check_results
+
     system_instruction = (
         NOVA_PERSONALITY
         + "\n\n"
@@ -6062,6 +6091,7 @@ def chat(
         + json.dumps(system_diagnostics_context, ensure_ascii=False)
         + "\nCredential presence is not provider reachability. Never expose secrets. "
         + "Use these values as evidence only for this request.\n"
+        + "If live_health_check_execution is present, it contains actual provider test results executed by the backend during this user request. Report only those exact statuses, latencies, error types, and timestamps. If execution status is failed, say the test could not be completed and do not invent provider results. Never claim a live test occurred when this field is absent.\n"
         + "\nTreat these as app lifecycle signals, not consciousness or proof "
         + "of process death. A missing background event followed by a new "
         + "session can suggest an abrupt process stop, but cannot prove why "
