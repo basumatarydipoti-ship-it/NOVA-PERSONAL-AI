@@ -137,6 +137,18 @@ class CognitiveRuntimeTests(unittest.TestCase):
             self.assertEqual(result.retrieved_memories[0].memory.memory_id, saved.memory_id)
             self.assertTrue(any(item.source == "supplied_memory" for item in result.context.messages))
 
+    def test_runtime_uses_recent_user_turns_to_retrieve_older_memories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = MemoryStore(Path(directory) / "memories.sqlite3")
+            saved = store.add("The solar project capacity target is five megawatts.", importance=5)
+            runtime = CognitiveRuntime(memory_store=store)
+            result = runtime.process(
+                "What about its capacity?",
+                history=[ContextMessage("user", "We were discussing the solar project.")],
+            )
+            self.assertTrue(any(match.memory.memory_id == saved.memory_id
+                                for match in result.retrieved_memories))
+
     def test_runtime_returns_reasoning_assessment_from_retrieved_knowledge(self):
         from .knowledge import KnowledgeStore
         with tempfile.TemporaryDirectory() as directory:
