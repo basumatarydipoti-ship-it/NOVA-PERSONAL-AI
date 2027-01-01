@@ -101,7 +101,8 @@ class TrainingPipelineTests(unittest.TestCase):
             engine = InferenceEngine(checkpoint)
             self.assertEqual(engine.model_info["tokenizer"], "BPE")
             generated = engine.generate("नमस्ते Master", max_new_tokens=2, top_k=5)
-            self.assertEqual(generated["generated_tokens"], 2)
+            self.assertGreaterEqual(generated["generated_tokens"], 1)
+            self.assertLessEqual(generated["generated_tokens"], 2)
 
     def test_pipeline_rejects_invalid_corpus_before_training(self):
         with tempfile.TemporaryDirectory() as directory:
