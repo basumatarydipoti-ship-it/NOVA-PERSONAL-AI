@@ -104,6 +104,36 @@ print(result.plan.steps)
 
 This layer is deterministic scaffolding around the neural foundation. It does not yet make the untrained language model a capable reasoning assistant; learned reasoning and model-connected response generation remain future work.
 
+## Persistent memory intelligence
+
+- memory.py: standard-library SQLite storage with explicit add, read, list, correction and archive operations.
+- Retrieval ranks active memories by explainable lexical overlap, importance and a small access-history signal. It returns matched terms and scores rather than claiming semantic understanding.
+- Memory correction updates the stored fact and optional category, importance and tags. Archiving hides a memory from default retrieval while preserving it for review.
+- Related-memory suggestions use shared terms; links are created only through an explicit call and retain a relation label.
+- runtime.py can receive a MemoryStore instance and retrieve relevant memories before context assembly. Without an injected store, the runtime remains storage-isolated.
+- test_memory.py and test_cognitive_runtime.py cover persistence across instances, ranking, correction, archive, links and runtime retrieval.
+
+Example:
+
+```python
+from nova_core.original_brain.memory import MemoryStore
+from nova_core.original_brain.runtime import CognitiveRuntime
+
+store = MemoryStore("data/nova-memory.sqlite3")
+store.add(
+    "NOVA's initial language scope is Hindi and English.",
+    category="product",
+    importance=5,
+    tags=["nova", "language"],
+)
+runtime = CognitiveRuntime(memory_store=store)
+result = runtime.process("What languages does NOVA support?")
+print(result.retrieved_memories)
+print(result.context.messages)
+```
+
+This is a local research database, not yet connected to the production NOVA backend. Back up the SQLite file and protect access to it. Retrieval is keyword-based, not embedding-based semantic search; automatic merging or rewriting is intentionally absent.
+
 ## Dataset provenance
 
 Before a real corpus is used, validate its JSONL metadata:
@@ -122,11 +152,11 @@ This is an untrained starter model, not yet a useful conversational assistant. A
 
 1. Neural foundation: improve tokenizer, model, training and evaluation.
 2. Cognitive runtime: context assembly, intent routing and transparent task planning (initial scaffold now implemented); learned reasoning and tool routing remain future work.
-3. Memory: durable facts and episodic records with provenance and correction support.
+3. Memory: SQLite-backed durable facts, relevance retrieval, correction, prioritisation and explicit links (initial implementation now added).
 4. Learning: experience capture, feedback labels, curated datasets, offline training and evaluation.
 5. Serving: versioned independent inference API with health and model metadata.
 6. Promotion: benchmark, test, then explicitly approve a checkpoint before serving it.
 
 ## Current status
 
-The trainable neural foundation, held-out evaluator, controllable generation and deterministic cognitive scaffold are implemented on the isolated research branch. The test suite exercises a tiny temporary training run and checkpoint reload; this is not a real language-model training run. There is still no trained, capable checkpoint, no independent inference API, and no deployment. Production NOVA remains untouched.
+The trainable neural foundation, held-out evaluator, controllable generation, deterministic cognitive scaffold and isolated SQLite memory engine are implemented on the research branch. The test suite exercises a tiny temporary training run and checkpoint reload; this is not a real language-model training run. There is still no trained, capable checkpoint, no independent inference API, and no deployment. Production NOVA remains untouched.
