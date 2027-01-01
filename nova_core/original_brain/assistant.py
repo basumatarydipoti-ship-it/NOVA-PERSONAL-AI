@@ -1,0 +1,101 @@
+"""Connect NOVA's cognitive runtime to her checkpoint-backed language model.
+
+This is an orchestration bridge: context and cognitive signals are prepared
+first, then supplied to the independent neural inference engine.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Iterable, Protocol
+
+from .context import ContextMessage
+from .runtime import CognitiveResult, CognitiveRuntime
+
+
+class TextGenerator(Protocol):
+    """Minimal interface required from a checkpoint-backed text generator."""
+
+    def generate(self, prompt: str, **options: Any) -> dict[str, Any]: ...
+
+
+@dataclass(frozen=True)
+class AssistantResponse:
+    cognitive: CognitiveResult
+    prompt: str
+    response: str
+    generation: dict[str, Any]
+
+
+def format_cognitive_prompt(result: CognitiveResult) -> str:
+    """Render the runtime's selected context and transparent signals as text."""
+    sections = ["You are NOVA. Respond to the current request using the context below."]
+    sections.append("\n[CONVERSATION AND RETRIEVED CONTEXT]")
+    for message in result.context.messages:
+        role = message.role.upper()
+        sections.append(f"{role} ({message.source}): {message.content}")
+    sections.append(f"\n[INTENT]\n{result.intent.intent.value}")
+    sections.append("\n[PROPOSED PLAN]")
+    sections.extend(f"{index}. {step}" for index, step in enumerate(result.plan.steps, 1))
+    if result.reasoning is not None:
+        sections.append(
+            "\n[EVIDENCE STATUS]\n"
+            f"{result.reasoning.status}: {result.reasoning.explanation}"
+        )
+        if result.reasoning.suggested_next_step:
+            sections.append(f"Suggested next step: {result.reasoning.suggested_next_step}")
+        for ranked in result.reasoning.evidence:
+            item = ranked.evidence
+            sections.append(
+                f"Evidence ({item.source}; confidence={item.confidence:.2f}): {item.content}"
+            )
+    sections.append("\n[RESPONSE]\n")
+    return "\n".join(sections)
+
+
+class CognitiveAssistant:
+    """Prepare context with the cognitive runtime and generate with NOVA's model."""
+
+    def __init__(self, generator: TextGenerator, runtime: CognitiveRuntime | None = None) -> None:
+        if not callable(getattr(generator, "generate", None)):
+            raise TypeError("generator must provide generate()")
+        self.generator = generator
+        self.runtime = runtime or CognitiveRuntime()
+
+    def respond(
+        self,
+        user_message: str,
+        *,
+        history: Iterable[ContextMessage] = (),
+        memories: Iterable[str] = (),
+        max_new_tokens: int = 80,
+        temperature: float = 0.8,
+        top_k: int = 40,
+        top_p: float = 0.95,
+        repetition_penalty: float = 1.05,
+    ) -> AssistantResponse:
+        cognitive = self.runtime.process(
+            user_message,
+            history=history,
+            memories=memories,
+        )
+        prompt = format_cognitive_prompt(cognitive)
+        generation = self.generator.generate(
+            prompt,
+            max_new_tokens=max_new_tokens,
+            temperature=temperature,
+            top_k=top_k,
+            top_p=top_p,
+            repetition_penalty=repetition_penalty,
+        )
+        response = generation.get("text")
+        if not isinstance(response, str):
+            raise ValueError("generator response must contain text")
+        return AssistantResponse(cognitive, prompt, response, generation)
+
+
+__all__ = [
+    "AssistantResponse",
+    "CognitiveAssistant",
+    "TextGenerator",
+    "format_cognitive_prompt",
+]
