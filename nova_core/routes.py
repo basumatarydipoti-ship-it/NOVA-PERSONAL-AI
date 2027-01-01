@@ -758,9 +758,47 @@ SESSION_DURATION = 86400
 NOVA_AGENT_OWNER_ID = os.getenv("NOVA_AGENT_OWNER_ID", "master").strip() or "master"
 
 GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.1-flash-lite").strip()
 
 MAX_GEMINI_ATTEMPTS = 3
 RETRY_DELAYS = [2, 5, 10]
+
+
+def generate_gemini_with_fallback(client, contents, config, log_prefix="GEMINI"):
+    """Try the primary Gemini model, then a separately quota-limited free fallback."""
+    models = [GEMINI_MODEL]
+    if GEMINI_FALLBACK_MODEL and GEMINI_FALLBACK_MODEL != GEMINI_MODEL:
+        models.append(GEMINI_FALLBACK_MODEL)
+
+    last_error = None
+    for model_name in models:
+        for attempt in range(MAX_GEMINI_ATTEMPTS):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=config,
+                )
+                return response, model_name
+            except Exception as exc:
+                last_error = exc
+                error_text = str(exc).lower()
+                quota_exhausted = (
+                    "resource_exhausted" in error_text
+                    or "quota exceeded" in error_text
+                    or "429" in error_text
+                )
+                print(
+                    f"{log_prefix} MODEL ERROR model={model_name} "
+                    f"attempt={attempt + 1}/{MAX_GEMINI_ATTEMPTS}:",
+                    repr(exc),
+                )
+                if quota_exhausted or not is_retryable_error(exc):
+                    break
+                if attempt < MAX_GEMINI_ATTEMPTS - 1:
+                    time.sleep(RETRY_DELAYS[attempt])
+
+    raise last_error or RuntimeError("No Gemini model was available.")
 
 MAX_HISTORY_MESSAGES = 30
 MAX_HISTORY_CHARS = 24000
@@ -6397,74 +6435,42 @@ def chat(
     )
 
     last_error = None
-
-    for attempt in range(MAX_GEMINI_ATTEMPTS):
-        try:
-            with genai.Client(api_key=api_key) as client:
-
-                response = client.models.generate_content(
-                    model=GEMINI_MODEL,
-                    contents=history,
-                    config=types.GenerateContentConfig(
-                        system_instruction=system_instruction,
-                        max_output_tokens=2048,
-                    ),
-                )
-
-                reply = response.text
-
-                if not reply:
-                    raise ValueError(
-                        "Gemini returned an empty response."
-                    )
-
-                db.add(
-                    Message(
-                        role="assistant",
-                        content=reply,
-                        conversation_id=conversation_id,
-                    )
-                )
-
-                db.commit()
-
-                background_tasks.add_task(
-                    extract_and_save_memories,
-                    message,
-                    reply,
-                )
-
-                connection = db.scalars(
-                  select(GoogleDriveConnection).limit(1)
-                ).first()
-
-                if connection:
-                  background_tasks.add_task(
-                    backup_to_drive_background
-                 )
-
-                return {
-                    "assistant": "NOVA",
-                    "owner": "Master",
-                    "reply": reply,
-                }
-
-        except Exception as exc:
-            last_error = exc
-
-            print(
-                f"GEMINI ERROR attempt "
-                f"{attempt + 1}/{MAX_GEMINI_ATTEMPTS}:",
-                repr(exc),
+    try:
+        with genai.Client(api_key=api_key) as client:
+            response, selected_model = generate_gemini_with_fallback(
+                client,
+                history,
+                types.GenerateContentConfig(
+                    system_instruction=system_instruction,
+                    max_output_tokens=2048,
+                ),
+                "NOVA CHAT",
             )
 
-            if not is_retryable_error(exc):
-                break
+        reply = response.text
+        if not reply:
+            raise ValueError("Gemini returned an empty response.")
 
-            if attempt < MAX_GEMINI_ATTEMPTS - 1:
-                time.sleep(RETRY_DELAYS[attempt])
+        db.add(
+            Message(
+                role="assistant",
+                content=reply,
+                conversation_id=conversation_id,
+            )
+        )
+        db.commit()
+        print("NOVA CHAT MODEL USED:", selected_model)
 
-    print("GEMINI FINAL ERROR:", repr(last_error))
+        background_tasks.add_task(extract_and_save_memories, message, reply)
+        connection = db.scalars(select(GoogleDriveConnection).limit(1)).first()
+        if connection:
+            background_tasks.add_task(backup_to_drive_background)
+
+        return {"assistant": "NOVA", "owner": "Master", "reply": reply}
+
+    except Exception as exc:
+        last_error = exc
+        print("GEMINI FINAL ERROR:", repr(last_error))
 
     # Do not leave an unanswered user turn in permanent chat history.
     try:
@@ -6472,22 +6478,20 @@ def chat(
         db.commit()
     except Exception as cleanup_error:
         db.rollback()
-        print(
-            "NOVA CHAT CLEANUP ERROR:",
-            repr(cleanup_error),
-        )
+        print("NOVA CHAT CLEANUP ERROR:", repr(cleanup_error))
 
+    error_text = str(last_error).lower() if last_error else ""
+    if "resource_exhausted" in error_text or "quota exceeded" in error_text or "429" in error_text:
+        raise HTTPException(
+            status_code=503,
+            detail="NOVA's free AI quota is exhausted on both configured Gemini models. Please try again after the quota resets.",
+        )
     if last_error and is_retryable_error(last_error):
         raise HTTPException(
             status_code=503,
-            detail="Gemini is temporarily busy. Please try again shortly.",
+            detail="NOVA's AI providers are temporarily busy. Please try again shortly.",
         )
-
-    raise HTTPException(
-        status_code=502,
-        detail="Gemini request failed. Check Render logs.",
-    )
-
+    raise HTTPException(status_code=502, detail="NOVA's AI request failed. Check Render logs.")
 
 @router.post(
     "/live-call",
