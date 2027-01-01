@@ -183,7 +183,7 @@ class SemanticMemoryEncoder:
         if any(not pair.approved for pair in pairs):
             raise ValueError("unapproved semantic pairs cannot be used for calibration")
         scores = self.score_pairs([(pair.left, pair.right) for pair in pairs])
-        candidates = {-1.0, 1.0}
+        candidates = {-1.0, 0.0, 1.0}
         ordered = sorted(set(scores))
         candidates.update(ordered)
         candidates.update((left + right) / 2.0 for left, right in zip(ordered, ordered[1:]))
