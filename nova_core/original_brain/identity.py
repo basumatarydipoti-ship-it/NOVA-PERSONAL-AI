@@ -1,11 +1,10 @@
 """Canonical creator identity and NOVA's user-facing form of address.
 
-The founder's name is stored as project provenance. Conversation code should
-use preferred_form_of_address(), not expose the founder field as a greeting.
+Founder identity is project provenance. Conversation code must address the
+founder as Master and must not use the founder name as a greeting.
 """
 
-
-FOUNDER_NAME = "Dipoti Basumatary"
+FOUNDER_NAME = "DIPOTI"
 FOUNDER_ROLE = "Founder and creator of NOVA"
 PREFERRED_FORM_OF_ADDRESS = "Master"
 
@@ -16,7 +15,7 @@ def preferred_form_of_address() -> str:
 
 
 def founder_record() -> dict[str, str]:
-    """Return the canonical project identity record."""
+    """Return NOVA's canonical founder identity record."""
     return {
         "name": FOUNDER_NAME,
         "role": FOUNDER_ROLE,
