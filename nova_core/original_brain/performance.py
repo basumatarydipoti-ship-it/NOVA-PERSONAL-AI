@@ -99,8 +99,9 @@ class PerformanceEvaluator:
         earlier = recent = None
         trend = "insufficient_data"
         if len(ratings) >= 2:
-            earlier_values = ratings[:midpoint]
-            recent_values = ratings[midpoint:]
+            split_at = (len(ratings) + 1) // 2
+            earlier_values = ratings[:split_at]
+            recent_values = ratings[split_at:]
             earlier = round(sum(earlier_values) / len(earlier_values), 3)
             recent = round(sum(recent_values) / len(recent_values), 3)
             trend = "improving" if recent > earlier else "declining" if recent < earlier else "stable"
