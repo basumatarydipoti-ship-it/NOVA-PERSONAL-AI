@@ -161,6 +161,8 @@ class SemanticMemoryEncoder:
         return history
     def encode_many(self, texts: Sequence[str]) -> torch.Tensor:
         """Encode a batch in one forward pass; output rows are L2-normalized."""
+        if isinstance(texts, (str, bytes)) or not isinstance(texts, Sequence):
+            raise TypeError("texts must be a sequence of strings")
         if not texts:
             return torch.empty((0, self.config.embedding_dim), dtype=torch.float32)
         if any(not isinstance(text, str) or not text.strip() for text in texts):
@@ -172,10 +174,12 @@ class SemanticMemoryEncoder:
 
     def score_pairs(self, pairs: Sequence[tuple[str, str]]) -> list[float]:
         """Return cosine scores for aligned text pairs, preserving input order."""
+        if isinstance(pairs, (str, bytes)) or not isinstance(pairs, Sequence):
+            raise TypeError("pairs must be a sequence of two-text pairs")
         if not pairs:
             return []
-        if any(not isinstance(pair, (tuple, list)) or len(pair) != 2 for pair in pairs):
-            raise ValueError("each pair must contain exactly two texts")
+        if any(not isinstance(pair, (tuple, list)) or len(pair) != 2 or any(not isinstance(value, str) or not value.strip() for value in pair) for pair in pairs):
+            raise ValueError("each pair must contain exactly two non-empty texts")
         left = self.encode_many([pair[0] for pair in pairs])
         right = self.encode_many([pair[1] for pair in pairs])
         return [float(value) for value in F.cosine_similarity(left, right, dim=-1)]
@@ -185,11 +189,17 @@ class SemanticMemoryEncoder:
         relevant: Sequence[set[int]], *, k: int = 5,
     ) -> dict[str, float]:
         """Compute Recall@k, Precision@k, MRR and nDCG@k on labelled queries."""
+        if not isinstance(queries, Sequence) or isinstance(queries, (str, bytes)) or not isinstance(candidates, Sequence) or isinstance(candidates, (str, bytes)) or not isinstance(relevant, Sequence):
+            raise TypeError("queries, candidates and relevance labels must be sequences")
         if not queries or not candidates or len(queries) != len(relevant):
             raise ValueError("queries, candidates and relevance labels must align")
-        if not isinstance(k, int) or isinstance(k, bool) or k < 1 or any(i < 0 or i >= len(candidates) for group in relevant for i in group):
-            raise ValueError("invalid k or relevant candidate index")
-        recalls, precisions, reciprocal_ranks, ndcgs = [], [], [], []
+        if any(not isinstance(query, str) or not query.strip() for query in queries) or any(not isinstance(candidate, str) or not candidate.strip() for candidate in candidates):
+            raise ValueError("queries and candidates must be non-empty strings")
+        if any(not isinstance(group, set) or any(not isinstance(i, int) or isinstance(i, bool) or i < 0 or i >= len(candidates) for i in group) for group in relevant):
+            raise ValueError("relevance labels must be sets of valid candidate indices")
+        if not isinstance(k, int) or isinstance(k, bool) or k < 1:
+            raise ValueError("k must be a positive integer")
+        recalls, precisions, reciprocal_ranks, ndcgs, average_precisions = [], [], [], [], []
         import math as _math
         for query, truth in zip(queries, relevant):
             if not truth:
@@ -205,6 +215,11 @@ class SemanticMemoryEncoder:
             ideal_hits = min(len(truth), k)
             idcg = sum(1.0 / _math.log2(position + 1) for position in range(1, ideal_hits + 1))
             ndcgs.append(dcg / idcg if idcg else 0.0)
+            hits_so_far=0; precision_sum=0.0
+            for position,index in enumerate(indices,1):
+                if index in truth:
+                    hits_so_far+=1; precision_sum+=hits_so_far/position
+            average_precisions.append(precision_sum/min(len(truth),k))
         if not recalls:
             raise ValueError("at least one query needs relevant candidates")
         return {
@@ -212,6 +227,8 @@ class SemanticMemoryEncoder:
             "precision_at_k": sum(precisions) / len(precisions),
             "mrr": sum(reciprocal_ranks) / len(reciprocal_ranks),
             "ndcg_at_k": sum(ndcgs) / len(ndcgs),
+            "map_at_k": sum(average_precisions) / len(average_precisions),
+            "queries_evaluated": len(recalls),
         }
 
     def evaluate_pairs(
@@ -255,6 +272,8 @@ class SemanticMemoryEncoder:
             raise ValueError("semantic encoder must be trained before calibration")
         if not pairs or any(not isinstance(pair, SemanticPair) for pair in pairs):
             raise ValueError("calibration requires non-empty SemanticPair records")
+        if not any(pair.related for pair in pairs) or not any(not pair.related for pair in pairs):
+            raise ValueError("calibration requires positive and negative examples")
         if any(not pair.approved for pair in pairs):
             raise ValueError("unapproved semantic pairs cannot be used for calibration")
         scores = self.score_pairs([(pair.left, pair.right) for pair in pairs])
@@ -266,7 +285,9 @@ class SemanticMemoryEncoder:
         return max(results, key=lambda item: (float(item["f1"]), float(item["accuracy"]), -float(item["threshold"])))
 
     def rank(self,query:str,candidates:Sequence[str],*,limit:int=5)->list[tuple[int,float]]:
-        if limit<1: raise ValueError("limit must be positive")
+        if not isinstance(query,str) or not query.strip(): raise ValueError("query must be a non-empty string")
+        if not isinstance(candidates,Sequence) or isinstance(candidates,(str,bytes)): raise TypeError("candidates must be a sequence of strings")
+        if not isinstance(limit,int) or isinstance(limit,bool) or limit<1: raise ValueError("limit must be a positive integer")
         if not self.is_trained: raise ValueError("semantic encoder must be trained before ranking")
         if any(not isinstance(candidate, str) or not candidate.strip() for candidate in candidates):
             raise ValueError("all candidates must be non-empty strings")
@@ -275,7 +296,7 @@ class SemanticMemoryEncoder:
         vectors = self.encode_many([query, *candidates])
         scores = F.cosine_similarity(vectors[0].unsqueeze(0), vectors[1:], dim=-1)
         result=[(i,float(score)) for i,score in enumerate(scores)]
-        return sorted(result,key=lambda x:x[1],reverse=True)[:limit]
+        return sorted(result,key=lambda x:(-x[1],x[0]))[:limit]
     def evaluate_recall_at_k(self,queries:Sequence[str],candidates:Sequence[str],relevant:Sequence[set[int]],*,k:int=3)->float:
         if not queries or not candidates or len(queries)!=len(relevant) or k<1: raise ValueError("queries, candidates and relevance labels must align")
         if any(i<0 or i>=len(candidates) for group in relevant for i in group): raise ValueError("invalid relevant candidate index")
