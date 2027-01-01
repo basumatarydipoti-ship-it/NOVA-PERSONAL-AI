@@ -141,7 +141,7 @@ def run_curriculum_pipeline(
     if not accepted_eval or not destination.is_file():
         raise ValueError("no curriculum stage was accepted; no candidate was registered")
 
-    final_evaluation = next(reversed(accepted_eval.values()))
+    final_evaluation = list(accepted_eval.values())[-1]
     registered = ModelRegistry(registry_path).register(
         destination, evaluation=final_evaluation, label=label
     )
