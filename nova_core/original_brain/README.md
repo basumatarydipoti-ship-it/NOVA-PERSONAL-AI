@@ -284,3 +284,29 @@ python -m nova_core.original_brain.cli pipeline \
 The JSONL corpus must contain both train and eval records, with distinct text, explicit approval and source/license metadata. The pipeline stops before training if corpus validation reports any issue. It registers evaluation metrics and checkpoint integrity in the local model registry, but never auto-promotes, deploys or touches production. A later, separately reviewed promotion decision is still required.
 
 Training now records per-epoch losses, example count, optimizer settings and device, and uses deterministic data-loader shuffling, AdamW and gradient clipping. Dataset windows remain inside their source record so unrelated documents are not joined into a training sequence. A lower loss on a tiny or unrepresentative corpus is not evidence of general intelligence; build a broad, balanced Hindi and English corpus and evaluate on carefully held-out material before drawing conclusions.
+
+## Intelligence benchmark harness
+
+- benchmark.py loads only cases explicitly marked `approved_for_evaluation: true` and `split: eval`.
+- Each case supplies a prompt, reference answer, category, language and optional required terms.
+- The runner generates a response and reports exact-match rate, non-empty rate and required-term recall overall, by category and by language. Every generated response is included for human review.
+- These are deliberately simple lexical proxies. They cannot establish semantic understanding, factual accuracy, reasoning quality, helpfulness or safety. Do not use them alone to promote a model.
+- test_benchmark.py checks approval gates, duplicate prompts and report structure.
+
+Example benchmark JSONL record:
+
+```json
+{"prompt":"What is two plus two?","expected_answer":"Four","category":"basic_reasoning","language":"en","required_terms":["four"],"approved_for_evaluation":true,"split":"eval"}
+```
+
+Run a benchmark against a saved checkpoint:
+
+```bash
+python -m nova_core.original_brain.cli benchmark \
+  --checkpoint nova_core/original_brain/checkpoints/nova-candidate.pt \
+  --cases path/to/approved-benchmark.jsonl \
+  --max-new-tokens 96 \
+  --device cpu
+```
+
+Create a balanced, independently held-out benchmark with Hindi and English cases across factual questions, arithmetic, multi-step reasoning, instruction following, context use and memory recall. Avoid copying benchmark prompts into training data. Keep expected answers reviewed by a human and preserve the full generated outputs for manual scoring.
