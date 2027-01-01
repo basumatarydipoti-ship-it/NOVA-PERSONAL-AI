@@ -107,7 +107,7 @@ This layer is deterministic scaffolding around the neural foundation. It does no
 ## Persistent memory intelligence
 
 - memory.py: standard-library SQLite storage with explicit add, read, list, correction and archive operations.
-- Retrieval ranks active memories by explainable lexical overlap, importance and a small access-history signal. It returns matched terms and scores rather than claiming semantic understanding.
+- Retrieval ranks active memories with multilingual lexical BM25, inverse document frequency, document-length normalisation, importance and a small access-history signal. It returns matched terms and scores rather than claiming semantic understanding.
 - Memory correction updates the stored fact and optional category, importance and tags. Archiving hides a memory from default retrieval while preserving it for review.
 - Related-memory suggestions use shared terms; links are created only through an explicit call and retain a relation label.
 - runtime.py can receive a MemoryStore instance and retrieve relevant memories before context assembly. Without an injected store, the runtime remains storage-isolated.
@@ -132,7 +132,7 @@ print(result.retrieved_memories)
 print(result.context.messages)
 ```
 
-This is a local research database, not yet connected to the production NOVA backend. Back up the SQLite file and protect access to it. Retrieval is keyword-based, not embedding-based semantic search; automatic merging or rewriting is intentionally absent.
+This is a local research database, not yet connected to the production NOVA backend. Back up the SQLite file and protect access to it. Retrieval uses BM25 keyword ranking, not embedding-based semantic search; automatic merging or rewriting is intentionally absent.
 
 ## Dataset provenance
 
