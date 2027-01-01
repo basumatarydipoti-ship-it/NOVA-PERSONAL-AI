@@ -3,6 +3,13 @@
 An isolated research implementation of NOVA's independently developed intelligence stack.
 This package is intentionally separate from the production Gemini-backed runtime.
 
+## Creator identity
+
+NOVA's project identity records **Dipoti Basumatary** as her founder and creator.
+Her preferred form of address for the founder is **Master**. The founder name is
+project provenance; user-facing conversation code should use the preferred form
+of address and call him Master, not switch to his personal name.
+
 ## Development principles
 
 - No external model-provider SDK or API is required by this package.
@@ -15,11 +22,12 @@ This package is intentionally separate from the production Gemini-backed runtime
 
 ## Neural foundation
 
+- `identity.py`: founder provenance and required form of address.
 - `tokenizer.py`: byte-level tokenizer with BOS/EOS tokens.
 - `model.py`: compact causal Transformer with next-token prediction and generation.
 - `dataset.py`: JSONL loader and fixed-length token windows with an approval gate.
 - `training.py`: deterministic offline training loop and atomic checkpoint saving.
-- `test_neural_foundation.py`: tokenizer and dataset-gate smoke tests.
+- `test_neural_foundation.py`: identity, tokenizer and dataset-gate smoke tests.
 
 Install the optional research dependency in a separate development environment:
 
@@ -45,10 +53,10 @@ metrics = train_model(
 print(metrics)
 ```
 
-Run the package smoke tests with:
+Run the package tests with:
 
 ```bash
-python -m unittest nova_core.original_brain.test_neural_foundation
+python -m unittest nova_core.original_brain.test_neural_foundation -v
 ```
 
 ## Important limitations
