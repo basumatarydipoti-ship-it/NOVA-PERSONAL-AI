@@ -270,7 +270,7 @@ if __name__=="__main__": unittest.main()
 class SemanticFeatureTests(unittest.TestCase):
     def test_unicode_normalization_is_canonical(self):
         from .semantic_features import normalize_text
-        self.assertEqual(normalize_text("  CAFÉ\\u00a0  "), normalize_text("cafe\\u0301"))
+        self.assertEqual(normalize_text("  CAFÉ\u00a0  "), normalize_text("cafe\u0301"))
 
     def test_word_order_is_represented(self):
         from .semantic_features import extract_features
