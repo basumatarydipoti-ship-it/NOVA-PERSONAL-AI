@@ -318,9 +318,17 @@ class MemoryStore:
                 related = active[related_id]
                 score = round(path_score * association_weight, 4)
                 existing = combined.get(related_id)
-                if existing is None or score > existing.score:
+                if existing is None:
                     combined[related_id] = MemoryMatch(
                         related, score, (f"linked:{relation}", f"depth:{depth + 1}")
+                    )
+                else:
+                    combined[related_id] = MemoryMatch(
+                        existing.memory,
+                        max(existing.score, score),
+                        tuple(sorted(set(existing.matched_terms) | {
+                            f"linked:{relation}", f"depth:{depth + 1}"
+                        })),
                     )
                 frontier.append((related_id, score, depth + 1, relation))
                 if len(visited) >= max_expansions + len(seeds):
