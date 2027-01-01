@@ -1,0 +1,268 @@
+"""Persistent SQLite memory store for NOVA's isolated original brain.
+
+Memory writes are explicit. Retrieval is lexical and explainable; no model is
+used to invent, merge or silently rewrite stored facts.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import re
+import sqlite3
+from pathlib import Path
+from typing import Iterable
+from uuid import uuid4
+
+
+_WORDS = re.compile(r"[\w']+", re.UNICODE)
+_STOP = {"the", "and", "for", "with", "that", "this", "from", "have", "your", "you",
+         "are", "was", "will", "about", "into", "what", "when", "where", "how",
+         "का", "की", "के", "और", "है", "हैं", "को", "में", "से", "पर", "यह", "वह"}
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _terms(value: str) -> set[str]:
+    return {word.casefold() for word in _WORDS.findall(value) if len(word) > 1 and word.casefold() not in _STOP}
+
+
+@dataclass(frozen=True)
+class Memory:
+    memory_id: str
+    content: str
+    category: str
+    importance: int
+    source: str
+    created_at: str
+    updated_at: str
+    access_count: int
+    tags: tuple[str, ...]
+    status: str = "active"
+
+
+@dataclass(frozen=True)
+class MemoryMatch:
+    memory: Memory
+    score: float
+    matched_terms: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class MemoryLink:
+    source_id: str
+    target_id: str
+    relation: str
+    created_at: str
+
+
+class MemoryStore:
+    """Small standard-library SQLite store. Create one per database path."""
+
+    def __init__(self, database: str | Path) -> None:
+        self.database = str(database)
+        if self.database != ":memory:":
+            Path(self.database).parent.mkdir(parents=True, exist_ok=True)
+        self._initialize()
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.database, timeout=10)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
+        return connection
+
+    def _initialize(self) -> None:
+        with self._connect() as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS memories (
+                    memory_id TEXT PRIMARY KEY,
+                    content TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    importance INTEGER NOT NULL CHECK (importance BETWEEN 1 AND 5),
+                    source TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    access_count INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'active'
+                );
+                CREATE TABLE IF NOT EXISTS memory_tags (
+                    memory_id TEXT NOT NULL REFERENCES memories(memory_id) ON DELETE CASCADE,
+                    tag TEXT NOT NULL,
+                    PRIMARY KEY (memory_id, tag)
+                );
+                CREATE INDEX IF NOT EXISTS idx_memories_status ON memories(status);
+                CREATE TABLE IF NOT EXISTS memory_links (
+                    source_id TEXT NOT NULL REFERENCES memories(memory_id) ON DELETE CASCADE,
+                    target_id TEXT NOT NULL REFERENCES memories(memory_id) ON DELETE CASCADE,
+                    relation TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY (source_id, target_id, relation),
+                    CHECK (source_id != target_id)
+                );
+            """)
+
+    @staticmethod
+    def _row_to_memory(row: sqlite3.Row, tags: Iterable[str]) -> Memory:
+        return Memory(
+            memory_id=row["memory_id"], content=row["content"],
+            category=row["category"], importance=row["importance"],
+            source=row["source"], created_at=row["created_at"],
+            updated_at=row["updated_at"], access_count=row["access_count"],
+            tags=tuple(tags), status=row["status"],
+        )
+
+    def _get(self, db: sqlite3.Connection, memory_id: str) -> Memory | None:
+        row = db.execute("SELECT * FROM memories WHERE memory_id=?", (memory_id,)).fetchone()
+        if row is None:
+            return None
+        tags = [r["tag"] for r in db.execute(
+            "SELECT tag FROM memory_tags WHERE memory_id=? ORDER BY tag", (memory_id,)
+        )]
+        return self._row_to_memory(row, tags)
+
+    def add(
+        self, content: str, *, category: str = "general", importance: int = 3,
+        source: str = "user_provided", tags: Iterable[str] = (),
+    ) -> Memory:
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("memory content must be non-empty")
+        if not 1 <= importance <= 5:
+            raise ValueError("importance must be between 1 and 5")
+        if not category.strip() or not source.strip():
+            raise ValueError("category and source must be non-empty")
+        memory_id, now = str(uuid4()), _now()
+        clean_tags = sorted({tag.strip().casefold() for tag in tags if tag.strip()})
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO memories VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'active')",
+                (memory_id, content.strip(), category.strip(), importance, source.strip(), now, now),
+            )
+            db.executemany(
+                "INSERT INTO memory_tags(memory_id, tag) VALUES (?, ?)",
+                [(memory_id, tag) for tag in clean_tags],
+            )
+            result = self._get(db, memory_id)
+        assert result is not None
+        return result
+
+    def get(self, memory_id: str) -> Memory | None:
+        with self._connect() as db:
+            return self._get(db, memory_id)
+
+    def list(self, *, category: str | None = None, include_archived: bool = False) -> list[Memory]:
+        query = "SELECT memory_id FROM memories WHERE 1=1"
+        params: list[object] = []
+        if not include_archived:
+            query += " AND status='active'"
+        if category is not None:
+            query += " AND category=?"
+            params.append(category)
+        query += " ORDER BY importance DESC, updated_at DESC"
+        with self._connect() as db:
+            ids = [r["memory_id"] for r in db.execute(query, params)]
+            return [memory for mid in ids if (memory := self._get(db, mid)) is not None]
+
+    def correct(
+        self, memory_id: str, corrected_content: str, *,
+        category: str | None = None, importance: int | None = None,
+        tags: Iterable[str] | None = None,
+    ) -> Memory:
+        if not corrected_content.strip():
+            raise ValueError("corrected_content must be non-empty")
+        if importance is not None and not 1 <= importance <= 5:
+            raise ValueError("importance must be between 1 and 5")
+        with self._connect() as db:
+            if self._get(db, memory_id) is None:
+                raise KeyError(memory_id)
+            db.execute(
+                "UPDATE memories SET content=?, category=COALESCE(?, category), "
+                "importance=COALESCE(?, importance), updated_at=? WHERE memory_id=?",
+                (corrected_content.strip(), category, importance, _now(), memory_id),
+            )
+            if tags is not None:
+                db.execute("DELETE FROM memory_tags WHERE memory_id=?", (memory_id,))
+                db.executemany(
+                    "INSERT INTO memory_tags(memory_id, tag) VALUES (?, ?)",
+                    [(memory_id, tag) for tag in sorted({t.strip().casefold() for t in tags if t.strip()})],
+                )
+            result = self._get(db, memory_id)
+        assert result is not None
+        return result
+
+    def archive(self, memory_id: str) -> None:
+        with self._connect() as db:
+            cursor = db.execute(
+                "UPDATE memories SET status='archived', updated_at=? WHERE memory_id=?",
+                (_now(), memory_id),
+            )
+            if cursor.rowcount == 0:
+                raise KeyError(memory_id)
+
+    def retrieve(self, query: str, *, limit: int = 5) -> list[MemoryMatch]:
+        if not query.strip():
+            raise ValueError("query must be non-empty")
+        if limit < 1:
+            raise ValueError("limit must be positive")
+        query_terms = _terms(query)
+        if not query_terms:
+            return []
+        candidates = self.list()
+        ranked: list[MemoryMatch] = []
+        for memory in candidates:
+            memory_terms = _terms(memory.content + " " + memory.category + " " + " ".join(memory.tags))
+            matched = query_terms & memory_terms
+            if not matched:
+                continue
+            score = (len(matched) / len(query_terms)) * 0.7 + (memory.importance / 5) * 0.2
+            score += min(memory.access_count, 10) * 0.01
+            ranked.append(MemoryMatch(memory, round(score, 4), tuple(sorted(matched))))
+        ranked.sort(key=lambda item: (item.score, item.memory.updated_at), reverse=True)
+        selected = ranked[:limit]
+        if selected:
+            with self._connect() as db:
+                db.executemany(
+                    "UPDATE memories SET access_count=access_count+1 WHERE memory_id=?",
+                    [(item.memory.memory_id,) for item in selected],
+                )
+        return selected
+
+    def suggest_links(self, memory_id: str, *, minimum_overlap: int = 2, limit: int = 5) -> list[MemoryMatch]:
+        source = self.get(memory_id)
+        if source is None:
+            raise KeyError(memory_id)
+        if minimum_overlap < 1 or limit < 1:
+            raise ValueError("minimum_overlap and limit must be positive")
+        source_terms = _terms(source.content + " " + " ".join(source.tags))
+        suggestions = []
+        for candidate in self.list():
+            if candidate.memory_id == memory_id:
+                continue
+            overlap = source_terms & _terms(candidate.content + " " + " ".join(candidate.tags))
+            if len(overlap) >= minimum_overlap:
+                suggestions.append(MemoryMatch(candidate, len(overlap) / max(len(source_terms), 1), tuple(sorted(overlap))))
+        suggestions.sort(key=lambda item: (item.score, item.memory.importance), reverse=True)
+        return suggestions[:limit]
+
+    def link(self, source_id: str, target_id: str, *, relation: str = "related") -> MemoryLink:
+        if source_id == target_id:
+            raise ValueError("a memory cannot link to itself")
+        if not relation.strip():
+            raise ValueError("relation must be non-empty")
+        now = _now()
+        with self._connect() as db:
+            if self._get(db, source_id) is None or self._get(db, target_id) is None:
+                raise KeyError("both memories must exist")
+            db.execute(
+                "INSERT OR REPLACE INTO memory_links VALUES (?, ?, ?, ?)",
+                (source_id, target_id, relation.strip(), now),
+            )
+        return MemoryLink(source_id, target_id, relation.strip(), now)
+
+    def links(self, memory_id: str) -> list[MemoryLink]:
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT * FROM memory_links WHERE source_id=? OR target_id=? ORDER BY created_at",
+                (memory_id, memory_id),
+            ).fetchall()
+        return [MemoryLink(r["source_id"], r["target_id"], r["relation"], r["created_at"]) for r in rows]
