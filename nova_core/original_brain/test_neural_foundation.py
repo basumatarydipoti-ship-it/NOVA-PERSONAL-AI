@@ -9,9 +9,9 @@ from .tokenizer import ByteTokenizer, BOS_ID, EOS_ID
 
 
 class IdentityTests(unittest.TestCase):
-    def test_founder_is_recorded(self):
+    def test_founder_is_recorded_as_dipoti(self):
         record = founder_record()
-        self.assertEqual(record["name"], "Dipoti Basumatary")
+        self.assertEqual(record["name"], "DIPOTI")
         self.assertEqual(record["role"], "Founder and creator of NOVA")
 
     def test_founder_is_addressed_only_as_master(self):
