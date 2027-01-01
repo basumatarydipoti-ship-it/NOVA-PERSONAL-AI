@@ -77,3 +77,4 @@ jobs:
           retention-days: 14
 
 # Build trigger: glowing three-dot NOVA typing indicator.
+# Build trigger: native history deletion and adjustable profile avatar cropping.
