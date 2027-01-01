@@ -27,7 +27,7 @@ def approved_text_records(
                 raise ValueError(f"record on line {line_number} must be a JSON object")
             if record.get("approved_for_training") is not True:
                 continue
-            if split is not None and record.get("split", split) != split:
+            if split is not None and record.get("split", "train") != split:
                 continue
             text = record.get("text")
             if isinstance(text, str) and text.strip():
@@ -35,7 +35,7 @@ def approved_text_records(
 
 
 class TokenWindowDataset(Dataset):
-    """Create next-token windows from approved records in one split."""
+    """Create next-token windows without joining unrelated source records."""
 
     def __init__(
         self,
@@ -50,17 +50,16 @@ class TokenWindowDataset(Dataset):
         if split not in ("train", "eval"):
             raise ValueError("split must be train or eval")
         self.sequence_length = sequence_length
-        self.stride = stride or sequence_length
+        self.stride = sequence_length if stride is None else stride
         if self.stride < 1:
             raise ValueError("stride must be positive")
-        tokens: list[int] = []
+        self.windows: list[list[int]] = []
         for text in approved_text_records(path, split=split):
-            tokens.extend(tokenizer.encode(text))
-        self.windows = [
-            tokens[start:start + sequence_length + 1]
-            for start in range(0, max(0, len(tokens) - 1), self.stride)
-            if len(tokens[start:start + sequence_length + 1]) >= 3
-        ]
+            tokens = tokenizer.encode(text)
+            for start in range(0, max(0, len(tokens) - 1), self.stride):
+                window = tokens[start:start + sequence_length + 1]
+                if len(window) >= 3:
+                    self.windows.append(window)
 
     def __len__(self) -> int:
         return len(self.windows)
