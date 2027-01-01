@@ -8,7 +8,7 @@ from collections import Counter
 import torch
 from torch.nn import functional as F
 
-_WORD_RE = re.compile(r"[^\\W_]+(?:['’][^\\W_]+)?|[^\\w\\s]", re.UNICODE)
+_WORD_RE = re.compile(r"[^\W_]+(?:['’][^\W_]+)?|[^\w\s]", re.UNICODE)
 _NEGATIONS = {"not", "no", "never", "without", "n't", "नहीं", "नही", "मत", "बिना"}
 
 def normalize_text(text: str) -> str:
