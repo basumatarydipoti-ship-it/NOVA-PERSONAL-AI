@@ -20,6 +20,9 @@ class ReasoningEngineTests(unittest.TestCase):
         self.assertEqual(result.status, "supported")
         self.assertEqual(len(result.evidence), 1)
         self.assertEqual(result.evidence[0].evidence.source, "approved knowledge")
+        self.assertEqual(result.evidence[0].evidence.evidence_type, "provided")
+        self.assertTrue(any("matched" in step for step in result.reasoning_steps))
+        self.assertTrue(any("confidence" in step for step in result.reasoning_steps))
 
     def test_flags_conflicting_structured_values(self):
         evidence = [
@@ -29,6 +32,21 @@ class ReasoningEngineTests(unittest.TestCase):
         result = self.engine.analyze("What language does NOVA use?", evidence)
         self.assertEqual(result.status, "conflicting")
         self.assertEqual(len(result.conflicts), 1)
+
+    def test_reasoning_trace_marks_uncovered_question_terms(self):
+        result = self.engine.analyze(
+            "What is NOVA server region?",
+            [ReasoningEvidence("NOVA server uses a private instance", "memory store",
+                               evidence_type="memory")],
+        )
+        self.assertEqual(result.status, "supported")
+        self.assertTrue(any("without evidence matches" in step
+                            for step in result.reasoning_steps))
+        self.assertEqual(result.evidence[0].evidence.evidence_type, "memory")
+
+    def test_invalid_evidence_type_is_rejected(self):
+        with self.assertRaises(ValueError):
+            ReasoningEvidence("fact", "source", evidence_type="guess")
 
     def test_insufficient_evidence_is_explicit(self):
         result = self.engine.analyze("What is NOVA's current server region?", [])
