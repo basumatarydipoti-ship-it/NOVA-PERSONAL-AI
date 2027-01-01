@@ -227,6 +227,44 @@ class MemoryStore:
                 )
         return selected
 
+    def retrieve_many(self, queries: Iterable[str], *, limit: int = 5) -> list[MemoryMatch]:
+        """Rank memories across several related turns without duplicating results.
+
+        The first query is the current request; later queries provide conversational
+        context and receive a smaller contribution. Each memory is returned once.
+        """
+        if limit < 1:
+            raise ValueError("limit must be positive")
+        clean_queries = []
+        seen_queries = set()
+        for query in queries:
+            if not isinstance(query, str) or not query.strip():
+                continue
+            normalized = query.strip().casefold()
+            if normalized not in seen_queries and _terms(query):
+                clean_queries.append(query.strip())
+                seen_queries.add(normalized)
+        if not clean_queries:
+            return []
+
+        combined: dict[str, tuple[Memory, float, set[str]]] = {}
+        for index, query in enumerate(clean_queries):
+            weight = 1.0 if index == 0 else 0.55 / index
+            for match in self.retrieve(query, limit=max(limit * 3, limit)):
+                memory_id = match.memory.memory_id
+                if memory_id not in combined:
+                    combined[memory_id] = (match.memory, match.score * weight, set(match.matched_terms))
+                else:
+                    memory, score, terms = combined[memory_id]
+                    terms.update(match.matched_terms)
+                    combined[memory_id] = (memory, max(score, match.score * weight) + min(0.08, weight * 0.04), terms)
+        ranked = [
+            MemoryMatch(memory, round(min(score, 1.0), 4), tuple(sorted(terms)))
+            for memory, score, terms in combined.values()
+        ]
+        ranked.sort(key=lambda item: (item.score, item.memory.importance, item.memory.updated_at), reverse=True)
+        return ranked[:limit]
+
     def suggest_links(self, memory_id: str, *, minimum_overlap: int = 2, limit: int = 5) -> list[MemoryMatch]:
         source = self.get(memory_id)
         if source is None:
