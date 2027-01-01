@@ -141,6 +141,7 @@ class SemanticMemoryEncoder:
 
     def rank(self,query:str,candidates:Sequence[str],*,limit:int=5)->list[tuple[int,float]]:
         if limit<1: raise ValueError("limit must be positive")
+        if not self.is_trained: raise ValueError("semantic encoder must be trained before ranking")
         if any(not isinstance(candidate, str) or not candidate.strip() for candidate in candidates):
             raise ValueError("all candidates must be non-empty strings")
         if not candidates:
@@ -172,6 +173,7 @@ class SemanticMemoryEncoder:
     def load(cls,path:str|Path)->"SemanticMemoryEncoder":
         data=torch.load(path,map_location="cpu",weights_only=True)
         if not isinstance(data,dict) or data.get("format_version")!=cls.FORMAT_VERSION: raise ValueError("unsupported semantic checkpoint")
-        instance=cls(SemanticTrainingConfig(**data["config"])); instance.model.load_state_dict(data["state_dict"],strict=True); instance.model.eval(); instance.is_trained = bool(data.get("is_trained", False)); return instance
+        if not isinstance(data.get("is_trained"), bool): raise ValueError("semantic checkpoint trained-state flag is invalid")
+        instance=cls(SemanticTrainingConfig(**data["config"])); instance.model.load_state_dict(data["state_dict"],strict=True); instance.model.eval(); instance.is_trained = data["is_trained"]; return instance
 
 __all__=["SemanticPair","SemanticTrainingConfig","SemanticMemoryEncoder"]
