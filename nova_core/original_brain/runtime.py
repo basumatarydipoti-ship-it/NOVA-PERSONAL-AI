@@ -47,10 +47,10 @@ class CognitiveRuntime:
         self.knowledge_limit = knowledge_limit
         if memory_retrieval_mode not in {"associative", "semantic", "hybrid"}:
             raise ValueError("memory_retrieval_mode must be associative, semantic or hybrid")
-        if memory_retrieval_mode != "associative" and memory_store is None:
-            raise ValueError("semantic and hybrid retrieval require a memory_store")
         if memory_retrieval_mode != "associative" and semantic_encoder is None:
             raise ValueError("semantic and hybrid retrieval require a trained semantic encoder")
+        if memory_retrieval_mode != "associative" and memory_store is None:
+            raise ValueError("semantic and hybrid retrieval require a memory_store")
         if semantic_encoder is not None and not semantic_encoder.is_trained:
             raise ValueError("semantic_encoder must be trained")
         if semantic_index is not None and memory_retrieval_mode != "semantic":
