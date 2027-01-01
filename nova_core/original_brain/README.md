@@ -80,6 +80,16 @@ python -m nova_core.original_brain.cli train --data path/to/approved-training.js
 python -m nova_core.original_brain.cli evaluate --data path/to/held-out-evaluation.jsonl --checkpoint nova_core/original_brain/checkpoints/nova-small.pt
 ```
 
+## Dataset provenance
+
+Before a real corpus is used, validate its JSONL metadata:
+
+```bash
+python -m nova_core.original_brain.corpus path/to/corpus.jsonl
+```
+
+Each record must include text, explicit training approval, source title, HTTPS source URL, an allowed license label, HTTPS license URL, and a train/eval split. The validator checks metadata shape, duplicate text, and split presence; it does not independently prove that a source's license claim is accurate. Keep source attribution and verify license terms manually before adding material. The accepted labels are Public Domain, CC0-1.0, CC-BY-4.0 and CC-BY-SA-4.0.
+
 ## Important limitations
 
 This is an untrained starter model, not yet a useful conversational assistant. A byte tokenizer is inefficient, and a small randomly initialized Transformer will produce poor text until it has a sufficiently large, carefully curated dataset and substantial training. Synthetic smoke-test examples only prove that the training code runs; they do not create useful intelligence. No production model has been trained or deployed by adding these files.
