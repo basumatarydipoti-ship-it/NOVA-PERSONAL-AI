@@ -70,6 +70,23 @@ class CognitiveRuntimeTests(unittest.TestCase):
             self.assertEqual(result.retrieved_memories[0].memory.memory_id, saved.memory_id)
             self.assertTrue(any(item.source == "supplied_memory" for item in result.context.messages))
 
+    def test_runtime_returns_reasoning_assessment_from_retrieved_knowledge(self):
+        from .knowledge import KnowledgeStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = KnowledgeStore(Path(directory) / "knowledge.sqlite3")
+            fact = store.add_fact(
+                "NOVA", "supports languages", "Hindi and English",
+                source="founder-confirmed project record", confidence=0.95,
+            )
+            store.review(fact.fact_id, approve=True)
+            result = CognitiveRuntime(knowledge_store=store).process(
+                "Which languages does NOVA support?"
+            )
+            self.assertEqual(result.reasoning.status, "supported")
+            self.assertEqual(result.reasoning.evidence[0].evidence.source,
+                             "founder-confirmed project record")
+
     def test_runtime_without_store_stays_isolated(self):
         result = CognitiveRuntime().process("What is NOVA?")
         self.assertEqual(result.retrieved_memories, ())
