@@ -252,6 +252,20 @@ object NovaApiClient {
     }
 
 
+    fun verifyGoogleDriveBackup(): JSONObject {
+        val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
+        val request = Request.Builder()
+            .url("$BASE_URL/google/backup/verify")
+            .header("Authorization", "Bearer $token")
+            .get()
+            .build()
+        http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(errorDetail(body, "Google Drive verification failed (" + response.code + ")."))
+            return JSONObject(body)
+        }
+    }
+
     fun sendLiveCall(message: String, conversationId: String): String {
         val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
         val cleanMessage = message.trim()
