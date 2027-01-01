@@ -1,4 +1,4 @@
-"""Tests for the cognitive-to-neural response orchestration bridge."""
+""""Tests for the cognitive-to-neural response orchestration bridge."""
 import unittest
 
 from .assistant import CognitiveAssistant, format_cognitive_prompt
@@ -35,6 +35,18 @@ class CognitiveAssistantTests(unittest.TestCase):
         self.assertIn("[PROPOSED PLAN]", generator.prompt)
         self.assertEqual(generator.options["max_new_tokens"], 12)
 
+    def test_current_request_is_last_context_item_before_response(self):
+        result = CognitiveRuntime().process(
+            "Keep this exact request at the end",
+            history=[ContextMessage("assistant", "Older context must come first.")],
+            memories=["A relevant stored memory."],
+        )
+        prompt = format_cognitive_prompt(result)
+        self.assertLess(prompt.index("Older context must come first."), prompt.index("[CURRENT REQUEST]"))
+        self.assertTrue(
+            prompt.endswith("[CURRENT REQUEST]\\nKeep this exact request at the end\\n[RESPONSE]\\n")
+        )
+
     def test_prompt_contains_evidence_status_when_available(self):
         from .knowledge import KnowledgeStore
         import tempfile
@@ -52,6 +64,7 @@ class CognitiveAssistantTests(unittest.TestCase):
             prompt = format_cognitive_prompt(result)
             self.assertIn("[EVIDENCE STATUS]", prompt)
             self.assertIn("reviewed project record", prompt)
+            self.assertIn("Which languages does NOVA support?", prompt)
 
     def test_invalid_generator_is_rejected(self):
         with self.assertRaises(TypeError):
@@ -68,3 +81,4 @@ class CognitiveAssistantTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+"
