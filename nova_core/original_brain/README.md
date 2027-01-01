@@ -495,3 +495,37 @@ assert item.status == "pending"
 ```
 
 The allowlist is a network boundary, not a copyright or quality endorsement. Review the original page and its exact licence before approving the resulting record.
+
+## Learning source catalogue
+
+- source_catalogue.py provides a local SQLite directory for candidate Hindi/English learning sources, tagged by language and curriculum stage.
+- Entries begin as candidates. The catalogue does not assert that a website or every page on it is openly licensed.
+- Approval requires a human to inspect the exact source and licence terms and record an accepted licence label plus its HTTPS licence URL.
+- Only approved entries contribute exact hostnames through approved_hosts(); candidate and rejected entries cannot expand the acquisition allowlist.
+- Catalogue approval is only a source-level review. Each acquired passage still enters the separate material-curation inbox as pending and needs its own review and train/eval split.
+- No source is automatically scraped, downloaded, approved or used for training.
+
+Example:
+
+```python
+from nova_core.original_brain.source_catalogue import SourceCatalogue
+
+sources = SourceCatalogue("data/nova-sources.sqlite3")
+candidate = sources.add_candidate(
+    "Reviewed learning library",
+    "https://example.org/",
+    languages=("en", "hi"),
+    stages=("language", "knowledge"),
+)
+# After manually checking the exact source and its licence:
+sources.review(
+    candidate.source_id,
+    approve=True,
+    license_name="CC-BY-4.0",
+    license_url="https://creativecommons.org/licenses/by/4.0/",
+    note="Checked the source page and applicable licence terms.",
+)
+approved_hosts = sources.approved_hosts()
+```
+
+The catalogue is an organised review queue, not a pre-verified list of educational websites. A domain-level approval does not prove that every page on that domain has the same licence.
