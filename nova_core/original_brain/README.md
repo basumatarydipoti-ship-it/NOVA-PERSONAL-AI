@@ -156,6 +156,15 @@ depends on the coverage and accuracy of the stored memory corpus.
 - semantic_memory.py trains its local projection over these richer features. This is still a lightweight lexical/subword model, not a pretrained language model or proof of deep semantic understanding.
 - Feature extraction is deterministic and local; no external model/API is used.
 
+## Semantic feature diagnostics and hard-negative review
+
+- semantic_features.py now supports ordered word n-grams, local skip-grams, short-range negation features, character n-grams, and Unicode script markers.
+- Corpus-fitted smooth IDF weights can down-weight common features. The caller supplies the fitting texts explicitly; no hidden corpus collection occurs.
+- Feature-overlap explanations and hash-collision reports expose what the lightweight representation is matching and where hashing may collide.
+- semantic_mining.py proposes hard negatives from a trained experimental encoder, skips self-matches and caller-declared known positives, and ranks deterministically.
+- Every mined pair is unapproved and requires a separate human review. Mining never writes to the dataset, approves records, trains a model, or changes the live assistant.
+- These are feature-based retrieval improvements, not a claim of full semantic understanding.
+
 ## Dataset provenance
 
 Before a real corpus is used, validate its JSONL metadata and inspect its size/script balance:
