@@ -15,7 +15,7 @@ from typing import Iterable
 from uuid import uuid4
 
 
-_WORDS = re.compile(r"[\\w']+", re.UNICODE)
+_WORDS = re.compile(r"[\w']+", re.UNICODE)
 
 
 def _now() -> str:
