@@ -41,6 +41,52 @@ class SourceCandidate:
     review_note: str
 
 
+REFERENCE_SOURCES = (
+    {
+        "name": "National Digital Library of India",
+        "homepage_url": "https://ndl.iitkgp.ac.in/",
+        "languages": ("hi", "en", "mixed"),
+        "stages": ("language", "knowledge", "instructions", "reasoning"),
+        "description": "Searchable Indian learning-resource catalogue. Individual item rights vary; inspect each record's rights metadata.",
+    },
+    {
+        "name": "CLIx Open Educational Resources",
+        "homepage_url": "https://clixoer.tiss.edu/",
+        "languages": ("hi", "en", "mixed"),
+        "stages": ("language", "conversation", "knowledge", "instructions"),
+        "description": "Reported English and Hindi school learning resources; verify the current resource page and exact licence before reuse.",
+    },
+    {
+        "name": "OpenStax",
+        "homepage_url": "https://openstax.org/",
+        "languages": ("en",),
+        "stages": ("knowledge", "reasoning"),
+        "description": "Peer-reviewed open textbooks. Check the licence and attribution terms on each specific book.",
+    },
+    {
+        "name": "OER Commons",
+        "homepage_url": "https://www.oercommons.org/",
+        "languages": ("hi", "en", "mixed"),
+        "stages": ("language", "conversation", "knowledge", "instructions", "reasoning"),
+        "description": "Searchable OER discovery library with mixed rights; inspect each resource's licence individually.",
+    },
+)
+
+
+def seed_reference_sources(catalogue: "SourceCatalogue") -> int:
+    """Add starter discovery leads as candidates only; never pre-approve licences."""
+    added = 0
+    for source in REFERENCE_SOURCES:
+        try:
+            catalogue.add_candidate(**source)
+        except ValueError as exc:
+            if "already in the catalogue" not in str(exc):
+                raise
+        else:
+            added += 1
+    return added
+
+
 class SourceCatalogue:
     """SQLite source directory; approval requires an explicit licence review."""
 
@@ -185,4 +231,4 @@ class SourceCatalogue:
         )
 
 
-__all__ = ["SourceCandidate", "SourceCatalogue"]
+__all__ = ["REFERENCE_SOURCES", "SourceCandidate", "SourceCatalogue", "seed_reference_sources"]
