@@ -81,6 +81,16 @@ class MaterialCurationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "credential-like"):
             self.add("This is a long record containing api_key = abcdefghijklmnop.")
 
+    def test_one_source_cannot_leak_across_train_and_eval(self):
+        first = self.add()
+        second = self.add(
+            text="A separate passage from the exact same source document.",
+        )
+        self.queue.review(first.material_id, approve=True, split="train")
+        with self.assertRaisesRegex(ValueError, "cannot be assigned to both"):
+            self.queue.review(second.material_id, approve=True, split="eval")
+        self.assertEqual(self.queue.get(second.material_id).status, "pending")
+
     def test_only_pending_items_can_be_reviewed_once(self):
         item = self.add()
         self.queue.review(item.material_id, approve=False)
