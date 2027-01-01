@@ -48,6 +48,13 @@ class TrainingPipelineTests(unittest.TestCase):
             )
             self.assertTrue((root / "nova.pt").is_file())
             self.assertGreater(result["evaluation"]["tokens"], 0)
+            self.assertGreater(result["training"]["supervised_tokens"], 0)
+            self.assertGreater(result["training"]["parameters"], 0)
+            self.assertEqual(len(result["training"]["epoch_losses"]), 1)
+            self.assertAlmostEqual(
+                result["training"]["final_loss"],
+                result["training"]["epoch_losses"][-1],
+            )
             self.assertIsNotNone(result["registered_model"]["model_id"])
             self.assertFalse(result["promoted"])
 
