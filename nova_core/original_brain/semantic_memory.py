@@ -7,7 +7,7 @@ from typing import Iterable, Sequence
 import torch
 from torch import nn
 from torch.nn import functional as F
-from .memory import _unicode_tokens
+from .semantic_features import hashed_feature_vector
 
 @dataclass(frozen=True)
 class SemanticPair:
@@ -51,15 +51,7 @@ class SemanticTrainingConfig:
         if not math.isfinite(self.validation_min_delta) or self.validation_min_delta<0: raise ValueError("validation_min_delta must be finite and non-negative")
 
 def _features(text: str, size: int) -> torch.Tensor:
-    normalized=" ".join(text.casefold().split())
-    pieces=set(_unicode_tokens(normalized))
-    padded=f"^{normalized}$"
-    pieces.update(padded[i:i+n] for n in (2,3,4) for i in range(max(0,len(padded)-n+1)))
-    vector=torch.zeros(size,dtype=torch.float32)
-    for piece in pieces:
-        value=int.from_bytes(hashlib.blake2b(piece.encode("utf-8"),digest_size=8).digest(),"little")
-        vector[value%size] += 1.0 if (value>>8)&1 else -1.0
-    return F.normalize(vector,dim=0) if torch.linalg.vector_norm(vector)>0 else vector
+    return hashed_feature_vector(text, size)
 
 class _Encoder(nn.Module):
     def __init__(self, input_dim:int, embedding_dim:int):
