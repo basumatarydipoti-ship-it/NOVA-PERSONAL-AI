@@ -93,10 +93,58 @@ class MemoryStoreTests(unittest.TestCase):
         third = self.store.add("Evaluation checklist and benchmark results.", importance=3)
         self.store.link(first.memory_id, second.memory_id)
         self.store.link(second.memory_id, third.memory_id)
-        matches = self.store.retrieve_associated(["NOVA neural architecture"], limit=5)
+        matches = self.store.retrieve_associated(["NOVA neural architecture"], limit=5, max_depth=1)
         ids = [item.memory.memory_id for item in matches]
         self.assertIn(second.memory_id, ids)
         self.assertNotIn(third.memory_id, ids)
+
+
+    def test_associative_recall_traverses_two_hops_with_decay(self):
+        first = self.store.add("NOVA neural architecture.", importance=5)
+        second = self.store.add("Training pipeline details.", importance=4)
+        third = self.store.add("Evaluation benchmark results.", importance=3)
+        self.store.link(first.memory_id, second.memory_id, relation="training")
+        self.store.link(second.memory_id, third.memory_id, relation="evaluation")
+        matches = self.store.retrieve_associated(
+            ["NOVA neural architecture"], limit=5, max_depth=2
+        )
+        by_id = {item.memory.memory_id: item for item in matches}
+        self.assertIn(third.memory_id, by_id)
+        self.assertIn("depth:2", by_id[third.memory_id].matched_terms)
+        self.assertLess(by_id[third.memory_id].score, by_id[second.memory_id].score)
+
+    def test_associative_recall_handles_cycles_without_duplicates(self):
+        first = self.store.add("NOVA neural architecture.", importance=5)
+        second = self.store.add("Training pipeline details.", importance=4)
+        third = self.store.add("Evaluation benchmark results.", importance=3)
+        self.store.link(first.memory_id, second.memory_id)
+        self.store.link(second.memory_id, third.memory_id)
+        self.store.link(third.memory_id, first.memory_id)
+        matches = self.store.retrieve_associated(
+            ["NOVA neural architecture"], limit=10, max_depth=5
+        )
+        ids = [item.memory.memory_id for item in matches]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(set(ids), {first.memory_id, second.memory_id, third.memory_id})
+
+    def test_associative_recall_respects_expansion_budget(self):
+        seed = self.store.add("NOVA neural architecture.", importance=5)
+        linked = [
+            self.store.add(f"Related memory item {index} details.", importance=3)
+            for index in range(5)
+        ]
+        for item in linked:
+            self.store.link(seed.memory_id, item.memory_id)
+        matches = self.store.retrieve_associated(
+            ["NOVA neural architecture"], limit=10, max_depth=2, max_expansions=1
+        )
+        self.assertLessEqual(len(matches), 2)
+
+    def test_associative_recall_validates_traversal_bounds(self):
+        with self.assertRaises(ValueError):
+            self.store.retrieve_associated(["NOVA"], max_depth=-1)
+        with self.assertRaises(ValueError):
+            self.store.retrieve_associated(["NOVA"], max_expansions=0)
 
     def test_associative_recall_validates_weight(self):
         with self.assertRaises(ValueError):
