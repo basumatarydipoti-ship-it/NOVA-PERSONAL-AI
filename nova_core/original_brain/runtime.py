@@ -77,6 +77,7 @@ class CognitiveRuntime:
                 content=match.memory.content,
                 source=f"memory:{match.memory.category}",
                 confidence=min(1.0, max(0.0, match.score)),
+                evidence_type="memory",
             )
             for match in retrieved
         ]
@@ -88,6 +89,7 @@ class CognitiveRuntime:
                 subject=match.fact.subject,
                 predicate=match.fact.predicate,
                 object=match.fact.object,
+                evidence_type="knowledge",
             )
             for match in knowledge
         )
