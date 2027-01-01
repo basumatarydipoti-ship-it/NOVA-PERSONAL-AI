@@ -5,6 +5,7 @@ components have been implemented, tested, and deliberately integrated.
 """
 
 from .config import BrainConfig
+from .memory import Memory, MemoryLink, MemoryMatch, MemoryStore
 from .context import AssembledContext, ContextMessage, assemble_context
 from .intent import Intent, IntentResult, classify_intent
 from .planner import CognitivePlan, create_plan
@@ -15,6 +16,10 @@ from .learning_policy import LearningDecision, assess_training_candidate
 
 __all__ = [
     "BrainConfig",
+    "Memory",
+    "MemoryLink",
+    "MemoryMatch",
+    "MemoryStore",
     "AssembledContext",
     "ContextMessage",
     "assemble_context",
