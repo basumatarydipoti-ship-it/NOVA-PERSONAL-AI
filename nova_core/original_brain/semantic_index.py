@@ -26,7 +26,7 @@ class SemanticMemoryIndex:
     def _fingerprint(encoder:SemanticMemoryEncoder)->str:
         digest=hashlib.sha256(repr(encoder.config).encode())
         for name,tensor in sorted(encoder.model.state_dict().items()):
-            digest.update(name.encode()); digest.update(bytes(tensor.detach().cpu().contiguous().view(torch.uint8).tolist()))
+            digest.update(name.encode()); digest.update(bytes(tensor.detach().cpu().contiguous().view(torch.uint8).reshape(-1).tolist()))
         return digest.hexdigest()
 
     @classmethod
