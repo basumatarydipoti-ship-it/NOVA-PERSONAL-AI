@@ -353,6 +353,18 @@ def initialize_database():
         )
         connection.execute(
             text(
+                "ALTER TABLE nova_runtime_state "
+                "ADD COLUMN IF NOT EXISTS previous_event VARCHAR(40)"
+            )
+        )
+        connection.execute(
+            text(
+                "ALTER TABLE nova_runtime_state "
+                "ADD COLUMN IF NOT EXISTS process_session_changed BOOLEAN NOT NULL DEFAULT FALSE"
+            )
+        )
+        connection.execute(
+            text(
                 "ALTER TABLE nova_messages "
                 "ADD COLUMN IF NOT EXISTS conversation_id "
                 "VARCHAR(100) NOT NULL DEFAULT 'legacy'"
