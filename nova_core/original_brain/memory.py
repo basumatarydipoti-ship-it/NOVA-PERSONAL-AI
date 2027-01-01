@@ -265,6 +265,45 @@ class MemoryStore:
         ranked.sort(key=lambda item: (item.score, item.memory.importance, item.memory.updated_at), reverse=True)
         return ranked[:limit]
 
+    def retrieve_associated(
+        self, queries: Iterable[str], *, limit: int = 8,
+        association_weight: float = 0.65,
+    ) -> list[MemoryMatch]:
+        """Retrieve query matches plus their directly linked active memories.
+
+        Linked memories receive a discounted score from the strongest matching
+        seed. Expansion is one hop only, preventing unbounded graph traversal.
+        """
+        if limit < 1:
+            raise ValueError("limit must be positive")
+        if not 0.0 <= association_weight <= 1.0:
+            raise ValueError("association_weight must be between zero and one")
+        seeds = self.retrieve_many(queries, limit=limit)
+        if not seeds or association_weight == 0:
+            return seeds[:limit]
+
+        active = {item.memory_id: item for item in self.list()}
+        combined = {item.memory.memory_id: item for item in seeds}
+        for seed in seeds:
+            for link in self.links(seed.memory.memory_id):
+                related_id = (
+                    link.target_id if link.source_id == seed.memory.memory_id
+                    else link.source_id
+                )
+                related = active.get(related_id)
+                if related is None or related_id in combined:
+                    continue
+                score = round(seed.score * association_weight, 4)
+                combined[related_id] = MemoryMatch(
+                    related, score, (f"linked:{link.relation}",)
+                )
+        ranked = list(combined.values())
+        ranked.sort(
+            key=lambda item: (item.score, item.memory.importance, item.memory.updated_at),
+            reverse=True,
+        )
+        return ranked[:limit]
+
     def suggest_links(self, memory_id: str, *, minimum_overlap: int = 2, limit: int = 5) -> list[MemoryMatch]:
         source = self.get(memory_id)
         if source is None:
