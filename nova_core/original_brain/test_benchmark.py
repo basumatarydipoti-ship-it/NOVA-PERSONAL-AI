@@ -1,4 +1,4 @@
-"""Tests for NOVA's reference-based benchmark harness."""
+""""Tests for NOVA's reference-based benchmark harness."""
 import json
 import tempfile
 import unittest
@@ -24,7 +24,7 @@ class BenchmarkTests(unittest.TestCase):
 
     def write_cases(self, rows):
         path = self.root / "benchmark.jsonl"
-        path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+        path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in rows), encoding="utf-8")
         return path
 
     def valid_case(self):
@@ -56,10 +56,12 @@ class BenchmarkTests(unittest.TestCase):
     def test_runner_returns_summary_and_per_case_review_data(self):
         report = run_benchmark(self.checkpoint, self.write_cases([self.valid_case()]), max_new_tokens=2)
         self.assertEqual(report["summary"]["cases"], 1)
-        self.assertIn("exact_match_rate", report["summary"])\n        self.assertIn("en", report["by_language"])
+        self.assertIn("exact_match_rate", report["summary"])
+        self.assertIn("en", report["by_language"])
         self.assertEqual(len(report["results"]), 1)
         self.assertIn("Human review is required", report["interpretation"])
 
 
 if __name__ == "__main__":
     unittest.main()
+"
