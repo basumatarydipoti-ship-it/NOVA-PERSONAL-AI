@@ -1,0 +1,70 @@
+"""Tests for persistent memory storage, retrieval, correction and links."""
+import tempfile
+import unittest
+from pathlib import Path
+
+from .memory import MemoryStore
+
+
+class MemoryStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.db_path = Path(self.temp.name) / "nova-memory.sqlite3"
+        self.store = MemoryStore(self.db_path)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_memory_persists_across_store_instances(self):
+        saved = self.store.add("NOVA uses Hindi and English.", category="identity", importance=5)
+        reopened = MemoryStore(self.db_path)
+        loaded = reopened.get(saved.memory_id)
+        self.assertIsNotNone(loaded)
+        self.assertEqual(loaded.content, saved.content)
+
+    def test_retrieval_ranks_relevant_important_memory(self):
+        relevant = self.store.add("Solar farm project targets five megawatts.", importance=5, tags=["solar"])
+        self.store.add("Favourite music is classical piano.", importance=1)
+        matches = self.store.retrieve("solar farm capacity")
+        self.assertEqual(matches[0].memory.memory_id, relevant.memory_id)
+        self.assertIn("solar", matches[0].matched_terms)
+
+    def test_correction_updates_content_and_tags(self):
+        saved = self.store.add("NOVA supports English only.", tags=["language"])
+        corrected = self.store.correct(
+            saved.memory_id, "NOVA supports Hindi and English.",
+            category="product", importance=5, tags=["language", "hindi"],
+        )
+        self.assertEqual(corrected.content, "NOVA supports Hindi and English.")
+        self.assertEqual(corrected.importance, 5)
+        self.assertEqual(corrected.tags, ("hindi", "language"))
+        self.assertGreater(corrected.updated_at, saved.updated_at)
+
+    def test_archive_hides_memory_from_default_retrieval(self):
+        saved = self.store.add("Old project detail.")
+        self.store.archive(saved.memory_id)
+        self.assertEqual(self.store.retrieve("project detail"), [])
+        self.assertEqual(self.store.list(include_archived=True)[0].status, "archived")
+
+    def test_related_memory_suggestions_and_explicit_links(self):
+        first = self.store.add("NOVA neural model training pipeline", tags=["nova", "training"])
+        second = self.store.add("NOVA training dataset evaluation", tags=["nova", "training"])
+        unrelated = self.store.add("Garden plants and watering schedule")
+        suggestions = self.store.suggest_links(first.memory_id, minimum_overlap=2)
+        self.assertEqual(suggestions[0].memory.memory_id, second.memory_id)
+        self.assertNotIn(unrelated.memory_id, [item.memory.memory_id for item in suggestions])
+        link = self.store.link(first.memory_id, second.memory_id, relation="supports")
+        self.assertEqual(link.relation, "supports")
+        self.assertEqual(len(self.store.links(first.memory_id)), 1)
+
+    def test_invalid_inputs_are_rejected(self):
+        with self.assertRaises(ValueError):
+            self.store.add(" ", importance=3)
+        with self.assertRaises(ValueError):
+            self.store.add("fact", importance=6)
+        with self.assertRaises(ValueError):
+            self.store.retrieve("   ")
+
+
+if __name__ == "__main__":
+    unittest.main()
