@@ -5,6 +5,7 @@ import com.nova.screencontrol.NovaApiClient
 import android.content.Intent
 import android.media.MediaPlayer
 import android.os.Handler
+import android.os.ParcelFileDescriptor
 import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -67,6 +68,7 @@ fun NativeVoiceScreen(authenticated: Boolean) {
     var chatId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    var fishPipeRead by remember { mutableStateOf<ParcelFileDescriptor?>(null) }
     var speechReady by remember { mutableStateOf(false) }
     var speechError by remember { mutableStateOf(false) }
     val speechEngine = remember(context) {
@@ -111,14 +113,19 @@ fun NativeVoiceScreen(authenticated: Boolean) {
         }
     }
 
-    fun playFishAudio(bytes: ByteArray) {
+    fun playFishAudioStream(answer: String) {
         try {
             player?.release()
-            val audioFile = File(context.cacheDir, "nova-fish-" + System.currentTimeMillis() + ".mp3")
-            audioFile.writeBytes(bytes)
+            try { fishPipeRead?.close() } catch (_: Exception) {}
+            fishPipeRead = null
+            fishPipeRead?.close()
+            val pipe = ParcelFileDescriptor.createPipe()
+            val readEnd = pipe[0]
+            val writeEnd = pipe[1]
+            fishPipeRead = readEnd
             val nextPlayer = MediaPlayer()
             player = nextPlayer
-            nextPlayer.setDataSource(audioFile.absolutePath)
+            nextPlayer.setDataSource(readEnd.fileDescriptor)
             nextPlayer.setOnPreparedListener {
                 status = "NOVA is speaking with your Fish Audio voice…"
                 it.start()
@@ -126,22 +133,44 @@ fun NativeVoiceScreen(authenticated: Boolean) {
             nextPlayer.setOnCompletionListener {
                 it.release()
                 if (player === it) player = null
-                audioFile.delete()
+                try { fishPipeRead?.close() } catch (_: Exception) {}
+                fishPipeRead = null
                 working = false
                 status = if (liveCall) "Live Call ready for your next turn." else "Ready"
             }
             nextPlayer.setOnErrorListener { media, _, _ ->
                 media.release()
                 if (player === media) player = null
-                audioFile.delete()
+                try { fishPipeRead?.close() } catch (_: Exception) {}
+                fishPipeRead = null
                 working = false
-                status = "Fish Audio playback failed."
+                status = "Fish Audio playback failed; using emergency device voice…"
+                speakAndroidFallback(answer)
                 true
             }
+            Thread {
+                try {
+                    NovaApiClient.streamSpeech(
+                        answer,
+                        ParcelFileDescriptor.AutoCloseOutputStream(writeEnd)
+                    )
+                } catch (error: Exception) {
+                    mainHandler.post {
+                        if (player === nextPlayer) {
+                            nextPlayer.release()
+                            player = null
+                            try { fishPipeRead?.close() } catch (_: Exception) {}
+                            fishPipeRead = null
+                            speakAndroidFallback(answer)
+                        }
+                    }
+                }
+            }.start()
             nextPlayer.prepareAsync()
         } catch (error: Exception) {
             working = false
-            status = error.message ?: "Could not play Fish Audio."
+            status = error.message ?: "Could not start Fish Audio streaming."
+            speakAndroidFallback(answer)
         }
     }
 
@@ -186,8 +215,7 @@ fun NativeVoiceScreen(authenticated: Boolean) {
                     status = "Generating your original Fish Audio voice…"
                 }
                 try {
-                    val audio = NovaApiClient.synthesizeSpeech(answer)
-                    mainHandler.post { playFishAudio(audio) }
+                    mainHandler.post { playFishAudioStream(answer) }
                 } catch (fishError: Exception) {
                     mainHandler.post { speakAndroidFallback(answer) }
                 }
