@@ -35,17 +35,20 @@ class SemanticTrainingConfig:
     max_grad_norm: float = 1.0
     early_stopping_patience: int = 0
     min_delta: float = 1e-5
+    validation_patience: int = 0
+    validation_min_delta: float = 1e-5
     def __post_init__(self):
-        integer_values = (self.input_dim, self.embedding_dim, self.epochs, self.seed, self.batch_size, self.early_stopping_patience)
+        integer_values = (self.input_dim, self.embedding_dim, self.epochs, self.seed, self.batch_size, self.early_stopping_patience, self.validation_patience)
         if any(not isinstance(value, int) or isinstance(value, bool) for value in integer_values):
             raise ValueError("semantic dimensions, epochs, seed and batch settings must be integers")
-        if min(self.input_dim,self.embedding_dim,self.epochs,self.batch_size)<1 or self.embedding_dim>self.input_dim or self.early_stopping_patience<0:
+        if min(self.input_dim,self.embedding_dim,self.epochs,self.batch_size)<1 or self.embedding_dim>self.input_dim or self.early_stopping_patience<0 or self.validation_patience<0:
             raise ValueError("invalid encoder dimensions, epochs or batch settings")
         if not math.isfinite(self.learning_rate) or self.learning_rate<=0: raise ValueError("learning_rate must be finite and positive")
         if not math.isfinite(self.margin) or not 0<=self.margin<=2: raise ValueError("margin must be between zero and two")
         if not math.isfinite(self.weight_decay) or self.weight_decay<0: raise ValueError("weight_decay must be finite and non-negative")
         if not math.isfinite(self.max_grad_norm) or self.max_grad_norm<=0: raise ValueError("max_grad_norm must be finite and positive")
         if not math.isfinite(self.min_delta) or self.min_delta<0: raise ValueError("min_delta must be finite and non-negative")
+        if not math.isfinite(self.validation_min_delta) or self.validation_min_delta<0: raise ValueError("validation_min_delta must be finite and non-negative")
 
 def _features(text: str, size: int) -> torch.Tensor:
     normalized=" ".join(text.casefold().split())
@@ -77,11 +80,17 @@ class SemanticMemoryEncoder:
         with torch.no_grad(): return self.model(_features(text,self.config.input_dim).unsqueeze(0))[0]
     def similarity(self,left:str,right:str)->float:
         return float(F.cosine_similarity(self.encode(left),self.encode(right),dim=0))
-    def fit(self,pairs:Iterable[SemanticPair])->list[float]:
+    def fit(self,pairs:Iterable[SemanticPair],*,validation_pairs:Iterable[SemanticPair]|None=None)->list[float]:
         rows=list(pairs)
+        validation=list(validation_pairs) if validation_pairs is not None else []
         if any(not isinstance(p,SemanticPair) for p in rows): raise TypeError("pairs must be SemanticPair records")
         if any(not p.approved for p in rows): raise ValueError("unapproved semantic pairs cannot be trained")
         if not any(p.related for p in rows) or not any(not p.related for p in rows): raise ValueError("positive and negative pairs are both required")
+        if any(not isinstance(p,SemanticPair) or not p.approved for p in validation): raise ValueError("validation pairs must be approved SemanticPair records")
+        if validation and (not any(p.related for p in validation) or not any(not p.related for p in validation)): raise ValueError("validation pairs must contain positive and negative examples")
+        train_texts={" ".join(value.casefold().split()) for p in rows for value in (p.left,p.right)}
+        validation_texts={" ".join(value.casefold().split()) for p in validation for value in (p.left,p.right)}
+        if train_texts & validation_texts: raise ValueError("training and validation text overlap")
         # Isolate deterministic initialization and shuffling from the caller's
         # global PyTorch random stream, and keep the old model until success.
         with torch.random.fork_rng(devices=[]):
@@ -90,9 +99,12 @@ class SemanticMemoryEncoder:
             left=torch.stack([_features(p.left,self.config.input_dim) for p in rows])
             right=torch.stack([_features(p.right,self.config.input_dim) for p in rows])
             labels=torch.tensor([1.0 if p.related else -1.0 for p in rows])
+            val_left=torch.stack([_features(p.left,self.config.input_dim) for p in validation]) if validation else None
+            val_right=torch.stack([_features(p.right,self.config.input_dim) for p in validation]) if validation else None
+            val_labels=torch.tensor([1.0 if p.related else -1.0 for p in validation]) if validation else None
             optimizer=torch.optim.AdamW(candidate.parameters(),lr=self.config.learning_rate,weight_decay=self.config.weight_decay)
             generator=torch.Generator(device="cpu").manual_seed(self.config.seed)
-            history=[]; best_loss=float("inf"); best_state=None; stale_epochs=0
+            history=[]; validation_history=[]; best_loss=float("inf"); best_state=None; stale_epochs=0; validation_best=float("inf"); validation_stale=0
             candidate.train()
             for _ in range(self.config.epochs):
                 permutation=torch.randperm(len(rows),generator=generator)
@@ -100,7 +112,10 @@ class SemanticMemoryEncoder:
                 for offset in range(0,len(rows),self.config.batch_size):
                     indices=permutation[offset:offset+self.config.batch_size]
                     optimizer.zero_grad(set_to_none=True)
-                    loss=F.cosine_embedding_loss(candidate(left[indices]),candidate(right[indices]),labels[indices],margin=self.config.margin)
+                    batch_left=candidate(left[indices]); batch_right=candidate(right[indices]); batch_labels=labels[indices]
+                    per_pair=F.cosine_embedding_loss(batch_left,batch_right,batch_labels,margin=self.config.margin,reduction="none")
+                    class_losses=[per_pair[batch_labels==label].mean() for label in (1.0,-1.0) if bool((batch_labels==label).any())]
+                    loss=torch.stack(class_losses).mean()
                     if not torch.isfinite(loss): raise RuntimeError("non-finite semantic loss")
                     loss.backward()
                     torch.nn.utils.clip_grad_norm_(candidate.parameters(),self.config.max_grad_norm)
@@ -110,11 +125,25 @@ class SemanticMemoryEncoder:
                     total_loss += float(loss.detach()) * len(indices)
                 epoch_loss=total_loss/len(rows)
                 history.append(epoch_loss)
-                if best_loss-epoch_loss>self.config.min_delta:
-                    best_loss=epoch_loss; best_state=copy.deepcopy(candidate.state_dict()); stale_epochs=0
+                validation_loss=None
+                if validation:
+                    candidate.eval()
+                    with torch.no_grad():
+                        validation_loss=float(F.cosine_embedding_loss(candidate(val_left),candidate(val_right),val_labels,margin=self.config.margin))
+                    candidate.train(); validation_history.append(validation_loss)
+                    if validation_best-validation_loss>self.config.validation_min_delta:
+                        validation_best=validation_loss; validation_stale=0
+                    else:
+                        validation_stale+=1
+                selection_loss=validation_loss if validation_loss is not None else epoch_loss
+                improvement=self.config.validation_min_delta if validation_loss is not None else self.config.min_delta
+                if best_loss-selection_loss>improvement:
+                    best_loss=selection_loss; best_state=copy.deepcopy(candidate.state_dict()); stale_epochs=0
                 else:
                     stale_epochs += 1
                 if self.config.early_stopping_patience and stale_epochs>=self.config.early_stopping_patience:
+                    break
+                if validation and self.config.validation_patience and validation_stale>=self.config.validation_patience:
                     break
             if best_state is not None:
                 candidate.load_state_dict(best_state,strict=True)
@@ -124,6 +153,9 @@ class SemanticMemoryEncoder:
         self.last_training_report={
             "training_pairs":len(rows),"epochs_completed":len(history),
             "batch_size":self.config.batch_size,"best_loss":best_loss,
+            "positive_pairs":sum(p.related for p in rows),"negative_pairs":sum(not p.related for p in rows),
+            "validation_pairs":len(validation),"validation_losses":validation_history,
+            "selection_metric":"validation_loss" if validation else "training_loss",
             "early_stopped":len(history)<self.config.epochs,
         }
         return history
