@@ -291,6 +291,77 @@ class MemoryStore:
                 )
         return selected
 
+    def retrieve_semantic(
+        self, query: str, encoder, *, limit: int = 5,
+        minimum_score: float = -1.0,
+    ) -> list[MemoryMatch]:
+        """Rank active memories with an explicitly trained semantic encoder."""
+        from .semantic_memory import SemanticMemoryEncoder
+        if not isinstance(encoder, SemanticMemoryEncoder):
+            raise TypeError("encoder must be a SemanticMemoryEncoder")
+        if not encoder.is_trained:
+            raise ValueError("semantic encoder must be trained before retrieval")
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("query must be non-empty")
+        if limit < 1 or not math.isfinite(minimum_score) or not -1.0 <= minimum_score <= 1.0:
+            raise ValueError("invalid limit or minimum_score")
+        memories = self.list()
+        if not memories:
+            return []
+        ranked = encoder.rank(
+            query,
+            [item.content + " " + " ".join(item.tags) for item in memories],
+            limit=min(limit, len(memories)),
+        )
+        results = [
+            MemoryMatch(memories[index], round(score, 4), ("semantic:encoder",))
+            for index, score in ranked if score >= minimum_score
+        ]
+        if results:
+            with self._connect() as db:
+                db.executemany(
+                    "UPDATE memories SET access_count=access_count+1 WHERE memory_id=?",
+                    [(item.memory.memory_id,) for item in results],
+                )
+        return results
+
+    def retrieve_hybrid(
+        self, query: str, encoder, *, limit: int = 5,
+        lexical_weight: float = 0.5, semantic_weight: float = 0.5,
+    ) -> list[MemoryMatch]:
+        """Blend BM25 and trained semantic scores with visible provenance."""
+        if not math.isfinite(lexical_weight) or not math.isfinite(semantic_weight):
+            raise ValueError("retrieval weights must be finite")
+        if lexical_weight < 0 or semantic_weight < 0 or lexical_weight + semantic_weight <= 0:
+            raise ValueError("retrieval weights must be non-negative and not both zero")
+        if limit < 1:
+            raise ValueError("limit must be positive")
+        total = lexical_weight + semantic_weight
+        lw, sw = lexical_weight / total, semantic_weight / total
+        lexical = {m.memory.memory_id: m for m in self.retrieve(query, limit=max(limit * 3, limit))}
+        semantic = {m.memory.memory_id: m for m in self.retrieve_semantic(
+            query, encoder, limit=max(limit * 3, limit)
+        )}
+        combined = {}
+        for memory_id in lexical.keys() | semantic.keys():
+            left, right = lexical.get(memory_id), semantic.get(memory_id)
+            memory = left.memory if left is not None else right.memory
+            lexical_score = left.score if left is not None else 0.0
+            semantic_score = ((right.score + 1.0) / 2.0) if right is not None else 0.0
+            terms = set(left.matched_terms if left is not None else ())
+            if right is not None:
+                terms.update(right.matched_terms)
+            combined[memory_id] = MemoryMatch(
+                memory, round(lw * lexical_score + sw * semantic_score, 4),
+                tuple(sorted(terms)),
+            )
+        ranked = sorted(
+            combined.values(),
+            key=lambda item: (item.score, item.memory.importance, item.memory.updated_at),
+            reverse=True,
+        )
+        return ranked[:limit]
+
     def retrieve_many(self, queries: Iterable[str], *, limit: int = 5) -> list[MemoryMatch]:
         """Rank memories across several related turns without duplicating results.
 
