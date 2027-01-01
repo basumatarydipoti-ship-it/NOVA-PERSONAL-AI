@@ -4,9 +4,7 @@ import android.Manifest
 import com.nova.screencontrol.NovaApiClient
 import com.nova.screencontrol.NovaWakeWordService
 import android.content.Intent
-import android.media.MediaPlayer
 import android.os.Handler
-import android.os.ParcelFileDescriptor
 import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -68,8 +66,6 @@ fun NativeVoiceScreen(authenticated: Boolean) {
     var callId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var chatId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
-    var player by remember { mutableStateOf<MediaPlayer?>(null) }
-    var fishPipeRead by remember { mutableStateOf<ParcelFileDescriptor?>(null) }
     var speechReady by remember { mutableStateOf(false) }
     var speechError by remember { mutableStateOf(false) }
     var wakeWordActive by remember { mutableStateOf(context.getSharedPreferences("nova_wake_word", android.content.Context.MODE_PRIVATE).getBoolean("enabled", false)) }
@@ -115,10 +111,10 @@ fun NativeVoiceScreen(authenticated: Boolean) {
         }
     }
 
-    fun speakAndroidFallback(answer: String) {
+    fun speakOnDevice(answer: String) {
         if (!speechReady) {
             working = false
-            status = "Fish Audio is unavailable and Android fallback is not ready."
+            status = "On-device speech is not ready."
             return
         }
         val requestedLocale = Locale.forLanguageTag(language)
@@ -126,75 +122,14 @@ fun NativeVoiceScreen(authenticated: Boolean) {
         if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
             languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
             working = false
-            status = "Fish Audio is unavailable; the selected Android fallback language is not installed."
+            status = "Selected speech language is not installed on this phone."
             return
         }
-        status = "Fish Audio is unavailable. Using emergency device voice…"
+        status = "NOVA is speaking…"
         val utteranceId = UUID.randomUUID().toString()
         if (speechEngine.speak(answer, TextToSpeech.QUEUE_FLUSH, null, utteranceId) == TextToSpeech.ERROR) {
             working = false
-            status = "Both Fish Audio and Android speech playback failed."
-        }
-    }
-
-    fun playFishAudioStream(answer: String) {
-        try {
-            player?.release()
-            try { fishPipeRead?.close() } catch (_: Exception) {}
-            fishPipeRead = null
-            fishPipeRead?.close()
-            val pipe = ParcelFileDescriptor.createPipe()
-            val readEnd = pipe[0]
-            val writeEnd = pipe[1]
-            fishPipeRead = readEnd
-            val nextPlayer = MediaPlayer()
-            player = nextPlayer
-            nextPlayer.setDataSource(readEnd.fileDescriptor)
-            nextPlayer.setOnPreparedListener {
-                status = "NOVA is speaking with your Fish Audio voice…"
-                it.start()
-            }
-            nextPlayer.setOnCompletionListener {
-                it.release()
-                if (player === it) player = null
-                try { fishPipeRead?.close() } catch (_: Exception) {}
-                fishPipeRead = null
-                working = false
-                status = if (liveCall) "Live Call ready for your next turn." else "Ready"
-            }
-            nextPlayer.setOnErrorListener { media, _, _ ->
-                media.release()
-                if (player === media) player = null
-                try { fishPipeRead?.close() } catch (_: Exception) {}
-                fishPipeRead = null
-                working = false
-                status = "Fish Audio playback failed; using emergency device voice…"
-                speakAndroidFallback(answer)
-                true
-            }
-            Thread {
-                try {
-                    NovaApiClient.streamSpeech(
-                        answer,
-                        ParcelFileDescriptor.AutoCloseOutputStream(writeEnd)
-                    )
-                } catch (error: Exception) {
-                    mainHandler.post {
-                        if (player === nextPlayer) {
-                            nextPlayer.release()
-                            player = null
-                            try { fishPipeRead?.close() } catch (_: Exception) {}
-                            fishPipeRead = null
-                            speakAndroidFallback(answer)
-                        }
-                    }
-                }
-            }.start()
-            nextPlayer.prepareAsync()
-        } catch (error: Exception) {
-            working = false
-            status = error.message ?: "Could not start Fish Audio streaming."
-            speakAndroidFallback(answer)
+            status = "On-device speech playback failed."
         }
     }
 
@@ -214,13 +149,10 @@ fun NativeVoiceScreen(authenticated: Boolean) {
                 }
                 mainHandler.post {
                     reply = answer
-                    status = "Generating your original Fish Audio voice…"
+                    status = "Preparing on-device speech…"
                 }
                 try {
-                    mainHandler.post { playFishAudioStream(answer) }
-                } catch (fishError: Exception) {
-                    mainHandler.post { speakAndroidFallback(answer) }
-                }
+                    mainHandler.post { speakOnDevice(answer) }
             } catch (error: Exception) {
                 mainHandler.post {
                     working = false
@@ -325,7 +257,7 @@ fun NativeVoiceScreen(authenticated: Boolean) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("NOVA VOICE", color = Color(0xFFEAF2FF), fontSize = 23.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp)
-        Text("Speak naturally. NOVA replies with your original Fish Audio voice.", color = Color(0xFF8CA2C0), fontSize = 12.sp)
+        Text("Speak naturally. NOVA replies using your phone’s on-device voice.", color = Color(0xFF8CA2C0), fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
                 onClick = { liveCall = false; status = "Voice Mode selected." },
