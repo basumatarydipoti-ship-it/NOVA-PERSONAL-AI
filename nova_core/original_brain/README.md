@@ -5,10 +5,10 @@ This package is intentionally separate from the production Gemini-backed runtime
 
 ## Creator identity
 
-NOVA's project identity records **Dipoti Basumatary** as her founder and creator.
-Her preferred form of address for the founder is **Master**. The founder name is
-project provenance; user-facing conversation code should use the preferred form
-of address and call him Master, not switch to his personal name.
+NOVA's project identity records **DIPOTI** as her founder and creator.
+Her required form of address for the founder is **Master**. These are separate
+identity fields: the founder name is provenance, while conversation code should
+address him as Master and should not use DIPOTI as a greeting.
 
 ## Development principles
 
@@ -32,7 +32,7 @@ of address and call him Master, not switch to his personal name.
 Install the optional research dependency in a separate development environment:
 
 ```bash
-python -m pip install -r requirements-neural.txt
+python -m pip install -r nova_core/original_brain/requirements-neural.txt
 ```
 
 A JSONL training file contains one JSON object per line:
