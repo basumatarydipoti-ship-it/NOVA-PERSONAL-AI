@@ -14,27 +14,40 @@ class Tokenizer(Protocol):
     def encode(self, text: str, *, add_special_tokens: bool = True) -> list[int]: ...
 
 
-def conversation_prompt(record: dict) -> tuple[str, str] | None:
-    """Format prior turns as context and return the final assistant target."""
+def conversation_pairs(record: dict) -> list[tuple[str, str]]:
+    """Return one context/response pair for every assistant turn in a conversation."""
     messages = record.get("messages")
     if not isinstance(messages, list) or len(messages) < 2:
-        return None
+        return []
     turns: list[tuple[str, str]] = []
     for item in messages:
         if not isinstance(item, dict):
-            return None
-        role, text = item.get("role"), item.get("content")
-        if role not in {"system", "user", "assistant"} or not isinstance(text, str) or not text.strip():
-            return None
-        turns.append((role, text.strip()))
-    if turns[-1][0] != "assistant":
-        return None
-    prefix = "".join(f"<{role}>\n{text}\n" for role, text in turns[:-1])
-    return prefix + "<assistant>\n", turns[-1][1]
+            return []
+        role, content = item.get("role"), item.get("content")
+        if role not in {"system", "user", "assistant"} or not isinstance(content, str) or not content.strip():
+            return []
+        turns.append((role, content.strip()))
+
+    pairs: list[tuple[str, str]] = []
+    for index, (role, response) in enumerate(turns):
+        if role != "assistant" or not any(previous_role == "user" for previous_role, _ in turns[:index]):
+            continue
+        prefix = "".join(
+            f"<{previous_role}>\n{content}\n"
+            for previous_role, content in turns[:index]
+        )
+        pairs.append((prefix + "<assistant>\n", response))
+    return pairs
+
+
+def conversation_prompt(record: dict) -> tuple[str, str] | None:
+    """Return the final assistant turn, preserving the legacy single-pair API."""
+    pairs = conversation_pairs(record)
+    return pairs[-1] if pairs else None
 
 
 def approved_text_records(path: str | Path, *, split: str | None = None) -> Iterator[str]:
-    """Yield explicitly approved text and conversation records for tokenizer training."""
+    """Yield explicitly approved text and all assistant-turn conversation examples."""
     with Path(path).open("r", encoding="utf-8") as source:
         for line_number, line in enumerate(source, 1):
             if not line.strip():
@@ -49,9 +62,10 @@ def approved_text_records(path: str | Path, *, split: str | None = None) -> Iter
                 continue
             if split is not None and record.get("split", "train") != split:
                 continue
-            conversation = conversation_prompt(record)
-            if conversation:
-                yield conversation[0] + conversation[1]
+            pairs = conversation_pairs(record)
+            if pairs:
+                for prompt, response in pairs:
+                    yield prompt + response
                 continue
             text = record.get("text")
             if isinstance(text, str) and text.strip():
@@ -90,29 +104,39 @@ class TokenWindowDataset(Dataset):
                 if record.get("approved_for_training") is not True or record.get("split", "train") != split:
                     continue
 
-                conversation = conversation_prompt(record)
-                prompt, response = conversation if conversation else (record.get("prompt"), record.get("response"))
-                if isinstance(prompt, str) and prompt.strip() and isinstance(response, str) and response.strip():
-                    # Encode separately: BPE merges must not cross the loss-mask boundary.
-                    prefix_tokens = tokenizer.encode(prompt.rstrip() + "\n", add_special_tokens=False)
-                    response_tokens = tokenizer.encode(response, add_special_tokens=False)
-                    tokens = [1, *prefix_tokens, *response_tokens, 2]
-                    response_start = 1 + len(prefix_tokens)
+                pairs = conversation_pairs(record)
+                if pairs:
+                    examples = pairs
                 else:
-                    text = record.get("text")
-                    if not isinstance(text, str) or not text.strip():
-                        continue
-                    tokens = tokenizer.encode(text)
-                    response_start = 1
+                    prompt, response = record.get("prompt"), record.get("response")
+                    examples = [(prompt, response)] if (
+                        isinstance(prompt, str) and prompt.strip()
+                        and isinstance(response, str) and response.strip()
+                    ) else []
 
-                for start in range(0, max(0, len(tokens) - 1), self.stride):
-                    window = tokens[start:start + sequence_length + 1]
-                    if len(window) < 3:
-                        continue
-                    mask = [start + offset + 1 >= response_start for offset in range(len(window) - 1)]
-                    if any(mask):
-                        self.windows.append(window)
-                        self.target_masks.append(mask)
+                if examples:
+                    for prompt, response in examples:
+                        # Encode separately so BPE merges cannot cross the loss-mask boundary.
+                        prefix_tokens = tokenizer.encode(prompt.rstrip() + "\n", add_special_tokens=False)
+                        response_tokens = tokenizer.encode(response, add_special_tokens=False)
+                        tokens = [1, *prefix_tokens, *response_tokens, 2]
+                        response_start = 1 + len(prefix_tokens)
+                        self._append_windows(tokens, response_start)
+                    continue
+
+                text = record.get("text")
+                if isinstance(text, str) and text.strip():
+                    self._append_windows(tokenizer.encode(text), 1)
+
+    def _append_windows(self, tokens: list[int], response_start: int) -> None:
+        for start in range(0, max(0, len(tokens) - 1), self.stride):
+            window = tokens[start:start + self.sequence_length + 1]
+            if len(window) < 3:
+                continue
+            mask = [start + offset + 1 >= response_start for offset in range(len(window) - 1)]
+            if any(mask):
+                self.windows.append(window)
+                self.target_masks.append(mask)
 
     def __len__(self) -> int:
         return len(self.windows)
