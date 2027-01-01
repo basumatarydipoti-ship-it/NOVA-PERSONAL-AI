@@ -309,15 +309,26 @@ class MemoryStore:
                 related_id = (
                     link.target_id if link.source_id == memory_id else link.source_id
                 )
-                if related_id in active and related_id not in visited:
+                if related_id in active:
                     neighbors.append((related_id, link.relation))
             neighbors.sort(key=lambda item: (item[0], item[1]))
 
             for related_id, relation in neighbors:
-                visited.add(related_id)
                 related = active[related_id]
                 score = round(path_score * association_weight, 4)
                 existing = combined.get(related_id)
+                if existing is not None:
+                    combined[related_id] = MemoryMatch(
+                        existing.memory,
+                        max(existing.score, score),
+                        tuple(sorted(set(existing.matched_terms) | {
+                            f"linked:{relation}", f"depth:{depth + 1}"
+                        })),
+                    )
+                    continue
+                if related_id in visited:
+                    continue
+                visited.add(related_id)
                 if existing is None:
                     combined[related_id] = MemoryMatch(
                         related, score, (f"linked:{relation}", f"depth:{depth + 1}")
