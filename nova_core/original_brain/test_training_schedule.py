@@ -29,6 +29,12 @@ class LearningRateScheduleTests(unittest.TestCase):
             TrainingConfig(warmup_steps=-1)
         with self.assertRaises(ValueError):
             TrainingConfig(min_learning_rate_ratio=1.1)
+        with self.assertRaises(ValueError):
+            TrainingConfig(learning_rate=float("nan"))
+        with self.assertRaises(ValueError):
+            TrainingConfig(weight_decay=float("inf"))
+        with self.assertRaises(ValueError):
+            TrainingConfig(max_grad_norm=float("nan"))
 
     def test_schedule_rejects_invalid_step_inputs(self):
         with self.assertRaises(ValueError):
