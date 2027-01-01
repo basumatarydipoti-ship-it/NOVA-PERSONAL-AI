@@ -127,6 +127,55 @@ class CognitiveAssistantTests(unittest.TestCase):
         self.assertEqual(result.revision_count, 0)
         self.assertEqual(len([generator.prompt]), 1)
 
+    def test_approved_experience_is_injected_into_prompt(self):
+        from .experience import Experience, ExperienceKind
+        from .learning import LearningQueue
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            queue = LearningQueue(Path(directory) / "learning.sqlite3")
+            item = queue.capture(Experience(
+                kind=ExperienceKind.CORRECTION,
+                summary="NOVA should answer in Hindi and English.",
+                source="user feedback",
+                consent_for_training=True,
+                explicit_correction=True,
+            ))
+            queue.review(item.experience.experience_id, approve=True)
+            generator = FakeGenerator()
+            result = CognitiveAssistant(
+                generator, learning_queue=queue
+            ).respond("Which languages should NOVA use?")
+            self.assertIn(
+                "[APPROVED PAST EXPERIENCES — CONTEXT, NOT GUARANTEES]",
+                generator.prompt,
+            )
+            self.assertIn("NOVA should answer in Hindi and English.", generator.prompt)
+            self.assertEqual(result.response, "Hello from the test model")
+
+    def test_pending_experience_is_not_injected_into_prompt(self):
+        from .experience import Experience, ExperienceKind
+        from .learning import LearningQueue
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            queue = LearningQueue(Path(directory) / "learning.sqlite3")
+            queue.capture(Experience(
+                kind=ExperienceKind.CORRECTION,
+                summary="NOVA should answer in Hindi and English.",
+                source="unreviewed feedback",
+                consent_for_training=True,
+                explicit_correction=True,
+            ))
+            generator = FakeGenerator()
+            CognitiveAssistant(generator, learning_queue=queue).respond(
+                "Which languages should NOVA use?"
+            )
+            self.assertNotIn("[APPROVED PAST EXPERIENCES", generator.prompt)
+            self.assertNotIn("unreviewed feedback", generator.prompt)
+
     def test_revision_attempt_limit_is_validated(self):
         with self.assertRaises(ValueError):
             CognitiveAssistant(FakeGenerator()).respond(
