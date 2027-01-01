@@ -2,6 +2,8 @@ package com.nova.screencontrol.ui
 
 import android.content.Context
 import android.net.Uri
+import com.nova.screencontrol.NovaFileCrypto
+import com.nova.screencontrol.NovaSecurityManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -81,7 +83,7 @@ fun NativeFileManagerScreen(authenticated: Boolean) {
         folder.mkdirs()
         val versions = folder.listFiles()?.filter { it.isFile }?.sortedBy { it.lastModified() }.orEmpty()
         val snapshot = File(folder, "v-${System.currentTimeMillis()}.txt")
-        file.copyTo(snapshot, overwrite = true)
+        NovaFileCrypto.write(snapshot, NovaFileCrypto.read(file))
         val updated = folder.listFiles()?.filter { it.isFile }?.sortedBy { it.lastModified() }.orEmpty()
         updated.take((updated.size - 10).coerceAtLeast(0)).forEach { it.delete() }
     }
@@ -93,7 +95,7 @@ fun NativeFileManagerScreen(authenticated: Boolean) {
                         root.walkTopDown().filter { it.isFile }.forEach { file ->
                             val entryName = relative(file)
                             zip.putNextEntry(ZipEntry(entryName))
-                            file.inputStream().use { it.copyTo(zip) }
+                            zip.write(NovaFileCrypto.read(file))
                             zip.closeEntry()
                         }
                     }
@@ -136,13 +138,15 @@ fun NativeFileManagerScreen(authenticated: Boolean) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
                 val file = uniqueName("New file.txt", false)
-                file.writeText("")
+                NovaFileCrypto.write(file, ByteArray(0))
+                NovaSecurityManager.record("File created", "Encrypted workspace file created: ${file.name.take(48)}.")
                 editingFile = file
                 draft = ""
                 refresh()
             }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1C5FA8))) { Text("+ File") }
             Button(onClick = {
                 uniqueName("New folder", true).mkdirs()
+                NovaSecurityManager.record("Folder created", "Workspace folder created.")
                 status = "Folder created."
                 refresh()
             }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF153B63))) { Text("+ Folder") }
@@ -166,7 +170,8 @@ fun NativeFileManagerScreen(authenticated: Boolean) {
                         Button(onClick = {
                             try {
                                 if (file.exists()) saveVersion(file)
-                                file.writeText(draft)
+                                NovaFileCrypto.write(file, draft.toByteArray(Charsets.UTF_8))
+                                NovaSecurityManager.record("File saved", "Encrypted workspace file updated: ${file.name.take(48)}.")
                                 status = "Saved ${file.name}."
                                 editingFile = null
                                 refresh()
@@ -195,7 +200,8 @@ fun NativeFileManagerScreen(authenticated: Boolean) {
                                     if (entry.isDirectory) currentFolder = entry.file
                                     else if (entry.file.length() > 2_000_000) status = "This file is too large for the text editor."
                                     else {
-                                        try { editingFile = entry.file; draft = entry.file.readText() }
+                                        try { editingFile = entry.file; draft = String(NovaFileCrypto.read(entry.file), Charsets.UTF_8)
+                                            NovaSecurityManager.record("File opened", "Encrypted workspace file accessed: ${entry.file.name.take(48)}.") }
                                         catch (_: Exception) { status = "This file cannot be opened as text." }
                                     }
                                 }.padding(vertical = 7.dp)) {
@@ -225,7 +231,7 @@ fun NativeFileManagerScreen(authenticated: Boolean) {
                 val target = dialogTarget!!
                 val clean = renameValue.trim()
                 if (clean.isNotBlank() && !clean.contains("/") && !clean.contains("\\") && !File(target.parentFile, clean).exists()) {
-                    if (target.renameTo(File(target.parentFile, clean))) status = "Renamed successfully." else status = "Rename failed."
+                    if (target.renameTo(File(target.parentFile, clean))) { status = "Renamed successfully."; NovaSecurityManager.record("File renamed", "Workspace item renamed.") } else status = "Rename failed."
                     refresh()
                 } else status = "Choose a valid, unused name."
                 showRename = false
@@ -240,7 +246,7 @@ fun NativeFileManagerScreen(authenticated: Boolean) {
             text = { Text("This permanently deletes ${dialogTarget!!.name} and its contents from this device.") },
             confirmButton = { TextButton(onClick = {
                 val target = dialogTarget!!
-                if (target.deleteRecursively()) status = "Deleted." else status = "Could not delete item."
+                if (target.deleteRecursively()) { status = "Deleted."; NovaSecurityManager.record("File deleted", "Workspace item removed: ${target.name.take(48)}.") } else status = "Could not delete item."
                 showDelete = false
                 refresh()
             }) { Text("Delete", color = Color(0xFFCC526B)) } },
@@ -257,7 +263,8 @@ fun NativeFileManagerScreen(authenticated: Boolean) {
                     versionItems.forEach { version ->
                         TextButton(onClick = {
                             try {
-                                draft = version.readText()
+                                draft = String(NovaFileCrypto.read(version), Charsets.UTF_8)
+                                NovaSecurityManager.record("File version opened", "A saved encrypted version was accessed.")
                                 versionsFile = null
                                 status = "Version loaded into editor. Save to restore it."
                             } catch (_: Exception) { status = "Could not read version." }
