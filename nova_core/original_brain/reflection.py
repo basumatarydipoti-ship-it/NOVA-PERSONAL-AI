@@ -6,7 +6,6 @@ import re
 _WORDS = re.compile(r"[\w']+", re.UNICODE)
 from .reasoning import ReasoningAssessment
 
-_WORDS = re.compile(r"[\\w']+", re.UNICODE)
 _STOP = {
     "a", "an", "and", "are", "as", "at", "be", "been", "but", "by",
     "for", "from", "how", "i", "in", "is", "it", "of", "on", "or",
