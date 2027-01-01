@@ -763,3 +763,25 @@ a separate reviewed calibration set. Do not tune the threshold on the final
 benchmark and then report that same benchmark as an unbiased result. This
 pipeline does not register, promote, deploy, or connect the checkpoint to the
 live assistant.
+
+
+### Versioned semantic memory index
+
+`semantic_index.py` can precompute vectors for active memories and reuse them
+across searches. The index records a fingerprint of the exact trained encoder
+and a SHA-256 fingerprint for each indexed memory's content and tags. Search
+refuses to proceed if the encoder differs or memories have been added, edited,
+or archived since index construction. Rebuild the index after any such change.
+
+The index can be saved and loaded as a verified local checkpoint. It is an
+optional performance layer; it does not change the default runtime retrieval
+path or automatically refresh itself.
+
+```python
+from nova_core.original_brain.semantic_index import SemanticMemoryIndex
+
+index = SemanticMemoryIndex.build(memory_store, trained_encoder)
+matches = index.search("solar photovoltaic", memory_store, trained_encoder)
+index.save("artifacts/nova-memory-index.pt")
+```
+
