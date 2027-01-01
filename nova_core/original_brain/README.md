@@ -730,3 +730,36 @@ The split can fail when the dataset has too few independent text components or
 does not contain both labels in each partition. This is intentional: do not
 weaken the held-out test just to make a small dataset train. Add more
 independently reviewed examples instead.
+
+
+### Approval-gated semantic candidate training
+
+`semantic_training.py` provides an explicit research-only training path. It
+requires an approved `SemanticDataset`, trains on its training partition,
+evaluates on the disjoint held-out partition, and writes a new checkpoint only
+if the target path does not already exist. The report includes the dataset
+fingerprint, checkpoint SHA-256, training loss history and held-out pair
+metrics.
+
+Example:
+
+```python
+from nova_core.original_brain.semantic_dataset import build_semantic_dataset, load_semantic_pairs
+from nova_core.original_brain.semantic_training import train_semantic_candidate
+from nova_core.original_brain.semantic_memory import SemanticTrainingConfig
+
+dataset = build_semantic_dataset(load_semantic_pairs("data/reviewed-pairs.jsonl"))
+report = train_semantic_candidate(
+    dataset,
+    "artifacts/nova-semantic-candidate.pt",
+    approved=True,
+    config=SemanticTrainingConfig(epochs=25),
+)
+print(report.evaluation_metrics)
+```
+
+Threshold calibration can be performed with `encoder.calibrate_threshold` on
+a separate reviewed calibration set. Do not tune the threshold on the final
+benchmark and then report that same benchmark as an unbiased result. This
+pipeline does not register, promote, deploy, or connect the checkpoint to the
+live assistant.
