@@ -26,7 +26,7 @@ class SemanticMemoryTests(unittest.TestCase):
     def test_rank_and_recall_metric(self):
         e=SemanticMemoryEncoder(self.config); e.fit(self.pairs)
         ranked=e.rank("solar photovoltaic",["piano music","photovoltaic power"])
-        self.assertEqual([index for index,_ in ranked],[0,1])
+        self.assertEqual(ranked[0][0],1)
         self.assertGreaterEqual(ranked[0][1],ranked[1][1])
         score=e.evaluate_recall_at_k(["solar photovoltaic"],["piano music","photovoltaic power"],[{1}],k=1)
         self.assertGreaterEqual(score,0); self.assertLessEqual(score,1)
