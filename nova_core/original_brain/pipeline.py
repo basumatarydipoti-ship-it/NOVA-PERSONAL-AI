@@ -7,6 +7,7 @@ from .corpus import validate_corpus
 from .evaluation import evaluate_checkpoint
 from .model import ModelConfig
 from .model_registry import ModelRegistry
+from .tokenizer import ByteTokenizer, BPETokenizer
 from .training import TrainingConfig, train_model
 
 
@@ -17,6 +18,7 @@ def run_training_pipeline(
     *,
     model_config: ModelConfig | None = None,
     training_config: TrainingConfig | None = None,
+    tokenizer: ByteTokenizer | BPETokenizer | None = None,
     label: str = "candidate",
     device: str | None = None,
 ) -> dict:
@@ -31,6 +33,7 @@ def run_training_pipeline(
         checkpoint_path,
         model_config=model_config,
         training_config=cfg,
+        tokenizer=tokenizer,
     )
     evaluation = evaluate_checkpoint(
         corpus_path, checkpoint_path, batch_size=cfg.batch_size, device=selected_device
