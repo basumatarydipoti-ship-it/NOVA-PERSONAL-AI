@@ -562,3 +562,28 @@ python -m nova_core.original_brain.cli discover --query "गणित" --languag
 ```
 
 The command prints resource metadata as JSON. It does not fetch resource content, approve sources or licences, add records to curation, export training data, train a model, or promote a checkpoint. Review each result and its exact licence manually before any separate acquisition or curation step.
+
+## Supervised conversation training
+
+The neural dataset loader also accepts approved prompt/response records. Unlike
+plain-text language modelling, these records mask prompt-token targets and train
+the model to predict only the response. This is the first direct path for
+teaching NOVA to answer questions and follow conversation examples.
+
+Example JSONL record (include your own reviewed, licensed or authored examples):
+
+```json
+{"prompt":"User: What is 2 + 2?","response":"4.","approved_for_training":true,"split":"train"}
+```
+
+A held-out example must use `"split":"eval"` and remain separate from training.
+Only records explicitly marked `"approved_for_training":true` are loaded.
+The ordinary `train` command supports these records; the BPE tokenizer trainer
+also learns from their prompt and response text. Do not put private conversations
+into a corpus unless they have been deliberately reviewed and approved for this
+specific training use.
+
+This improves the training objective; it does not make the starter model
+knowledgeable or conversation-ready without a sufficiently large, high-quality
+dataset, suitable compute, and measured evaluation.
+
