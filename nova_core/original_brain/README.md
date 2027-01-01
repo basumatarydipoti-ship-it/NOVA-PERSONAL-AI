@@ -136,7 +136,7 @@ This is a local research database, not yet connected to the production NOVA back
 
 ## Dataset provenance
 
-Before a real corpus is used, validate its JSONL metadata:
+Before a real corpus is used, validate its JSONL metadata and inspect its size/script balance:
 
 ```bash
 python -m nova_core.original_brain.corpus path/to/corpus.jsonl
@@ -373,3 +373,27 @@ print(result.reasoning.suggested_next_step)
 - test_assistant.py and test_inference.py cover prompt assembly, history/context flow, generation handoff, and API readiness.
 
 This closes the previously separate runtime-to-inference boundary in the research package. It does not make an untrained checkpoint capable: response quality still depends on a sufficiently trained and evaluated model. The API's default runtime has no persistent stores unless they are explicitly injected.
+
+
+## Corpus quality and tokenizer-aware training
+
+The corpus inspection command reports approved-record counts, UTF-8 size, character and whitespace-word counts, record-length range, and script profiles (Devanagari, Latin, mixed or other) separately for train and evaluation splits:
+
+```bash
+python -m nova_core.original_brain.corpus path/to/reviewed-corpus.jsonl
+```
+
+Script profiles are only rough diagnostics; they do not certify that text is Hindi or English, nor do they verify factual quality or licensing. Review the source and language manually. Validation rejects normalized duplicate text and a source URL reused across train and evaluation splits to reduce obvious evaluation leakage.
+
+The CLI can learn BPE merges from approved training records only. The evaluation split is not used to build the vocabulary:
+
+```bash
+python -m nova_core.original_brain.cli pipeline \\
+  --data path/to/reviewed-corpus.jsonl \\
+  --checkpoint nova_core/original_brain/checkpoints/nova-bpe-candidate.pt \\
+  --registry nova_core/original_brain/models/registry.json \\
+  --bpe-vocab-size 2000 \\
+  --epochs 1
+```
+
+The exact learned tokenizer definition is stored in the checkpoint and automatically restored for evaluation and inference. A value of `--bpe-vocab-size 0` (the default) keeps the byte tokenizer. Choose vocabulary size only after inspecting corpus scale; a larger vocabulary is not automatically better.
