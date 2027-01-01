@@ -175,6 +175,14 @@ class MaterialCuration:
             _https_url(item.license_url, "license_url")
             if _secret_like(item.text):
                 raise ValueError("material appears to contain credential-like content")
+            with self._connect() as db:
+                conflict = db.execute(
+                    """SELECT 1 FROM curated_material
+                       WHERE source_url=? AND status='approved' AND split<>? LIMIT 1""",
+                    (item.source_url, split),
+                ).fetchone()
+            if conflict:
+                raise ValueError("one source URL cannot be assigned to both train and eval")
         elif split is not None:
             raise ValueError("rejected material cannot receive a dataset split")
         with self._connect() as db:
