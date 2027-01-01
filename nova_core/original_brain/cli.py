@@ -6,9 +6,11 @@ import json
 from pathlib import Path
 
 from .benchmark import run_benchmark
+from .dataset import approved_text_records
 from .evaluation import evaluate_checkpoint
 from .model import ModelConfig
 from .pipeline import run_training_pipeline
+from .tokenizer import BPETokenizer
 from .training import TrainingConfig, train_model
 
 
@@ -28,6 +30,7 @@ def build_parser() -> argparse.ArgumentParser:
     train.add_argument("--width", type=int, default=128)
     train.add_argument("--layers", type=int, default=4)
     train.add_argument("--heads", type=int, default=4)
+    train.add_argument("--bpe-vocab-size", type=int, default=0, help="learn BPE from approved train records; 0 keeps byte tokenizer")
 
     evaluate = commands.add_parser("evaluate", help="evaluate a checkpoint on held-out approved data")
     evaluate.add_argument("--data", type=Path, required=True)
@@ -51,6 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
     pipeline.add_argument("--width", type=int, default=128)
     pipeline.add_argument("--layers", type=int, default=4)
     pipeline.add_argument("--heads", type=int, default=4)
+    pipeline.add_argument("--bpe-vocab-size", type=int, default=0, help="learn BPE from approved train records; 0 keeps byte tokenizer")
     return parser
 
 
@@ -66,7 +70,18 @@ def main(argv: list[str] | None = None) -> int:
             batch_size=args.batch_size, device=args.device,
         )
     elif args.command in {"train", "pipeline"}:
+        tokenizer = None
+        vocab_size = 260
+        if args.bpe_vocab_size:
+            if args.bpe_vocab_size < 260:
+                raise SystemExit("--bpe-vocab-size must be 0 or at least 260")
+            tokenizer = BPETokenizer.train(
+                approved_text_records(args.data, split="train"),
+                vocab_size=args.bpe_vocab_size,
+            )
+            vocab_size = tokenizer.vocab_size
         config = ModelConfig(
+            vocab_size=vocab_size,
             max_sequence_length=args.context_length,
             width=args.width,
             layers=args.layers,
@@ -80,12 +95,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "train":
             metrics = train_model(
                 args.data, args.checkpoint,
-                model_config=config, training_config=training,
+                model_config=config, training_config=training, tokenizer=tokenizer,
             )
         else:
             metrics = run_training_pipeline(
                 args.data, args.checkpoint, args.registry,
-                model_config=config, training_config=training, label=args.label,
+                model_config=config, training_config=training, tokenizer=tokenizer, label=args.label,
             )
     else:
         raise SystemExit("unsupported command")
