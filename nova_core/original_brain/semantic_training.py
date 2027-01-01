@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import hashlib
 import math
 from pathlib import Path
-from .semantic_dataset import SemanticDataset
+from .semantic_dataset import SemanticDataset, validate_semantic_dataset
 from .semantic_memory import SemanticMemoryEncoder, SemanticTrainingConfig
 
 @dataclass(frozen=True)
@@ -20,7 +20,7 @@ class SemanticTrainingReport:
 def train_semantic_candidate(dataset:SemanticDataset,checkpoint_path:str|Path,*,approved:bool=False,config:SemanticTrainingConfig|None=None,threshold:float=0.0)->SemanticTrainingReport:
     if approved is not True: raise PermissionError("explicit approval is required for semantic training")
     if not isinstance(dataset,SemanticDataset): raise TypeError("dataset must be a SemanticDataset")
-    if not dataset.train or not dataset.evaluation: raise ValueError("both training and held-out evaluation pairs are required")
+    validate_semantic_dataset(dataset)
     if not isinstance(threshold, (int, float)) or isinstance(threshold, bool) or not math.isfinite(threshold) or not -1.0 <= threshold <= 1.0:
         raise ValueError("threshold must be finite and between -1 and one")
     target=Path(checkpoint_path)
