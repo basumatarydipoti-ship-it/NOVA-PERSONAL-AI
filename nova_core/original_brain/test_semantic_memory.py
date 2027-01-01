@@ -320,3 +320,48 @@ class SemanticFeatureTests(unittest.TestCase):
         from .semantic_features import extract_features
         with self.assertRaises(ValueError):
             extract_features("solar", char_ngram_min=4, char_ngram_max=2)
+
+
+class SemanticFeatureEnhancementTests(unittest.TestCase):
+    def test_skip_gram_captures_local_relation(self):
+        from .semantic_features import extract_features
+        self.assertIn("skip:solar … electricity", extract_features("solar makes clean electricity"))
+
+    def test_negation_scope_reaches_nearby_word(self):
+        from .semantic_features import extract_features
+        self.assertIn("neg2:not safe", extract_features("not very safe"))
+
+    def test_idf_is_higher_for_rare_features(self):
+        from .semantic_features import fit_feature_idf
+        weights = fit_feature_idf(["solar panel", "solar energy"])
+        self.assertGreater(weights["w:panel"], weights["w:solar"])
+
+    def test_idf_weighted_vector_is_finite_and_normalized(self):
+        from .semantic_features import fit_feature_idf, hashed_feature_vector
+        weights = fit_feature_idf(["solar panel", "wind turbine"])
+        vector = hashed_feature_vector("solar panel", 256, idf_weights=weights)
+        self.assertTrue(torch.isfinite(vector).all())
+        self.assertAlmostEqual(float(vector.norm()), 1.0, places=5)
+
+    def test_invalid_idf_weights_are_rejected(self):
+        from .semantic_features import hashed_feature_vector
+        with self.assertRaises(ValueError):
+            hashed_feature_vector("solar panel", 128, idf_weights={"w:solar": float("nan")})
+
+    def test_feature_overlap_explanation_is_transparent(self):
+        from .semantic_features import explain_feature_overlap
+        report = explain_feature_overlap("solar power", "solar energy")
+        self.assertGreater(report["shared_count"], 0)
+        self.assertIn("w:solar", report["shared_features"])
+
+    def test_collision_report_is_deterministic(self):
+        from .semantic_features import feature_collision_report
+        a = feature_collision_report(["solar power", "wind power"], 32)
+        b = feature_collision_report(["solar power", "wind power"], 32)
+        self.assertEqual(a, b)
+        self.assertGreater(a["distinct_features"], 0)
+
+    def test_skip_distance_validation(self):
+        from .semantic_features import extract_features
+        with self.assertRaises(ValueError):
+            extract_features("solar power", skip_distance=True)
