@@ -111,6 +111,50 @@ class TrainingPipelineTests(unittest.TestCase):
             self.assertGreaterEqual(generated["generated_tokens"], 1)
             self.assertLessEqual(generated["generated_tokens"], 2)
 
+    def test_gradient_accumulation_reduces_optimizer_steps(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            corpus = root / "corpus.jsonl"
+            rows = [
+                {
+                    "text": ("NOVA learns reviewed examples for gradient accumulation. " * 8),
+                    "approved_for_training": True,
+                    "source_title": "Training material",
+                    "source_url": "https://example.org/train",
+                    "license": "CC0-1.0",
+                    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                    "split": "train",
+                },
+                {
+                    "text": ("Held out examples evaluate language modelling quality. " * 8),
+                    "approved_for_training": True,
+                    "source_title": "Evaluation material",
+                    "source_url": "https://example.org/eval",
+                    "license": "CC0-1.0",
+                    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                    "split": "eval",
+                },
+            ]
+            corpus.write_text(
+                "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
+            )
+            result = run_training_pipeline(
+                corpus,
+                root / "accumulated.pt",
+                root / "registry.json",
+                model_config=ModelConfig(max_sequence_length=16, width=16, layers=1, heads=2),
+                training_config=TrainingConfig(
+                    epochs=1, batch_size=1, gradient_accumulation_steps=2, seed=9,
+                ),
+            )
+            self.assertGreater(result["training"]["micro_batches"], 1)
+            self.assertLess(
+                result["training"]["steps"],
+                result["training"]["micro_batches"],
+            )
+            self.assertEqual(result["training"]["gradient_accumulation_steps"], 2)
+            self.assertGreater(result["training"]["supervised_tokens"], 0)
+
     def test_pipeline_rejects_invalid_corpus_before_training(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
