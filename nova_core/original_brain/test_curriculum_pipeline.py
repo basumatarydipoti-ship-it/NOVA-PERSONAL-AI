@@ -68,6 +68,7 @@ class CurriculumPipelineTests(unittest.TestCase):
                 root / "registry.json",
                 model_config=ModelConfig(max_sequence_length=16, width=16, layers=1, heads=2),
                 training_config=TrainingConfig(epochs=1, batch_size=2, learning_rate=1e-3),
+                max_regression=10.0,
             )
             trained = [stage for stage in result["stages"] if not stage["skipped"]]
             self.assertEqual([stage["stage"] for stage in trained], ["language", "instructions"])
