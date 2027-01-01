@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from .benchmark import run_benchmark
+from .curriculum import analyze_curriculum
 from .dataset import approved_text_records
 from .evaluation import evaluate_checkpoint
 from .model import ModelConfig
@@ -31,6 +32,9 @@ def build_parser() -> argparse.ArgumentParser:
     train.add_argument("--layers", type=int, default=4)
     train.add_argument("--heads", type=int, default=4)
     train.add_argument("--bpe-vocab-size", type=int, default=0, help="learn BPE from approved train records; 0 keeps byte tokenizer")
+
+    curriculum = commands.add_parser("curriculum", help="inspect approved records by learning stage")
+    curriculum.add_argument("--data", type=Path, required=True)
 
     evaluate = commands.add_parser("evaluate", help="evaluate a checkpoint on held-out approved data")
     evaluate.add_argument("--data", type=Path, required=True)
@@ -62,7 +66,9 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if not args.data.is_file():
         raise SystemExit(f"dataset file does not exist: {args.data}")
-    if args.command == "evaluate":
+    if args.command == "curriculum":
+        metrics = analyze_curriculum(args.data)
+    elif args.command == "evaluate":
         if not args.checkpoint.is_file():
             raise SystemExit(f"checkpoint file does not exist: {args.checkpoint}")
         metrics = evaluate_checkpoint(
