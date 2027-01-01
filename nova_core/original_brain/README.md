@@ -785,3 +785,22 @@ matches = index.search("solar photovoltaic", memory_store, trained_encoder)
 index.save("artifacts/nova-memory-index.pt")
 ```
 
+
+
+### Optional semantic retrieval in the cognitive runtime
+
+The research `CognitiveRuntime` accepts `memory_retrieval_mode` with three
+explicit choices:
+
+- `associative` (default): the existing BM25 plus linked-memory retrieval.
+- `semantic`: a trained encoder ranks memories, optionally using a prebuilt,
+  freshness-checked semantic index.
+- `hybrid`: BM25 and trained semantic scores are combined.
+
+Semantic modes require both an injected MemoryStore and a trained semantic
+encoder. They are opt-in; no untrained or random encoder is accepted. The
+default remains associative retrieval, so existing callers behave as before.
+
+This makes semantic retrieval available to the isolated research cognitive
+runtime for controlled experiments. It does not connect the research branch
+to production NOVA or change production memory behaviour.
