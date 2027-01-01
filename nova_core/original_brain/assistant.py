@@ -12,6 +12,7 @@ from typing import Any, Iterable, Protocol
 
 from .context import ContextMessage
 from .reflection import ReflectionResult, SelfReflection
+from .learning import LearningMatch, LearningQueue
 from .runtime import CognitiveResult, CognitiveRuntime
 
 
@@ -32,7 +33,10 @@ class AssistantResponse:
     revision_count: int = 0
 
 
-def format_cognitive_prompt(result: CognitiveResult) -> str:
+def format_cognitive_prompt(
+    result: CognitiveResult,
+    learning_matches: Iterable[LearningMatch] = (),
+) -> str:
     """Render context and cognitive signals while preserving the latest request."""
     sections = ["You are NOVA. Respond to the current request using the context below."]
     sections.append("\n[CONVERSATION AND RETRIEVED CONTEXT]")
@@ -58,6 +62,15 @@ def format_cognitive_prompt(result: CognitiveResult) -> str:
             sections.append(
                 f"Evidence ({item.source}; confidence={item.confidence:.2f}): {item.content}"
             )
+    recalled = list(learning_matches)
+    if recalled:
+        sections.append("\n[APPROVED PAST EXPERIENCES — CONTEXT, NOT GUARANTEES]")
+        for match in recalled:
+            sections.append(
+                f"Past experience (relevance={match.score:.2f}; "
+                f"matched={', '.join(match.matched_terms)}): "
+                f"{match.item.experience.summary}"
+            )
     sections.append("\n[CURRENT REQUEST]")
     sections.append(current_request)
     sections.append("\n[RESPONSE]\n")
@@ -82,12 +95,14 @@ class CognitiveAssistant:
         generator: TextGenerator,
         runtime: CognitiveRuntime | None = None,
         reflection: SelfReflection | None = None,
+        learning_queue: LearningQueue | None = None,
     ) -> None:
         if not callable(getattr(generator, "generate", None)):
             raise TypeError("generator must provide generate()")
         self.generator = generator
         self.runtime = runtime or CognitiveRuntime()
         self.reflection = reflection or SelfReflection()
+        self.learning_queue = learning_queue
 
     def respond(
         self,
@@ -111,7 +126,11 @@ class CognitiveAssistant:
             history=history,
             memories=memories,
         )
-        prompt = format_cognitive_prompt(cognitive)
+        learning_matches = (
+            self.learning_queue.retrieve_approved(user_message)
+            if self.learning_queue is not None else []
+        )
+        prompt = format_cognitive_prompt(cognitive, learning_matches)
         options = {
             "max_new_tokens": max_new_tokens,
             "temperature": temperature,
