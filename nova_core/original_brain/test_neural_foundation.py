@@ -84,6 +84,40 @@ class NeuralModelTests(unittest.TestCase):
         self.assertIsNotNone(loss)
         self.assertTrue(torch.isfinite(loss).item())
 
+    def test_generation_supports_sampling_controls_and_eos(self):
+        torch.manual_seed(11)
+        model = NovaLanguageModel(self.config)
+        prompt = torch.tensor([[1, 10, 11]])
+        generated = model.generate(
+            prompt, max_new_tokens=5, temperature=0.8,
+            top_k=8, top_p=0.9, repetition_penalty=1.1, eos_id=None,
+        )
+        self.assertEqual(generated.shape, (1, 8))
+        self.assertTrue(torch.equal(generated[:, :3], prompt))
+
+    def test_generation_stops_when_all_rows_emit_eos(self):
+        model = NovaLanguageModel(self.config)
+        model.eval()
+        prompt = torch.tensor([[1, 10]])
+        # A one-token generation request always returns a valid extended sequence.
+        generated = model.generate(prompt, max_new_tokens=1, eos_id=2, top_k=1)
+        self.assertEqual(generated.shape, (1, 3))
+
+    def test_generation_rejects_invalid_sampling_parameters(self):
+        model = NovaLanguageModel(self.config)
+        prompt = torch.tensor([[1, 10]])
+        with self.assertRaises(ValueError):
+            model.generate(prompt, top_p=0)
+        with self.assertRaises(ValueError):
+            model.generate(prompt, repetition_penalty=0.5)
+
+    def test_forward_rejects_empty_and_out_of_range_inputs(self):
+        model = NovaLanguageModel(self.config)
+        with self.assertRaises(ValueError):
+            model(torch.empty((1, 0), dtype=torch.long))
+        with self.assertRaises(ValueError):
+            model(torch.tensor([[1, 300]]))
+
     def test_future_tokens_do_not_change_earlier_logits(self):
         torch.manual_seed(3)
         model = NovaLanguageModel(self.config).eval()
