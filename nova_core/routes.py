@@ -5611,6 +5611,7 @@ def run_provider_health_checks(
     fish_status = "not_configured"
     fish_error = None
     fish_latency = None
+    fish_stage = "not_started"
     fish_key = os.getenv("FISH_API_KEY")
     fish_voice_id = os.getenv("FISH_VOICE_ID")
     if fish_key and fish_voice_id:
@@ -5634,7 +5635,9 @@ def run_provider_health_checks(
                 },
                 method="POST",
             )
-            with urllib.request.urlopen(request, timeout=60) as response:
+            fish_stage = "waiting_for_headers"
+            with urllib.request.urlopen(request, timeout=15) as response:
+                fish_stage = "reading_audio"
                 audio_sample = response.read(1024 * 1024 + 1)
             if not audio_sample or len(audio_sample) > 1024 * 1024:
                 raise ValueError("Invalid or oversized audio response")
@@ -5642,7 +5645,8 @@ def run_provider_health_checks(
             fish_latency = int((time.perf_counter() - fish_started) * 1000)
         except Exception as exc:
             fish_status = "unavailable"
-            fish_error = type(exc).__name__
+            fish_error = f"{type(exc).__name__}:{fish_stage}"[:30]
+            print("NOVA FISH AUDIO DIAGNOSTIC ERROR:", fish_stage, repr(exc))
             fish_latency = int((time.perf_counter() - fish_started) * 1000)
 
     results["fish_audio"] = {
