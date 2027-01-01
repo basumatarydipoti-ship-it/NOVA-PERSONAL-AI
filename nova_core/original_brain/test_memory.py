@@ -57,6 +57,22 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual(link.relation, "supports")
         self.assertEqual(len(self.store.links(first.memory_id)), 1)
 
+    def test_retrieve_many_combines_current_request_with_context_queries(self):
+        solar = self.store.add("Solar farm capacity target is five megawatts.", importance=5)
+        logistics = self.store.add("Logistics property project focuses on highway warehouses.", importance=4)
+        matches = self.store.retrieve_many(["what about the target?", "solar farm capacity"])
+        self.assertEqual(matches[0].memory.memory_id, solar.memory_id)
+        self.assertNotEqual(matches[0].memory.memory_id, logistics.memory_id)
+
+    def test_retrieve_many_deduplicates_queries_and_memories(self):
+        saved = self.store.add("NOVA original brain memory retrieval.", importance=5)
+        matches = self.store.retrieve_many(["NOVA memory", "NOVA memory", "memory retrieval"])
+        self.assertEqual(sum(item.memory.memory_id == saved.memory_id for item in matches), 1)
+
+    def test_retrieve_many_rejects_invalid_limit(self):
+        with self.assertRaises(ValueError):
+            self.store.retrieve_many(["NOVA"], limit=0)
+
     def test_invalid_inputs_are_rejected(self):
         with self.assertRaises(ValueError):
             self.store.add(" ", importance=3)
