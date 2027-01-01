@@ -139,6 +139,57 @@ class SemanticMemoryEncoder:
             "ndcg_at_k": sum(ndcgs) / len(ndcgs),
         }
 
+    def evaluate_pairs(
+        self, pairs: Sequence[SemanticPair], *, threshold: float = 0.0,
+    ) -> dict[str, float | int]:
+        """Evaluate labelled pair classification at a fixed cosine threshold."""
+        if not self.is_trained:
+            raise ValueError("semantic encoder must be trained before evaluation")
+        if not pairs or any(not isinstance(pair, SemanticPair) for pair in pairs):
+            raise ValueError("evaluation requires non-empty SemanticPair records")
+        if any(not pair.approved for pair in pairs):
+            raise ValueError("unapproved semantic pairs cannot be evaluated")
+        if not math.isfinite(threshold) or not -1.0 <= threshold <= 1.0:
+            raise ValueError("threshold must be finite and between -1 and one")
+        scores = self.score_pairs([(pair.left, pair.right) for pair in pairs])
+        truth = [pair.related for pair in pairs]
+        predicted = [score >= threshold for score in scores]
+        tp = sum(actual and guess for actual, guess in zip(truth, predicted))
+        tn = sum(not actual and not guess for actual, guess in zip(truth, predicted))
+        fp = sum(not actual and guess for actual, guess in zip(truth, predicted))
+        fn = sum(actual and not guess for actual, guess in zip(truth, predicted))
+        precision = tp / (tp + fp) if tp + fp else 0.0
+        recall = tp / (tp + fn) if tp + fn else 0.0
+        f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+        positives = [score for score, label in zip(scores, truth) if label]
+        negatives = [score for score, label in zip(scores, truth) if not label]
+        return {
+            "threshold": float(threshold),
+            "count": len(pairs),
+            "true_positive": tp, "true_negative": tn,
+            "false_positive": fp, "false_negative": fn,
+            "accuracy": (tp + tn) / len(pairs),
+            "precision": precision, "recall": recall, "f1": f1,
+            "mean_positive_similarity": sum(positives) / len(positives) if positives else 0.0,
+            "mean_negative_similarity": sum(negatives) / len(negatives) if negatives else 0.0,
+        }
+
+    def calibrate_threshold(self, pairs: Sequence[SemanticPair]) -> dict[str, float | int]:
+        """Choose an F1-maximising threshold on a separately held-out calibration set."""
+        if not self.is_trained:
+            raise ValueError("semantic encoder must be trained before calibration")
+        if not pairs or any(not isinstance(pair, SemanticPair) for pair in pairs):
+            raise ValueError("calibration requires non-empty SemanticPair records")
+        if any(not pair.approved for pair in pairs):
+            raise ValueError("unapproved semantic pairs cannot be used for calibration")
+        scores = self.score_pairs([(pair.left, pair.right) for pair in pairs])
+        candidates = {-1.0, 1.0}
+        ordered = sorted(set(scores))
+        candidates.update(ordered)
+        candidates.update((left + right) / 2.0 for left, right in zip(ordered, ordered[1:]))
+        results = [self.evaluate_pairs(pairs, threshold=value) for value in sorted(candidates)]
+        return max(results, key=lambda item: (float(item["f1"]), float(item["accuracy"]), -float(item["threshold"])))
+
     def rank(self,query:str,candidates:Sequence[str],*,limit:int=5)->list[tuple[int,float]]:
         if limit<1: raise ValueError("limit must be positive")
         if not self.is_trained: raise ValueError("semantic encoder must be trained before ranking")
