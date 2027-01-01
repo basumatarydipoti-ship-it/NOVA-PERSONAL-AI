@@ -101,9 +101,10 @@ class NeuralModelTests(unittest.TestCase):
             training_data = root / "approved.jsonl"
             evaluation_data = root / "held-out.jsonl"
             corpus = "NOVA learns language patterns from reviewed examples. "
-            row = json.dumps({"text": corpus * 4, "approved_for_training": True}) + "\n"
-            training_data.write_text(row, encoding="utf-8")
-            evaluation_data.write_text(row, encoding="utf-8")
+            train_row = json.dumps({"text": corpus * 4, "approved_for_training": True, "split": "train"}) + "\n"
+            eval_row = json.dumps({"text": corpus * 4, "approved_for_training": True, "split": "eval"}) + "\n"
+            training_data.write_text(train_row, encoding="utf-8")
+            evaluation_data.write_text(eval_row, encoding="utf-8")
             checkpoint = root / "nova-test.pt"
 
             metrics = train_model(
@@ -178,6 +179,22 @@ class CorpusProvenanceTests(unittest.TestCase):
             errors = validate_corpus(path)["errors"]
             self.assertTrue(any("unsupported" in error for error in errors))
             self.assertTrue(any("duplicate" in error for error in errors))
+
+
+    def test_training_and_evaluation_splits_do_not_leak(self):
+        from .dataset import TokenWindowDataset
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "split.jsonl"
+            rows = [
+                {"text": "TRAIN " * 20, "approved_for_training": True, "split": "train"},
+                {"text": "EVALUATION " * 20, "approved_for_training": True, "split": "eval"},
+            ]
+            path.write_text("".join(json.dumps(row) + "\\n" for row in rows), encoding="utf-8")
+            train = TokenWindowDataset(path, ByteTokenizer(), sequence_length=16, split="train")
+            evaluation = TokenWindowDataset(path, ByteTokenizer(), sequence_length=16, split="eval")
+            self.assertGreater(len(train), 0)
+            self.assertGreater(len(evaluation), 0)
+            self.assertNotEqual(train.windows[0], evaluation.windows[0])
 
 
 if __name__ == "__main__":
