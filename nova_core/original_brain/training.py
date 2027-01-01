@@ -1,6 +1,7 @@
 """Explicit offline training and atomic checkpoint utilities for NOVA."""
 from __future__ import annotations
 
+import math
 import os
 import random
 import tempfile
@@ -63,7 +64,7 @@ def learning_rate_multiplier(
         return min(1.0, (step + 1) / warmup_steps)
     decay_steps = max(1, total_steps - warmup_steps)
     progress = min(1.0, max(0.0, (step - warmup_steps) / decay_steps))
-    cosine = 0.5 * (1.0 + __import__("math").cos(__import__("math").pi * progress))
+    cosine = 0.5 * (1.0 + math.cos(math.pi * progress))
     return min_ratio + (1.0 - min_ratio) * cosine
 
 
