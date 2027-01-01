@@ -160,3 +160,39 @@ This is an untrained starter model, not yet a useful conversational assistant. A
 ## Current status
 
 The trainable neural foundation, held-out evaluator, controllable generation, deterministic cognitive scaffold and isolated SQLite memory engine are implemented on the research branch. The test suite exercises a tiny temporary training run and checkpoint reload; this is not a real language-model training run. There is still no trained, capable checkpoint, no independent inference API, and no deployment. Production NOVA remains untouched.
+## Self-learning intelligence
+
+- experience.py defines traceable experience records; collection alone does not grant permission to train.
+- learning_policy.py requires explicit training consent and at least one meaningful label (positive feedback, correction or verified outcome). Obvious credential-like strings are rejected.
+- learning.py stores experiences in a local SQLite review queue. New items always enter as pending; approval requires an explicit review call. Ineligible or unconsented records cannot be approved.
+- Approved records can be exported to JSONL only with source and license provenance plus an explicit train/eval split. The export remains subject to manual license verification with corpus.py.
+- Rejected and pending items are never exported. The queue does not read private chats, capture conversations automatically, train a model, promote a checkpoint or deploy anything.
+- test_learning.py covers consent, review, rejection, persistence, and provenance-gated export.
+
+Example:
+
+```python
+from nova_core.original_brain.experience import Experience, ExperienceKind
+from nova_core.original_brain.learning import LearningQueue
+
+queue = LearningQueue("data/nova-learning.sqlite3")
+item = queue.capture(Experience(
+    kind=ExperienceKind.CORRECTION,
+    summary="NOVA should answer in Hindi and English.",
+    source="explicit user feedback",
+    consent_for_training=True,
+    explicit_correction=True,
+))
+# A human must review and approve this exact item:
+queue.review(item.experience.experience_id, approve=True, note="Correction confirmed.")
+queue.export_approved(
+    "data/nova-training.jsonl",
+    source_title="Reviewed NOVA feedback",
+    source_url="https://example.org/feedback",
+    license_name="CC0-1.0",
+    license_url="https://creativecommons.org/publicdomain/zero/1.0/",
+    split="train",
+)
+```
+
+This is a reviewed-data pipeline, not autonomous learning yet. Model training still requires an explicit offline training command and a separate held-out evaluation. A future model-registry phase will compare candidate checkpoints against a baseline and require an explicit promotion decision.
