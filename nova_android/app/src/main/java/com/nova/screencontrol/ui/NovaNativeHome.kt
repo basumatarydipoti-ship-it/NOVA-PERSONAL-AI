@@ -416,20 +416,20 @@ fun NovaNativeHome() {
             containerColor = Color(0xFF050505),
             topBar = { if (authenticated || selectedTab != "Chat") {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).background(Color(0xFF111111), RoundedCornerShape(30.dp)).padding(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).background(Color(0xFF111111), RoundedCornerShape(34.dp)).padding(horizontal = 14.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
                         onClick = { scope.launch { drawerState.open() } },
                         color = Color(0xFF171717),
                         shape = RoundedCornerShape(13.dp),
-                        modifier = Modifier.size(42.dp)
+                        modifier = Modifier.size(46.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text("☰", color = Color(0xFFE8E8E8), fontSize = 20.sp)
                         }
                     }
-                    NovaAvatar(size = 46.dp, imageUri = avatarUri)
+                    NovaAvatar(size = 50.dp, imageUri = avatarUri)
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -440,8 +440,8 @@ fun NovaNativeHome() {
                         
                     }
                     Spacer(Modifier.weight(1f))
-                    Surface(onClick = { selectedTab = "Voice" }, color = Color(0xFF171717), shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, Color(0xFF555555))) {
-                        Row(Modifier.padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(onClick = { selectedTab = "Voice" }, color = Color(0xFF171717), shape = RoundedCornerShape(22.dp), border = BorderStroke(1.dp, Color(0xFF555555))) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(6.dp).background(if (authenticated) Color(0xFFBDBDBD) else Color(0xFFBDBDBD), CircleShape))
                             Spacer(Modifier.width(6.dp))
                             Text("Live", color = Color(0xFFEAEAEA), fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
@@ -470,7 +470,7 @@ fun NovaNativeHome() {
         ) { insets ->
             Column(
                 modifier = Modifier.fillMaxSize().padding(insets).imePadding()
-                    .background(Brush.verticalGradient(listOf(Color(0xFF101010), Color(0xFF080808), Color(0xFF050505))))
+                    .background(Color(0xFF050505))
                     .padding(horizontal = 16.dp)
             ) {
                 when (selectedTab) {
@@ -611,12 +611,12 @@ fun NovaNativeHome() {
                                                     Spacer(Modifier.width(8.dp))
                                                 }
                                                 Surface(
-                                                    modifier = Modifier.fillMaxWidth(if (message.fromUser) 0.78f else 0.84f),
+                                                    modifier = Modifier.fillMaxWidth(if (message.fromUser) 0.80f else 0.86f),
                                                     color = if (message.fromUser) Color(0xFF1C1C1C) else Color(0xFF151515),
                                                     shape = RoundedCornerShape(22.dp),
                                                     border = BorderStroke(1.dp, if (message.fromUser) Color(0xFF484848) else Color(0xFF383838))
                                                 ) {
-                                                    Text(message.text, modifier = Modifier.padding(horizontal = 15.dp, vertical = 15.dp), color = Color(0xFFE6E6E6), fontSize = 14.sp, lineHeight = 22.sp)
+                                                    Text(message.text, modifier = Modifier.padding(horizontal = 17.dp, vertical = 17.dp), color = Color(0xFFE6E6E6), fontSize = 14.sp, lineHeight = 23.sp)
                                                 }
                                                 if (message.fromUser) {
                                                     Spacer(Modifier.width(8.dp))
@@ -682,9 +682,9 @@ fun NovaNativeHome() {
                                 color = Color(0xFF151515),
                                 shape = RoundedCornerShape(24.dp),
                                 border = BorderStroke(1.dp, Color(0xFF484848)),
-                                modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp)
+                                modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp)
                             ) {
-                                Row(Modifier.padding(start = 8.dp, end = 7.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.padding(start = 9.dp, end = 8.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Surface(onClick = { selectedTab = "Files" }, color = Color(0xFF171717), shape = CircleShape, border = BorderStroke(1.dp, Color(0xFF555555)), modifier = Modifier.size(48.dp)) { Box(contentAlignment = Alignment.Center) { Text("＋", color = Color.White, fontSize = 25.sp) } }
                                     Spacer(Modifier.width(7.dp))
                                     OutlinedTextField(
@@ -724,7 +724,7 @@ fun NovaNativeHome() {
                                     ) { Text("➤", color = Color(0xFF111111), fontSize = 22.sp, fontWeight = FontWeight.Bold) }
                                 }
                             }
-                            Text(status, color = Color(0xFF888888), fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp))
+                            Text(status, color = Color(0xFF888888), fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp))
                         }
                     }
                     "Memory" -> {
