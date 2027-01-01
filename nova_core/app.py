@@ -1,7 +1,13 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from .routes import router
+
+from . import routes
+from .conversation_intelligence import apply_conversation_intelligence
 from .health import get_health
+
+# Add conversational continuity guidance without replacing NOVA's personality.
+apply_conversation_intelligence(routes)
+router = routes.router
 
 app = FastAPI(title="NOVA", version="0.5.0")
 
