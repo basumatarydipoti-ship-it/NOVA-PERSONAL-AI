@@ -11,6 +11,7 @@ from .curriculum_advisor import CurriculumRecommendation, recommend_curriculum_f
 from .curriculum_plan import CurriculumStageProposal, CurriculumTrainingPlan, build_curriculum_training_plan
 from .performance import PerformanceEvaluator, PerformanceObservation, PerformanceReport
 from .context import AssembledContext, ContextMessage, assemble_context
+from .experiment_tracker import ExperimentTracker
 from .experience import Experience, ExperienceKind
 from .identity import founder_record, preferred_form_of_address
 from .intent import Intent, IntentResult, classify_intent
@@ -64,6 +65,7 @@ __all__ = [
     "RankedEvidence",
     "ReflectionResult",
     "SelfReflection",
+    "ExperimentTracker",
     "Experience",
     "ExperienceKind",
     "LearningDecision",
