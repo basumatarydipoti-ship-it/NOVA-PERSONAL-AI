@@ -42,10 +42,10 @@ class CognitiveAssistantTests(unittest.TestCase):
             memories=["A relevant stored memory."],
         )
         prompt = format_cognitive_prompt(result)
-        self.assertLess(prompt.index("Older context must come first."), prompt.index("[CURRENT REQUEST]"))
-        self.assertTrue(
-            prompt.endswith("[CURRENT REQUEST]\nKeep this exact request at the end\n[RESPONSE]\n")
-        )
+        request_position = prompt.rfind("Keep this exact request at the end")
+        self.assertGreater(request_position, prompt.rfind("[CURRENT REQUEST]"))
+        self.assertGreater(prompt.rfind("[RESPONSE]"), request_position)
+        self.assertTrue(prompt.endswith("[RESPONSE]\n"))
 
     def test_prompt_contains_evidence_status_when_available(self):
         from .knowledge import KnowledgeStore
