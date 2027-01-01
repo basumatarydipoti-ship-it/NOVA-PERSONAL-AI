@@ -87,6 +87,52 @@ class CognitiveAssistantTests(unittest.TestCase):
         self.assertEqual(result.reflection.status, "insufficient")
         self.assertTrue(result.reflection.recommendation)
 
+    def test_revision_is_kept_only_when_reflection_score_improves(self):
+        from .knowledge import KnowledgeStore
+        from pathlib import Path
+        import tempfile
+
+        class SequenceGenerator:
+            def __init__(self):
+                self.calls = []
+
+            def generate(self, prompt, **options):
+                self.calls.append(prompt)
+                if len(self.calls) == 1:
+                    return {"text": "NOVA supports Hindi, English and French."}
+                return {"text": "NOVA supports Hindi and English."}
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = KnowledgeStore(Path(directory) / "knowledge.sqlite3")
+            fact = store.add_fact(
+                "NOVA", "supports languages", "Hindi and English",
+                source="approved project record", confidence=0.95,
+            )
+            store.review(fact.fact_id, approve=True)
+            generator = SequenceGenerator()
+            result = CognitiveAssistant(
+                generator, CognitiveRuntime(knowledge_store=store)
+            ).respond("Which languages does NOVA support?")
+
+        self.assertEqual(result.revision_count, 1)
+        self.assertEqual(result.initial_response, "NOVA supports Hindi, English and French.")
+        self.assertEqual(result.response, "NOVA supports Hindi and English.")
+        self.assertEqual(result.reflection.status, "grounded")
+        self.assertEqual(len(generator.calls), 2)
+        self.assertIn("[SELF-REVIEW]", generator.calls[1])
+
+    def test_revision_is_not_attempted_without_relevant_evidence(self):
+        generator = FakeGenerator()
+        result = CognitiveAssistant(generator).respond("Tell me a story")
+        self.assertEqual(result.revision_count, 0)
+        self.assertEqual(len([generator.prompt]), 1)
+
+    def test_revision_attempt_limit_is_validated(self):
+        with self.assertRaises(ValueError):
+            CognitiveAssistant(FakeGenerator()).respond(
+                "Hello", max_revision_attempts=3
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
