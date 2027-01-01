@@ -5,12 +5,26 @@ components have been implemented, tested, and deliberately integrated.
 """
 
 from .config import BrainConfig
+from .context import AssembledContext, ContextMessage, assemble_context
+from .intent import Intent, IntentResult, classify_intent
+from .planner import CognitivePlan, create_plan
+from .runtime import CognitiveResult, CognitiveRuntime
 from .experience import Experience, ExperienceKind
 from .identity import founder_record, preferred_form_of_address
 from .learning_policy import LearningDecision, assess_training_candidate
 
 __all__ = [
     "BrainConfig",
+    "AssembledContext",
+    "ContextMessage",
+    "assemble_context",
+    "Intent",
+    "IntentResult",
+    "classify_intent",
+    "CognitivePlan",
+    "create_plan",
+    "CognitiveResult",
+    "CognitiveRuntime",
     "Experience",
     "ExperienceKind",
     "LearningDecision",
