@@ -78,7 +78,7 @@ def assemble_context(
             chosen_memories.append(ContextMessage("memory", memory, "supplied_memory"))
             remaining -= cost
 
-    selected.extend(chosen_memories)
+    selected = selected[:-1] + chosen_memories + [current]
     return AssembledContext(
         messages=tuple(selected),
         used_characters=max_characters - remaining,
