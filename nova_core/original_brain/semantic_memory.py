@@ -257,7 +257,7 @@ class SemanticMemoryEncoder:
         digest=hashlib.sha256()
         for name,tensor in sorted(state_dict.items()):
             digest.update(name.encode("utf-8"))
-            digest.update(bytes(tensor.detach().cpu().contiguous().view(torch.uint8).tolist()))
+            digest.update(bytes(tensor.detach().cpu().contiguous().view(torch.uint8).reshape(-1).tolist()))
         return digest.hexdigest()
 
     def save(self,path:str|Path)->None:
