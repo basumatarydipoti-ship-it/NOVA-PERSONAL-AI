@@ -88,8 +88,12 @@ class TokenWindowDataset(Dataset):
                 response = record.get("response")
                 if isinstance(prompt, str) and prompt.strip() and isinstance(response, str) and response.strip():
                     prefix = prompt.rstrip() + "\n"
-                    tokens = tokenizer.encode(prefix + response)
-                    response_start = 1 + len(tokenizer.encode(prefix, add_special_tokens=False))
+                    # Encode the two sides separately so BPE merges cannot
+                    # cross the supervision boundary and shift the response mask.
+                    prefix_tokens = tokenizer.encode(prefix, add_special_tokens=False)
+                    response_tokens = tokenizer.encode(response, add_special_tokens=False)
+                    tokens = [1, *prefix_tokens, *response_tokens, 2]
+                    response_start = 1 + len(prefix_tokens)
                 else:
                     text = record.get("text")
                     if not isinstance(text, str) or not text.strip():
