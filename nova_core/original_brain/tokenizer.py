@@ -162,14 +162,31 @@ class BPETokenizer:
     def save(self, path: str | Path) -> None:
         target = Path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
-        payload = {"format": "nova-byte-bpe-v1", "merges": [list(pair) for pair in self.merges]}
-        target.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        target.write_text(json.dumps(tokenizer_to_dict(self), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     @classmethod
     def load(cls, path: str | Path) -> "BPETokenizer":
-        payload = json.loads(Path(path).read_text(encoding="utf-8"))
-        if not isinstance(payload, dict) or payload.get("format") != "nova-byte-bpe-v1":
-            raise ValueError("unsupported tokenizer format")
+        return tokenizer_from_dict(json.loads(Path(path).read_text(encoding="utf-8")))  # type: ignore[return-value]
+
+
+def tokenizer_to_dict(tokenizer: ByteTokenizer | BPETokenizer) -> dict:
+    """Return a safe, JSON-compatible tokenizer definition for checkpoints."""
+    if isinstance(tokenizer, BPETokenizer):
+        return {"format": "nova-byte-bpe-v1", "merges": [list(pair) for pair in tokenizer.merges]}
+    if isinstance(tokenizer, ByteTokenizer):
+        return {"format": "nova-byte-v1"}
+    raise TypeError("unsupported NOVA tokenizer")
+
+
+def tokenizer_from_dict(payload: dict | None) -> ByteTokenizer | BPETokenizer:
+    """Restore a tokenizer; missing metadata means a legacy byte checkpoint."""
+    if payload is None:
+        return ByteTokenizer()
+    if not isinstance(payload, dict):
+        raise ValueError("invalid tokenizer metadata")
+    if payload.get("format") == "nova-byte-v1":
+        return ByteTokenizer()
+    if payload.get("format") == "nova-byte-bpe-v1":
         merges = payload.get("merges")
         if not isinstance(merges, list) or any(
             not isinstance(pair, list) or len(pair) != 2 or
@@ -177,10 +194,12 @@ class BPETokenizer:
             for pair in merges
         ):
             raise ValueError("invalid tokenizer merges")
-        return cls(merges)
+        return BPETokenizer(merges)
+    raise ValueError("unsupported tokenizer format")
 
 
 __all__ = [
     "PAD_ID", "BOS_ID", "EOS_ID", "UNK_ID", "BYTE_OFFSET",
     "BASE_VOCAB_SIZE", "VOCAB_SIZE", "ByteTokenizer", "BPETokenizer",
+    "tokenizer_to_dict", "tokenizer_from_dict",
 ]
