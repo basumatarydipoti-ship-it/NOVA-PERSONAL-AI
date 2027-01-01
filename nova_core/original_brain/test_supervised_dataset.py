@@ -42,7 +42,9 @@ class SupervisedConversationDatasetTests(unittest.TestCase):
                             "approved_for_training": True, "split": "train"}])
         dataset = TokenWindowDataset(path, ByteTokenizer(), sequence_length=64)
         _, targets = dataset[0]
-        self.assertNotIn(-100, targets.tolist())
+        supervised = targets[targets != -100].tolist()
+        self.assertEqual(ByteTokenizer().decode(supervised), "NOVA learns from reviewed text.")
+        self.assertGreater((targets == -100).sum().item(), 0)
 
     def test_bpe_tokenizer_keeps_prompt_response_boundary_exact(self):
         from .tokenizer import BPETokenizer
