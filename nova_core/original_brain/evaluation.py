@@ -8,7 +8,7 @@ from torch.utils.data import DataLoader
 
 from .dataset import TokenWindowDataset
 from .model import ModelConfig, NovaLanguageModel
-from .tokenizer import ByteTokenizer
+from .tokenizer import tokenizer_from_dict
 
 
 def evaluate_checkpoint(
@@ -28,12 +28,15 @@ def evaluate_checkpoint(
     if not isinstance(payload, dict) or "config" not in payload or "state_dict" not in payload:
         raise ValueError("invalid NOVA checkpoint")
     config = ModelConfig(**payload["config"])
+    tokenizer = tokenizer_from_dict(payload.get("tokenizer"))
+    if tokenizer.vocab_size != config.vocab_size:
+        raise ValueError("checkpoint tokenizer and model vocabulary sizes do not match")
     model = NovaLanguageModel(config).to(device)
     model.load_state_dict(payload["state_dict"])
     model.eval()
 
     dataset = TokenWindowDataset(
-        dataset_path, ByteTokenizer(), sequence_length=config.max_sequence_length, split="eval"
+        dataset_path, tokenizer, sequence_length=config.max_sequence_length, split="eval"
     )
     if not len(dataset):
         raise ValueError("no approved evaluation windows found")
