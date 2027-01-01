@@ -27,7 +27,7 @@ def _canonical(pair:SemanticPair): return tuple(sorted((_normal(pair.left),_norm
 
 def semantic_dataset_digest(pairs:Iterable[SemanticPair])->str:
     rows=list(pairs)
-    canonical=[{"left":_normal(p.left),"right":_normal(p.right),"related":p.related,"source":p.source} for p in sorted(rows,key=lambda p:(_canonical(p),p.related,p.source))]
+    canonical=[{"left":_canonical(p)[0],"right":_canonical(p)[1],"related":p.related,"source":p.source} for p in sorted(rows,key=lambda p:(_canonical(p),p.related,p.source))]
     return hashlib.sha256(json.dumps(canonical,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()).hexdigest()
 
 def validate_semantic_dataset(dataset:SemanticDataset)->None:
