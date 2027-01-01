@@ -48,7 +48,7 @@ class SemanticMemoryTests(unittest.TestCase):
         metrics=e.evaluate_ranking(
             ["solar photovoltaic"],["piano music","photovoltaic power"],[{1}],k=1
         )
-        self.assertEqual(set(metrics),{"recall_at_k","precision_at_k","mrr","ndcg_at_k"})
+        self.assertEqual(set(metrics),{"recall_at_k","precision_at_k","mrr","ndcg_at_k","map_at_k","queries_evaluated"})
         self.assertTrue(all(0.0 <= value <= 1.0 for value in metrics.values()))
         self.assertEqual(metrics["recall_at_k"],1.0)
 
@@ -224,5 +224,44 @@ class SemanticMemoryTests(unittest.TestCase):
             with self.subTest(value=value):
                 with self.assertRaises(ValueError):
                     SemanticTrainingConfig(validation_patience=value)
+
+
+    def test_ranking_metrics_include_map_and_query_coverage(self):
+        encoder=SemanticMemoryEncoder(self.config); encoder.fit(self.pairs)
+        metrics=encoder.evaluate_ranking(
+            ["solar photovoltaic","classical music"],
+            ["piano music","photovoltaic power","orchestral performance"],
+            [{1},{0,2}],k=2
+        )
+        self.assertEqual(metrics["queries_evaluated"],2)
+        self.assertGreaterEqual(metrics["map_at_k"],0.0)
+        self.assertLessEqual(metrics["map_at_k"],1.0)
+
+    def test_ranking_rejects_invalid_relevance_types_and_boolean_indices(self):
+        encoder=SemanticMemoryEncoder(self.config); encoder.fit(self.pairs)
+        with self.assertRaises(ValueError):
+            encoder.evaluate_ranking(["solar"],["panel"],[[0]],k=1)
+        with self.assertRaises(ValueError):
+            encoder.evaluate_ranking(["solar"],["panel"],[{True}],k=1)
+
+    def test_rank_ties_keep_original_candidate_order(self):
+        encoder=SemanticMemoryEncoder(self.config); encoder.fit(self.pairs)
+        candidates=["same text","same text","same text"]
+        ranked=encoder.rank("solar power",candidates,limit=3)
+        self.assertEqual([index for index,_ in ranked],[0,1,2])
+
+    def test_rank_rejects_boolean_limit_and_blank_query(self):
+        encoder=SemanticMemoryEncoder(self.config); encoder.fit(self.pairs)
+        with self.assertRaises(ValueError): encoder.rank("solar",["power"],limit=True)
+        with self.assertRaises(ValueError): encoder.rank(" ",["power"])
+
+    def test_pair_scoring_rejects_blank_text(self):
+        encoder=SemanticMemoryEncoder(self.config); encoder.fit(self.pairs)
+        with self.assertRaises(ValueError): encoder.score_pairs([("solar"," ")])
+
+    def test_calibration_requires_both_classes(self):
+        encoder=SemanticMemoryEncoder(self.config); encoder.fit(self.pairs)
+        with self.assertRaisesRegex(ValueError,"positive and negative"):
+            encoder.calibrate_threshold([self.pairs[0]])
 
 if __name__=="__main__": unittest.main()
