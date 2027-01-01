@@ -36,6 +36,10 @@ def approved_text_records(
             text = record.get("text")
             if isinstance(text, str) and text.strip():
                 yield text
+                continue
+            prompt, response = record.get("prompt"), record.get("response")
+            if isinstance(prompt, str) and prompt.strip() and isinstance(response, str) and response.strip():
+                yield prompt.rstrip() + "\\n" + response
 
 
 class TokenWindowDataset(Dataset):
