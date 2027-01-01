@@ -10,6 +10,8 @@ from .memory import MemoryMatch, MemoryStore
 from .knowledge import KnowledgeMatch, KnowledgeStore
 from .planner import CognitivePlan, create_plan
 from .reasoning import ReasoningAssessment, ReasoningEngine, ReasoningEvidence
+from .semantic_memory import SemanticMemoryEncoder
+from .semantic_index import SemanticMemoryIndex
 
 
 @dataclass(frozen=True)
@@ -30,6 +32,9 @@ class CognitiveRuntime:
         memory_store: MemoryStore | None = None, memory_limit: int = 5,
         knowledge_store: KnowledgeStore | None = None, knowledge_limit: int = 8,
         reasoning_engine: ReasoningEngine | None = None,
+        memory_retrieval_mode: str = "associative",
+        semantic_encoder: SemanticMemoryEncoder | None = None,
+        semantic_index: SemanticMemoryIndex | None = None,
     ) -> None:
         if max_context_characters < 1:
             raise ValueError("max_context_characters must be positive")
@@ -40,6 +45,19 @@ class CognitiveRuntime:
         self.memory_limit = memory_limit
         self.knowledge_store = knowledge_store
         self.knowledge_limit = knowledge_limit
+        if memory_retrieval_mode not in {"associative", "semantic", "hybrid"}:
+            raise ValueError("memory_retrieval_mode must be associative, semantic or hybrid")
+        if memory_retrieval_mode != "associative" and semantic_encoder is None:
+            raise ValueError("semantic and hybrid retrieval require a trained semantic encoder")
+        if semantic_encoder is not None and not semantic_encoder.is_trained:
+            raise ValueError("semantic_encoder must be trained")
+        if semantic_index is not None and memory_retrieval_mode != "semantic":
+            raise ValueError("semantic_index can only be used with semantic retrieval mode")
+        if semantic_index is not None and memory_store is None:
+            raise ValueError("semantic_index requires a memory_store")
+        self.memory_retrieval_mode = memory_retrieval_mode
+        self.semantic_encoder = semantic_encoder
+        self.semantic_index = semantic_index
         self.reasoning_engine = reasoning_engine or ReasoningEngine()
 
     def process(
@@ -57,10 +75,21 @@ class CognitiveRuntime:
             item.content for item in reversed(history_items)
             if item.role == "user"
         )
-        retrieved = tuple(
-            self.memory_store.retrieve_associated(memory_queries[:4], limit=self.memory_limit)
-            if self.memory_store is not None else ()
-        )
+        retrieved: tuple[MemoryMatch, ...] = ()
+        if self.memory_store is not None:
+            if self.memory_retrieval_mode == "associative":
+                retrieved = tuple(self.memory_store.retrieve_associated(memory_queries[:4], limit=self.memory_limit))
+            elif self.memory_retrieval_mode == "semantic":
+                assert self.semantic_encoder is not None
+                matches = (
+                    self.semantic_index.search(user_message, self.memory_store, self.semantic_encoder, limit=self.memory_limit)
+                    if self.semantic_index is not None
+                    else self.memory_store.retrieve_semantic(user_message, self.semantic_encoder, limit=self.memory_limit)
+                )
+                retrieved = tuple(matches)
+            else:
+                assert self.semantic_encoder is not None
+                retrieved = tuple(self.memory_store.retrieve_hybrid(user_message, self.semantic_encoder, limit=self.memory_limit))
         knowledge = tuple(
             self.knowledge_store.retrieve(user_message, limit=self.knowledge_limit)
             if self.knowledge_store is not None else ()
