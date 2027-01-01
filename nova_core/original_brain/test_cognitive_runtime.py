@@ -16,11 +16,11 @@ class ContextAssemblyTests(unittest.TestCase):
             "solar project next step",
             history=[ContextMessage("user", "old discussion " * 20)],
             memories=["solar target is five MW", "unrelated music preference"],
-            max_characters=90,
+            max_characters=180,
         )
         self.assertEqual(context.messages[-1].source, "current_request")
         self.assertTrue(any(item.source == "supplied_memory" for item in context.messages))
-        self.assertLessEqual(context.used_characters, 90)
+        self.assertLessEqual(context.used_characters, 180)
 
     def test_current_request_too_large_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -29,6 +29,34 @@ class ContextAssemblyTests(unittest.TestCase):
     def test_invalid_history_type_is_rejected(self):
         with self.assertRaises(TypeError):
             assemble_context("hello", history=["not a message"])
+
+    def test_history_is_a_contiguous_recent_suffix(self):
+        history = [
+            ContextMessage("user", "older short turn"),
+            ContextMessage("assistant", "middle " * 60),
+            ContextMessage("user", "latest short turn"),
+        ]
+        context = assemble_context("follow up", history=history, max_characters=100)
+        contents = [item.content for item in context.messages]
+        self.assertIn("latest short turn", contents)
+        self.assertNotIn("older short turn", contents)
+        self.assertNotIn("middle " * 60, contents)
+        self.assertEqual(context.omitted_history, 2)
+
+    def test_recent_history_order_is_preserved(self):
+        history = [
+            ContextMessage("user", "first"),
+            ContextMessage("assistant", "second"),
+            ContextMessage("user", "third"),
+        ]
+        context = assemble_context("fourth", history=history, max_characters=300)
+        conversation = [item.content for item in context.messages if item.source == "conversation"]
+        self.assertEqual(conversation, ["first", "second", "third"])
+
+    def test_budget_includes_rendering_labels(self):
+        context = assemble_context("hello", max_characters=100)
+        self.assertGreater(context.used_characters, len("hello"))
+        self.assertLessEqual(context.used_characters, 100)
 
 
 class IntentAndPlanningTests(unittest.TestCase):
@@ -72,7 +100,6 @@ class CognitiveRuntimeTests(unittest.TestCase):
 
     def test_runtime_returns_reasoning_assessment_from_retrieved_knowledge(self):
         from .knowledge import KnowledgeStore
-
         with tempfile.TemporaryDirectory() as directory:
             store = KnowledgeStore(Path(directory) / "knowledge.sqlite3")
             fact = store.add_fact(
