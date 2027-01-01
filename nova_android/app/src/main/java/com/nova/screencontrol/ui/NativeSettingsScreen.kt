@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.app.NotificationManager
 import android.net.Uri
 import android.provider.Settings
@@ -51,6 +53,8 @@ import com.nova.screencontrol.NovaSecurityManager
 fun NativeSettingsScreen(authenticated: Boolean, avatarUri: String?, novaAvatarUri: String?, onAvatarChanged: (String) -> Unit, onNovaAvatarChanged: (String) -> Unit, onSignOut: () -> Unit) {
     val context = LocalContext.current
     var cropSource by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var backupCheckBusy by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var backupCheckResult by remember { androidx.compose.runtime.mutableStateOf("Verify the existing NOVA backup stored in Google Drive. This check is read-only.") }
     var cropForNova by remember { androidx.compose.runtime.mutableStateOf(false) }
     var pickerForNova by remember { androidx.compose.runtime.mutableStateOf(false) }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -162,6 +166,49 @@ fun NativeSettingsScreen(authenticated: Boolean, avatarUri: String?, novaAvatarU
                     shape = RoundedCornerShape(13.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF87364A))
                 ) { Text("SIGN OUT OF NOVA") }
+            }
+        }
+
+        SettingsCard {
+            Text("GOOGLE DRIVE BACKUP", color = Color(0xFF83B9FF), fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(7.dp))
+            Text("Check that NOVA's existing cloud backup can be opened and that its records are valid. This does not restore or overwrite anything.", color = Color(0xFFB2C4DC), fontSize = 12.sp, lineHeight = 18.sp)
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = {
+                    if (!backupCheckBusy && authenticated) {
+                        backupCheckBusy = true
+                        backupCheckResult = "Checking Google Drive backup…"
+                        Thread {
+                            try {
+                                val result = NovaApiClient.verifyGoogleDriveBackup()
+                                val summary = "Verified · ${result.optString("file", "NOVA backup")}\n" +
+                                    "Backup version: ${result.optInt("backup_version")}\n" +
+                                    "Messages: ${result.optInt("valid_messages")}/${result.optInt("message_records")} valid\n" +
+                                    "Memories: ${result.optInt("valid_memories")}/${result.optInt("memory_records")} valid\n" +
+                                    "Last backup: ${result.optString("modified_at", "Unknown")}"
+                                Handler(Looper.getMainLooper()).post {
+                                    backupCheckResult = summary
+                                    backupCheckBusy = false
+                                }
+                            } catch (error: Exception) {
+                                Handler(Looper.getMainLooper()).post {
+                                    backupCheckResult = error.message ?: "Backup verification failed."
+                                    backupCheckBusy = false
+                                }
+                            }
+                        }.start()
+                    }
+                },
+                enabled = authenticated && !backupCheckBusy,
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+                shape = RoundedCornerShape(13.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF333333))
+            ) { Text(if (backupCheckBusy) "VERIFYING…" else "VERIFY GOOGLE DRIVE BACKUP") }
+            Spacer(Modifier.height(8.dp))
+            Text(backupCheckResult, color = Color(0xFFB2C4DC), fontSize = 11.sp, lineHeight = 17.sp)
+            if (!authenticated) {
+                Text("Sign in to NOVA before verifying.", color = Color(0xFF9DB1CB), fontSize = 10.sp)
             }
         }
 
