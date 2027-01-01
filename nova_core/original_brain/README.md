@@ -149,6 +149,13 @@ This is a local co-occurrence heuristic, not synonym detection, a trained
 embedding model, or proof that two concepts mean the same thing. Its quality
 depends on the coverage and accuracy of the stored memory corpus.
 
+## Semantic feature experiments
+
+- semantic_features.py provides deterministic Unicode NFKC normalisation, ordered word unigrams/bigrams, character n-grams, explicit negation features, and Hindi/Latin script markers.
+- Signed feature hashing uses stable BLAKE2b buckets and L2 normalisation; feature weights and input dimensions are validated.
+- semantic_memory.py trains its local projection over these richer features. This is still a lightweight lexical/subword model, not a pretrained language model or proof of deep semantic understanding.
+- Feature extraction is deterministic and local; no external model/API is used.
+
 ## Dataset provenance
 
 Before a real corpus is used, validate its JSONL metadata and inspect its size/script balance:
