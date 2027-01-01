@@ -96,7 +96,6 @@ class NeuralModelTests(unittest.TestCase):
         self.assertTrue(torch.equal(generated[:, :3], prompt))
 
     def test_generation_stops_when_all_rows_emit_eos(self):
-        model = NovaLanguageModel(self.config)
         from unittest.mock import patch
 
         model = NovaLanguageModel(self.config)
