@@ -4,7 +4,7 @@ This package must not be imported by the production application until its
 components have been implemented, tested, and deliberately integrated.
 """
 
-from .config import BrainConfig
+from .benchmark import load_benchmark, run_benchmark\nfrom .config import BrainConfig
 from .memory import Memory, MemoryLink, MemoryMatch, MemoryStore
 from .context import AssembledContext, ContextMessage, assemble_context
 from .intent import Intent, IntentResult, classify_intent
@@ -18,7 +18,7 @@ from .model_registry import ModelRegistry
 from .pipeline import run_training_pipeline
 
 __all__ = [
-    "BrainConfig",
+    "BrainConfig",\n    "load_benchmark",\n    "run_benchmark",
     "Memory",
     "MemoryLink",
     "MemoryMatch",
