@@ -25,12 +25,15 @@ class ReasoningEvidence:
     subject: str | None = None
     predicate: str | None = None
     object: str | None = None
+    evidence_type: str = "provided"
 
     def __post_init__(self) -> None:
         if not isinstance(self.content, str) or not self.content.strip():
             raise ValueError("evidence content must be non-empty")
         if not isinstance(self.source, str) or not self.source.strip():
             raise ValueError("evidence source must be non-empty")
+        if self.evidence_type not in {"provided", "memory", "knowledge"}:
+            raise ValueError("evidence_type must be provided, memory or knowledge")
         if isinstance(self.confidence, bool) or not isinstance(self.confidence, (int, float)):
             raise ValueError("confidence must be numeric")
         if not 0 <= self.confidence <= 1:
@@ -62,6 +65,7 @@ class ReasoningAssessment:
     missing_terms: tuple[str, ...]
     explanation: str
     suggested_next_step: str
+    reasoning_steps: tuple[str, ...] = ()
 
 
 class ReasoningEngine:
@@ -113,6 +117,20 @@ class ReasoningEngine:
 
         covered = set().union(*(set(item.matched_terms) for item in ranked)) if ranked else set()
         missing = tuple(sorted(query_terms - covered))
+        steps = [
+            f"Compared {len(query_terms)} distinct question terms with supplied evidence.",
+            f"Retained {len(ranked)} relevant evidence item(s) using the configured relevance threshold.",
+        ]
+        for item in ranked:
+            steps.append(
+                f"{item.evidence.evidence_type} evidence from {item.evidence.source}: "
+                f"matched {', '.join(item.matched_terms)}; "
+                f"relevance {item.relevance:.4f}; confidence {item.evidence.confidence:.4f}."
+            )
+        if missing:
+            steps.append("Question terms without evidence matches: " + ", ".join(missing) + ".")
+        else:
+            steps.append("Every question term matched at least one retained evidence item.")
         if conflicts:
             status = "conflicting"
             explanation = "Relevant evidence contains different values for the same subject and relationship."
