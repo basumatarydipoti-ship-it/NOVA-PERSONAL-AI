@@ -12,7 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-OERSI_SEARCH_ENDPOINT = "https://oersi.org/api/search/oer_data/_search"
+OERSI_SEARCH_ENDPOINT = "https://oersi.org/resources/api/search/oer_data/_search"
 DEFAULT_TIMEOUT_SECONDS = 12
 DEFAULT_MAX_RESPONSE_BYTES = 1_000_000
 _ALLOWED_HOST = "oersi.org"
@@ -71,7 +71,7 @@ def _plain(value) -> str | None:
             if found:
                 return found
     if isinstance(value, dict):
-        for key in ("value", "text", "en", "und", "label", "name"):
+        for key in ("value", "text", "en", "und", "label", "name", "@id", "url", "contentUrl", "content_url"):
             if key in value:
                 found = _plain(value[key])
                 if found:
@@ -90,8 +90,8 @@ def _field(record: dict, *names: str) -> str | None:
 
 def _resource_url(record: dict) -> str | None:
     value = _field(
-        record, "url", "resource_url", "landing_page", "landingPage",
-        "source_url", "identifier", "homepage",
+        record, "mainEntityOfPage", "url", "resource_url", "landing_page", "landingPage",
+        "source_url", "identifier", "@id", "homepage",
     )
     if not value:
         return None
@@ -156,18 +156,18 @@ class OERSIDiscovery:
             record = hit.get("_source")
             if not isinstance(record, dict):
                 continue
-            language_value = _field(record, "language", "inLanguage", "languages")
+            language_value = _field(record, "inlanguage", "inLanguage", "language", "languages")
             if not _language_matches(language_value, language):
                 continue
             results.append(
                 DiscoveredResource(
-                    title=_field(record, "title", "name", "resource_title") or "Untitled resource",
+                    title=_field(record, "name", "title", "resource_title") or "Untitled resource",
                     resource_url=_resource_url(record),
                     description=_field(record, "description", "abstract", "summary") or "",
                     language=language_value,
-                    license_name=_field(record, "license", "licence", "rights", "license_name"),
-                    license_url=_field(record, "license_url", "licence_url", "licenseUrl", "rights_url"),
-                    provider=_field(record, "publisher", "provider", "creator", "source"),
+                    license_name=_field(record, "license_name", "licenseName", "licence_name"),
+                    license_url=_field(record, "license_url", "licence_url", "licenseUrl", "rights_url", "license", "licence"),
+                    provider=_field(record, "sourceOrganization", "publisher", "provider", "creator", "source"),
                     record_id=_field(hit, "_id", "id"),
                     metadata=record,
                 )
