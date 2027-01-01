@@ -1,8 +1,4 @@
-"""Explicit offline training and checkpoint evaluation utilities.
-
-Nothing in this module starts automatically. Training requires a curated
-consent-approved JSONL dataset and an explicit caller action.
-"""
+"""Explicit offline training and atomic checkpoint utilities for NOVA."""
 from __future__ import annotations
 
 import os
@@ -24,14 +20,18 @@ class TrainingConfig:
     epochs: int = 1
     batch_size: int = 8
     learning_rate: float = 3e-4
+    weight_decay: float = 0.01
+    max_grad_norm: float = 1.0
     seed: int = 17
     device: str = "cpu"
 
     def __post_init__(self) -> None:
         if self.epochs < 1 or self.batch_size < 1:
             raise ValueError("epochs and batch_size must be positive")
-        if self.learning_rate <= 0:
-            raise ValueError("learning_rate must be positive")
+        if self.learning_rate <= 0 or self.weight_decay < 0:
+            raise ValueError("learning rate must be positive and weight decay non-negative")
+        if self.max_grad_norm <= 0:
+            raise ValueError("max_grad_norm must be positive")
 
 
 def train_model(
@@ -41,7 +41,7 @@ def train_model(
     model_config: ModelConfig | None = None,
     training_config: TrainingConfig | None = None,
 ) -> dict:
-    """Train a fresh small model and atomically save its checkpoint."""
+    """Train a fresh model on approved train records and atomically save it."""
     cfg = training_config or TrainingConfig()
     random.seed(cfg.seed)
     torch.manual_seed(cfg.seed)
@@ -51,16 +51,22 @@ def train_model(
     tokenizer = ByteTokenizer()
     model_cfg = model_config or ModelConfig()
     dataset = TokenWindowDataset(
-        dataset_path, tokenizer, sequence_length=model_cfg.max_sequence_length
+        dataset_path, tokenizer, sequence_length=model_cfg.max_sequence_length, split="train"
     )
     if not len(dataset):
         raise ValueError("no approved training windows found")
-    loader = DataLoader(dataset, batch_size=cfg.batch_size, shuffle=True)
+    generator = torch.Generator()
+    generator.manual_seed(cfg.seed)
+    loader = DataLoader(dataset, batch_size=cfg.batch_size, shuffle=True, generator=generator)
     model = NovaLanguageModel(model_cfg).to(device)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=cfg.learning_rate)
+    optimizer = torch.optim.AdamW(
+        model.parameters(), lr=cfg.learning_rate, weight_decay=cfg.weight_decay
+    )
+    epoch_losses: list[float] = []
+    total_steps = 0
     model.train()
-    losses: list[float] = []
     for _ in range(cfg.epochs):
+        batch_losses: list[float] = []
         for inputs, targets in loader:
             inputs, targets = inputs.to(device), targets.to(device)
             optimizer.zero_grad(set_to_none=True)
@@ -68,16 +74,28 @@ def train_model(
             if loss is None or not torch.isfinite(loss):
                 raise RuntimeError("training produced a non-finite loss")
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.max_grad_norm)
+            if not torch.isfinite(grad_norm):
+                raise RuntimeError("training produced non-finite gradients")
             optimizer.step()
-            losses.append(float(loss.detach().cpu()))
+            batch_losses.append(float(loss.detach().cpu()))
+            total_steps += 1
+        epoch_losses.append(sum(batch_losses) / len(batch_losses))
 
     destination = Path(checkpoint_path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     payload = model.checkpoint_payload()
     payload["training"] = {
-        "epochs": cfg.epochs, "steps": len(losses),
-        "final_loss": losses[-1], "seed": cfg.seed,
+        "epochs": cfg.epochs,
+        "steps": total_steps,
+        "final_loss": epoch_losses[-1],
+        "epoch_losses": epoch_losses,
+        "seed": cfg.seed,
+        "examples": len(dataset),
+        "device": str(device),
+        "optimizer": "AdamW",
+        "learning_rate": cfg.learning_rate,
+        "weight_decay": cfg.weight_decay,
     }
     fd, temporary_name = tempfile.mkstemp(
         prefix=destination.name, suffix=".tmp", dir=str(destination.parent)
