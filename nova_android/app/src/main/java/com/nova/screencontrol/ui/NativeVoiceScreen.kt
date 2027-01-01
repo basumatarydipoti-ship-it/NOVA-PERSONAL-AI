@@ -3,12 +3,13 @@ package com.nova.screencontrol.ui
 import android.Manifest
 import com.nova.screencontrol.NovaApiClient
 import android.content.Intent
-import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -46,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
-import java.io.File
 import java.util.Locale
 import java.util.UUID
 
@@ -64,36 +64,47 @@ fun NativeVoiceScreen(authenticated: Boolean) {
     var callId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var chatId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
-    var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    var speechReady by remember { mutableStateOf(false) }
+    var speechError by remember { mutableStateOf(false) }
+    val speechEngine = remember(context) {
+        TextToSpeech(context) { result ->
+            mainHandler.post {
+                speechReady = result == TextToSpeech.SUCCESS
+                speechError = result != TextToSpeech.SUCCESS
+                if (speechReady) status = "On-device speech ready."
+                else status = "Android speech engine could not start."
+            }
+        }
+    }
 
-    fun playAudio(bytes: ByteArray) {
-        try {
-            player?.release()
-            val audioFile = File(context.cacheDir, "nova-voice-${System.currentTimeMillis()}.mp3")
-            audioFile.writeBytes(bytes)
-            val nextPlayer = MediaPlayer()
-            player = nextPlayer
-            nextPlayer.setDataSource(audioFile.absolutePath)
-            nextPlayer.setOnPreparedListener { it.start() }
-            nextPlayer.setOnCompletionListener {
-                it.release()
-                if (player === it) player = null
-                audioFile.delete()
-                working = false
-                status = if (liveCall) "Live Call ready for your next turn." else "Ready"
+    DisposableEffect(speechEngine) {
+        speechEngine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                mainHandler.post { status = "NOVA is speaking…" }
             }
-            nextPlayer.setOnErrorListener { media, _, _ ->
-                media.release()
-                if (player === media) player = null
-                audioFile.delete()
-                working = false
-                status = "Audio playback failed."
-                true
+            override fun onDone(utteranceId: String?) {
+                mainHandler.post {
+                    working = false
+                    status = if (liveCall) "Live Call ready for your next turn." else "Ready"
+                }
             }
-            nextPlayer.prepareAsync()
-        } catch (error: Exception) {
-            working = false
-            status = error.message ?: "Could not play NOVA's voice."
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                mainHandler.post {
+                    working = false
+                    status = "On-device speech playback failed."
+                }
+            }
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                mainHandler.post {
+                    working = false
+                    status = "On-device speech playback failed ($errorCode)."
+                }
+            }
+        })
+        onDispose {
+            speechEngine.stop()
+            speechEngine.shutdown()
         }
     }
 
@@ -111,11 +122,31 @@ fun NativeVoiceScreen(authenticated: Boolean) {
                 } else {
                     NovaApiClient.sendChat(clean, chatId)
                 }
-                val audio = NovaApiClient.synthesizeSpeech(answer)
                 mainHandler.post {
                     reply = answer
-                    status = "NOVA is speaking…"
-                    playAudio(audio)
+                    if (!speechReady) {
+                        working = false
+                        status = if (speechError) {
+                            "Reply received, but Android speech is unavailable. Enable a text-to-speech engine in Android Settings."
+                        } else {
+                            "Reply received. Speech engine is still starting; try again in a moment."
+                        }
+                        return@post
+                    }
+                    val requestedLocale = Locale.forLanguageTag(language)
+                    val languageResult = speechEngine.setLanguage(requestedLocale)
+                    if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                        languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        working = false
+                        status = "The selected speech language is not installed on this device."
+                        return@post
+                    }
+                    val utteranceId = UUID.randomUUID().toString()
+                    val speakResult = speechEngine.speak(answer, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                    if (speakResult == TextToSpeech.ERROR) {
+                        working = false
+                        status = "Android speech could not start."
+                    }
                 }
             } catch (error: Exception) {
                 mainHandler.post {
@@ -186,7 +217,6 @@ fun NativeVoiceScreen(authenticated: Boolean) {
     DisposableEffect(Unit) {
         onDispose {
             recognizer?.destroy()
-            player?.release()
         }
     }
 
@@ -196,7 +226,7 @@ fun NativeVoiceScreen(authenticated: Boolean) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("NOVA VOICE", color = Color(0xFFEAF2FF), fontSize = 23.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp)
-        Text("Speak naturally. NOVA replies using your existing Fish Audio voice.", color = Color(0xFF8CA2C0), fontSize = 12.sp)
+        Text("Speak naturally. NOVA replies with fast on-device speech.", color = Color(0xFF8CA2C0), fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
                 onClick = { liveCall = false; status = "Voice Mode selected." },
@@ -284,9 +314,7 @@ fun NativeVoiceScreen(authenticated: Boolean) {
                     recognizer?.cancel()
                     recognizer?.destroy()
                     recognizer = null
-                    player?.stop()
-                    player?.release()
-                    player = null
+                    speechEngine.stop()
                     listening = false
                     working = false
                     liveCall = false
