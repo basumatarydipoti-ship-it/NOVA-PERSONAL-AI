@@ -169,6 +169,14 @@ class TrainingPipelineTests(unittest.TestCase):
                 "license": "CC0-1.0",
                 "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
                 "split": "train",
+            }, {
+                "text": ("Held out evaluation examples for deterministic checks. " * 8),
+                "approved_for_training": True,
+                "source_title": "Evaluation material",
+                "source_url": "https://example.org/eval",
+                "license": "CC0-1.0",
+                "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "split": "eval",
             }]
             corpus.write_text(
                 "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
