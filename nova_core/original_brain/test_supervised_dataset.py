@@ -59,5 +59,25 @@ class SupervisedConversationDatasetTests(unittest.TestCase):
         self.assertNotIn(-100, targets.tolist())
 
 
+    def test_bpe_tokenizer_keeps_prompt_response_boundary_exact(self):
+        from .tokenizer import BPETokenizer
+
+        tokenizer = BPETokenizer.train(
+            ["Question\nAnswer", "Question\nAnswer", "Question\nAnswer"],
+            vocab_size=280,
+            min_frequency=2,
+        )
+        path = self._write([{
+            "prompt": "Question",
+            "response": "Answer",
+            "approved_for_training": True,
+            "split": "train",
+        }])
+        dataset = TokenWindowDataset(path, tokenizer, sequence_length=64)
+        self.assertEqual(len(dataset), 1)
+        _, targets = dataset[0]
+        supervised = targets[targets != -100].tolist()
+        self.assertEqual(tokenizer.decode(supervised), "Answer")
+
 if __name__ == "__main__":
     unittest.main()
