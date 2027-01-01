@@ -10,6 +10,7 @@ import secrets
 import re
 import urllib.request
 import urllib.error
+from collections import Counter
 
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
@@ -3183,6 +3184,72 @@ def google_backup(db: Session = Depends(get_database)):
 # RESTORE FROM GOOGLE DRIVE
 # ==========================================
 
+@router.get(
+    "/google/backup/verify",
+    dependencies=[Depends(verify_session)],
+)
+def google_backup_verify(db: Session = Depends(get_database)):
+    """Read-only verification of the connected NOVA backup in Google Drive."""
+    try:
+        connection, service = get_google_connection(db)
+        if not connection.backup_file_id:
+            raise HTTPException(status_code=404, detail="No NOVA backup file was found.")
+
+        metadata = service.files().get(
+            fileId=connection.backup_file_id,
+            fields="id,name,mimeType,size,modifiedTime",
+        ).execute()
+        raw = service.files().get_media(
+            fileId=connection.backup_file_id
+        ).execute()
+        backup = json.loads(raw.decode("utf-8"))
+
+        if not isinstance(backup, dict):
+            raise HTTPException(status_code=400, detail="The NOVA backup file is malformed.")
+        version = backup.get("backup_version")
+        if backup.get("assistant") != "NOVA" or isinstance(version, bool) or version not in (1, 2):
+            raise HTTPException(status_code=400, detail="This is not a supported NOVA backup.")
+
+        messages = backup.get("messages", [])
+        memories = backup.get("memories", [])
+        if not isinstance(messages, list) or not isinstance(memories, list):
+            raise HTTPException(status_code=400, detail="The NOVA backup contains invalid message or memory data.")
+
+        valid_messages = sum(
+            1 for item in messages
+            if isinstance(item, dict)
+            and item.get("role") in ("user", "assistant")
+            and isinstance(item.get("content"), str)
+            and bool(item.get("content"))
+        )
+        valid_memories = sum(
+            1 for item in memories
+            if isinstance(item, dict)
+            and isinstance(item.get("content"), str)
+            and bool(item.get("content"))
+        )
+
+        return {
+            "assistant": "NOVA",
+            "status": "verified",
+            "file": metadata.get("name"),
+            "mime_type": metadata.get("mimeType"),
+            "size_bytes": int(metadata.get("size", 0) or 0),
+            "modified_at": metadata.get("modifiedTime"),
+            "backup_version": version,
+            "created_at": backup.get("created_at"),
+            "message_records": len(messages),
+            "valid_messages": valid_messages,
+            "memory_records": len(memories),
+            "valid_memories": valid_memories,
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print("NOVA GOOGLE DRIVE VERIFY ERROR:", repr(exc))
+        raise HTTPException(status_code=503, detail="Backup verification failed. Check Drive authorization and Render logs.")
+
+
 @router.post(
     "/google/restore",
     dependencies=[Depends(verify_session)],
@@ -3233,6 +3300,15 @@ def google_restore(db: Session = Depends(get_database)):
         restored_messages = 0
         restored_memories = 0
 
+        # Count existing rows rather than using a boolean existence check.
+        # This preserves repeated identical messages while keeping restores
+        # idempotent when the same backup is applied more than once.
+        existing_message_counts = Counter(
+            (row.conversation_id, row.role, row.content)
+            for row in db.scalars(select(Message)).all()
+        )
+        backup_message_counts = Counter()
+
         for item in messages:
             if not isinstance(item, dict):
                 continue
@@ -3255,23 +3331,32 @@ def google_restore(db: Session = Depends(get_database)):
             ):
                 conversation_id = "legacy"
 
-            exists = db.scalars(
-                select(Message).where(
-                    Message.conversation_id == conversation_id,
-                    Message.role == role,
-                    Message.content == content_text,
-                )
-            ).first()
+            key = (conversation_id, role, content_text)
+            backup_message_counts[key] += 1
+            if backup_message_counts[key] <= existing_message_counts[key]:
+                continue
 
-            if not exists:
-                db.add(
-                    Message(
-                        role=role,
-                        content=content_text,
-                        conversation_id=conversation_id,
+            created_at = None
+            raw_created_at = item.get("created_at")
+            if isinstance(raw_created_at, str) and raw_created_at:
+                try:
+                    created_at = datetime.fromisoformat(
+                        raw_created_at.replace("Z", "+00:00")
                     )
+                    if created_at.tzinfo is None:
+                        created_at = created_at.replace(tzinfo=timezone.utc)
+                except ValueError:
+                    created_at = None
+
+            db.add(
+                Message(
+                    role=role,
+                    content=content_text,
+                    conversation_id=conversation_id,
+                    created_at=created_at or datetime.now(timezone.utc),
                 )
-                restored_messages += 1
+            )
+            restored_messages += 1
 
         for item in memories:
             if not isinstance(item, dict):
