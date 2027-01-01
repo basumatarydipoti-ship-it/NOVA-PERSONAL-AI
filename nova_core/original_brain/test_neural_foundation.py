@@ -1,10 +1,22 @@
-"""Smoke tests for NOVA's first tokenizer and consent-gated dataset."""
+"""Smoke tests for NOVA's neural foundation, identity and dataset gate."""
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
+from .identity import founder_record, preferred_form_of_address
 from .tokenizer import ByteTokenizer, BOS_ID, EOS_ID
+
+
+class IdentityTests(unittest.TestCase):
+    def test_founder_is_recorded(self):
+        record = founder_record()
+        self.assertEqual(record["name"], "Dipoti Basumatary")
+        self.assertEqual(record["role"], "Founder and creator of NOVA")
+
+    def test_founder_is_addressed_only_as_master(self):
+        self.assertEqual(preferred_form_of_address(), "Master")
+        self.assertEqual(founder_record()["preferred_form_of_address"], "Master")
 
 
 class TokenizerTests(unittest.TestCase):
