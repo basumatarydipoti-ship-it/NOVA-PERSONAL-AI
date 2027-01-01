@@ -5553,6 +5553,67 @@ def agent_google_drive_list_folder(
 # MAIN CHAT
 # ==========================================
 
+@router.get(
+    "/system/diagnostics",
+    dependencies=[Depends(verify_session)],
+)
+def system_diagnostics(
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    """Return safe, evidence-based status metadata for NOVA's own diagnostics."""
+    database_status = "healthy"
+    memory_count = None
+    runtime = None
+    try:
+        memory_count = db.execute(
+            text("SELECT COUNT(*) FROM nova_memories")
+        ).scalar_one()
+        runtime_state = db.get(RuntimeState, owner_id)
+        if runtime_state:
+            runtime = {
+                "last_event": runtime_state.last_event,
+                "previous_event": runtime_state.previous_event,
+                "process_session_changed": runtime_state.process_session_changed,
+                "last_seen_at": runtime_state.last_seen_at.isoformat(),
+            }
+        else:
+            runtime = {"status": "no_runtime_event_recorded"}
+    except Exception as exc:
+        db.rollback()
+        database_status = "unavailable"
+        print("NOVA SYSTEM DIAGNOSTICS DATABASE ERROR:", repr(exc))
+
+    return {
+        "diagnostics_version": "1.0",
+        "identity": "NOVA",
+        "backend": "healthy",
+        "database": database_status,
+        "memory": {
+            "database_available": database_status == "healthy",
+            "saved_record_count": memory_count,
+        },
+        "ai_engine": {
+            "configured_provider": "Google Gemini",
+            "configured_model": GEMINI_MODEL,
+            "credentials_configured": bool(os.getenv("GEMINI_API_KEY")),
+            "live_provider_reachability": "not_tested",
+        },
+        "voice": {
+            "provider": "Fish Audio",
+            "credentials_configured": bool(
+                os.getenv("FISH_API_KEY") and os.getenv("FISH_VOICE_ID")
+            ),
+            "live_provider_reachability": "not_tested",
+        },
+        "runtime": runtime,
+        "consciousness_note": (
+            "These are functional self-monitoring signals, not evidence "
+            "of subjective consciousness or independent experience."
+        ),
+    }
+
+
 @router.post(
     "/runtime/event",
     dependencies=[Depends(verify_session)],
@@ -5803,11 +5864,51 @@ def chat(
         if runtime_state else {"status": "no_runtime_event_recorded"}
     )
 
+    try:
+        system_diagnostics_context = {
+            "backend": "healthy",
+            "database": "healthy",
+            "saved_memory_record_count": db.execute(
+                text("SELECT COUNT(*) FROM nova_memories")
+            ).scalar_one(),
+            "ai_engine": {
+                "provider": "Google Gemini",
+                "model": GEMINI_MODEL,
+                "credentials_configured": bool(os.getenv("GEMINI_API_KEY")),
+                "live_provider_reachability": "not_tested",
+            },
+            "voice": {
+                "provider": "Fish Audio",
+                "credentials_configured": bool(
+                    os.getenv("FISH_API_KEY") and os.getenv("FISH_VOICE_ID")
+                ),
+                "live_provider_reachability": "not_tested",
+            },
+        }
+    except Exception as diagnostics_exc:
+        db.rollback()
+        print("NOVA CHAT DIAGNOSTICS ERROR:", repr(diagnostics_exc))
+        system_diagnostics_context = {
+            "backend": "healthy",
+            "database": "degraded_or_unavailable",
+            "saved_memory_record_count": None,
+            "ai_engine": {"provider": "Google Gemini", "model": GEMINI_MODEL,
+                          "credentials_configured": bool(os.getenv("GEMINI_API_KEY")),
+                          "live_provider_reachability": "not_tested"},
+            "voice": {"provider": "Fish Audio",
+                      "credentials_configured": bool(os.getenv("FISH_API_KEY") and os.getenv("FISH_VOICE_ID")),
+                      "live_provider_reachability": "not_tested"},
+        }
+
     system_instruction = (
         NOVA_PERSONALITY
         + "\n\n"
         + "ANDROID RUNTIME STATE (backend-recorded app lifecycle signals):\n"
         + json.dumps(runtime_context, ensure_ascii=False)
+        + "\n\nNOVA SYSTEM DIAGNOSTICS (backend-observed metadata):\n"
+        + json.dumps(system_diagnostics_context, ensure_ascii=False)
+        + "\nCredential presence is not provider reachability. Never expose secrets. "
+        + "Use these values as evidence only for this request.\n"
         + "\nTreat these as app lifecycle signals, not consciousness or proof "
         + "of process death. A missing background event followed by a new "
         + "session can suggest an abrupt process stop, but cannot prove why "
