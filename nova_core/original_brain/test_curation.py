@@ -46,20 +46,26 @@ class MaterialCurationTests(unittest.TestCase):
 
     def test_only_approved_material_is_exported_with_curriculum_and_provenance(self):
         accepted = self.add()
+        evaluation = self.add(
+            text="A separate held-out passage for evaluation and validation.",
+            source_url="https://example.org/evaluation",
+        )
         rejected = self.add(
             text="A different sufficiently long learning sample for rejection.",
             source_url="https://example.org/rejected",
         )
         self.queue.review(accepted.material_id, approve=True, split="train", note="Licence checked.")
+        self.queue.review(evaluation.material_id, approve=True, split="eval", note="Held out.")
         self.queue.review(rejected.material_id, approve=False, note="Source unclear.")
         output = self.root / "approved.jsonl"
-        self.assertEqual(self.queue.export_approved(output), 1)
+        self.assertEqual(self.queue.export_approved(output), 2)
         rows = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
-        self.assertEqual(len(rows), 1)
+        self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0]["stage"], "language")
         self.assertEqual(rows[0]["language"], "mixed")
         self.assertEqual(rows[0]["split"], "train")
-        self.assertTrue(rows[0]["approved_for_training"])
+        self.assertEqual(rows[1]["split"], "eval")
+        self.assertTrue(all(row["approved_for_training"] for row in rows))
         self.assertEqual(validate_corpus(output)["errors"], [])
 
     def test_duplicate_text_is_rejected_even_from_another_url(self):
