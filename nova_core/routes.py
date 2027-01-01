@@ -5713,6 +5713,52 @@ def _run_provider_health_checks_background(owner_id: str):
 
 
 @router.get(
+    "/system/health-check",
+    dependencies=[Depends(verify_session)],
+)
+def get_saved_provider_health_checks(
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    """Read the latest persisted provider checks without starting new probes."""
+    try:
+        records = db.scalars(
+            select(ProviderHealthCheck).order_by(ProviderHealthCheck.provider)
+        ).all()
+        checks = {
+            record.provider: {
+                "provider": "Google Gemini" if record.provider == "gemini" else "Fish Audio",
+                "status": record.status,
+                "latency_ms": record.latency_ms,
+                "checked_at": record.checked_at.isoformat(),
+                "last_success_at": (
+                    record.last_success_at.isoformat()
+                    if record.last_success_at else None
+                ),
+                "error_type": record.error_type,
+            }
+            for record in records
+        }
+        return {
+            "status": "available",
+            "source": "database",
+            "tests_started": False,
+            "checks": checks,
+            "message": (
+                "These are the latest saved results. They are not a fresh "
+                "reachability test; use POST /system/health-check to run one."
+            ),
+        }
+    except Exception as exc:
+        db.rollback()
+        print("NOVA SAVED PROVIDER HEALTH READ ERROR:", repr(exc))
+        raise HTTPException(
+            status_code=503,
+            detail="Saved provider health results could not be read.",
+        )
+
+
+@router.get(
     "/system/diagnostics",
     dependencies=[Depends(verify_session)],
 )
@@ -6053,6 +6099,19 @@ def chat(
                 ),
                 "live_provider_reachability": "not_tested",
             },
+            "saved_provider_health_checks": {
+                item.provider: {
+                    "status": item.status,
+                    "latency_ms": item.latency_ms,
+                    "checked_at": item.checked_at.isoformat(),
+                    "last_success_at": (
+                        item.last_success_at.isoformat()
+                        if item.last_success_at else None
+                    ),
+                    "error_type": item.error_type,
+                }
+                for item in db.scalars(select(ProviderHealthCheck)).all()
+            },
         }
     except Exception as diagnostics_exc:
         db.rollback()
@@ -6096,6 +6155,7 @@ def chat(
         + json.dumps(system_diagnostics_context, ensure_ascii=False)
         + "\nCredential presence is not provider reachability. Never expose secrets. "
         + "Use these values as evidence only for this request.\n"
+        + "SAVED PROVIDER HEALTH RESULTS: The saved_provider_health_checks field contains the latest persisted Gemini and Fish Audio records read from PostgreSQL for this request. When Master asks for previous, latest saved, historical, or database health-check results, report these exact records, including checked_at, latency_ms, status, error_type, and last_success_at. If a provider key is absent, say no saved result exists. Do not start a new test unless Master explicitly asks to run a live test. Do not describe saved results as current live reachability; state that they reflect the checked_at timestamp.\n"
         + "If live_health_check_execution is present, it contains actual provider test results executed by the backend during this user request. Report only those exact statuses, latencies, error types, and timestamps. If execution status is failed, say the test could not be completed and do not invent provider results. Never claim a live test occurred when this field is absent.\n"
         + "\nTreat these as app lifecycle signals, not consciousness or proof "
         + "of process death. A missing background event followed by a new "
