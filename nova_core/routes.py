@@ -5696,6 +5696,18 @@ def run_provider_health_checks(
     }
 
 
+def _run_provider_health_checks_background(owner_id: str):
+    """Run slow external provider probes after the chat response has returned."""
+    if SessionLocal is None:
+        print("NOVA PROVIDER HEALTH CHECK: database session unavailable.")
+        return
+    try:
+        with SessionLocal() as background_db:
+            run_provider_health_checks(owner_id=owner_id, db=background_db)
+    except Exception as exc:
+        print("NOVA BACKGROUND PROVIDER HEALTH CHECK ERROR:", repr(exc))
+
+
 @router.get(
     "/system/diagnostics",
     dependencies=[Depends(verify_session)],
@@ -6053,9 +6065,8 @@ def chat(
                       "live_provider_reachability": "not_tested"},
         }
 
-    # Execute provider checks only when the user explicitly requests a live test.
-    # Ordinary chat remains unchanged and does not incur provider-check latency.
-    live_health_check_results = None
+    # Queue provider probes after the chat response. External providers can be
+    # slow (Fish Audio may take up to 60 seconds); never block normal chat on them.
     requests_live_health_check = bool(re.search(
         r"(?is)\b(?:run|perform|execute|do|start|test|check)\b"
         r".{0,100}\b(?:live\s+)?(?:system\s+|provider\s+|api\s+)?health[\s-]?checks?\b"
@@ -6063,24 +6074,14 @@ def chat(
         message,
     ))
     if requests_live_health_check:
-        try:
-            live_health_check_results = run_provider_health_checks(
-                owner_id=owner_id,
-                db=db,
-            )
-            for provider_key, provider_result in live_health_check_results["checks"].items():
-                target = "ai_engine" if provider_key == "gemini" else "voice"
-                system_diagnostics_context[target]["live_provider_reachability"] = provider_result["status"]
-            system_diagnostics_context["live_health_check_execution"] = live_health_check_results
-        except Exception as health_exc:
-            db.rollback()
-            print("NOVA CHAT LIVE HEALTH CHECK ERROR:", repr(health_exc))
-            live_health_check_results = {
-                "status": "failed",
-                "error_type": type(health_exc).__name__,
-                "checks": {},
-            }
-            system_diagnostics_context["live_health_check_execution"] = live_health_check_results
+        background_tasks.add_task(
+            _run_provider_health_checks_background,
+            owner_id,
+        )
+        system_diagnostics_context["live_health_check_execution"] = {
+            "status": "started",
+            "note": "Live provider checks were queued in the background. Their results will be available in the next diagnostics read after completion.",
+        }
 
     system_instruction = (
         NOVA_PERSONALITY
