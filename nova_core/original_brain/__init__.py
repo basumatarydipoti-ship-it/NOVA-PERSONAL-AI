@@ -19,6 +19,7 @@ from .model_registry import ModelRegistry
 from .pipeline import run_training_pipeline
 from .planner import CognitivePlan, create_plan
 from .reasoning import ReasoningAssessment, ReasoningEngine, ReasoningEvidence, RankedEvidence
+from .reflection import ReflectionResult, SelfReflection
 from .runtime import CognitiveResult, CognitiveRuntime
 
 __all__ = [
@@ -50,6 +51,8 @@ __all__ = [
     "ReasoningEngine",
     "ReasoningEvidence",
     "RankedEvidence",
+    "ReflectionResult",
+    "SelfReflection",
     "Experience",
     "ExperienceKind",
     "LearningDecision",
