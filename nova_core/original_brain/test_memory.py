@@ -73,6 +73,35 @@ class MemoryStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.retrieve_many(["NOVA"], limit=0)
 
+    def test_associative_recall_adds_directly_linked_memory(self):
+        seed = self.store.add("NOVA neural brain architecture.", importance=5)
+        linked = self.store.add("NOVA training uses approved conversation examples.", importance=4)
+        unrelated = self.store.add("Favourite garden flowers.", importance=5)
+        self.store.link(seed.memory_id, linked.memory_id, relation="training_detail")
+        matches = self.store.retrieve_associated(["NOVA neural brain"], limit=5)
+        ids = [item.memory.memory_id for item in matches]
+        self.assertIn(seed.memory_id, ids)
+        self.assertIn(linked.memory_id, ids)
+        self.assertNotIn(unrelated.memory_id, ids)
+        linked_match = next(item for item in matches if item.memory.memory_id == linked.memory_id)
+        self.assertIn("linked:training_detail", linked_match.matched_terms)
+        self.assertLess(linked_match.score, next(item.score for item in matches if item.memory.memory_id == seed.memory_id))
+
+    def test_associative_recall_is_one_hop_only(self):
+        first = self.store.add("NOVA neural architecture.", importance=5)
+        second = self.store.add("NOVA model training.", importance=4)
+        third = self.store.add("NOVA model evaluation.", importance=3)
+        self.store.link(first.memory_id, second.memory_id)
+        self.store.link(second.memory_id, third.memory_id)
+        matches = self.store.retrieve_associated(["NOVA neural architecture"], limit=5)
+        ids = [item.memory.memory_id for item in matches]
+        self.assertIn(second.memory_id, ids)
+        self.assertNotIn(third.memory_id, ids)
+
+    def test_associative_recall_validates_weight(self):
+        with self.assertRaises(ValueError):
+            self.store.retrieve_associated(["NOVA"], association_weight=1.5)
+
     def test_invalid_inputs_are_rejected(self):
         with self.assertRaises(ValueError):
             self.store.add(" ", importance=3)
