@@ -229,3 +229,39 @@ registry.promote(candidate["model_id"], approved=True)
 ```
 
 A lower held-out loss is a narrow language-modelling metric, not proof that the assistant is safer, more helpful or better at every task. Broader task benchmarks and human review are still required before any future serving integration.
+
+## Independent inference API
+
+- inference.py loads a saved NOVA checkpoint, validates generation settings, bounds prompt/output sizes and serializes model access.
+- api.py exposes a FastAPI service with `GET /health` and `POST /v1/generate`. Model loading happens at application startup; an absent or invalid checkpoint leaves the API not-ready and generation returns HTTP 503.
+- Set `NOVA_BRAIN_CHECKPOINT` to the trained checkpoint path and optionally `NOVA_BRAIN_DEVICE` to `cpu` or an available CUDA device.
+- Set `NOVA_BRAIN_API_TOKEN` to require a Bearer token for generation requests. The health endpoint exposes status and model metadata only, never the token.
+- requirements-api.txt contains the separate API dependencies. Install the neural and API requirements in the isolated research environment.
+- test_inference.py checks checkpoint loading, generation validation, health status, unavailable-model behaviour and bearer-token authentication.
+
+Run locally:
+
+```bash
+python -m pip install -r nova_core/original_brain/requirements-neural.txt
+python -m pip install -r nova_core/original_brain/requirements-api.txt
+export NOVA_BRAIN_CHECKPOINT=nova_core/original_brain/checkpoints/nova.pt
+export NOVA_BRAIN_API_TOKEN=replace-with-a-long-random-secret
+uvicorn nova_core.original_brain.api:app --host 127.0.0.1 --port 8010
+```
+
+Check model readiness:
+
+```bash
+curl http://127.0.0.1:8010/health
+```
+
+Generate a response:
+
+```bash
+curl -X POST http://127.0.0.1:8010/v1/generate \
+  -H "Authorization: Bearer $NOVA_BRAIN_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"prompt":"Hello NOVA","max_new_tokens":80}'
+```
+
+The API is an inference shell, not evidence of a capable trained assistant. With no checkpoint configured it deliberately reports not-ready. The current tiny starter model is randomly initialized until real, reviewed training data and substantial compute are supplied. This API is not connected to the production app and does not remove Gemini.
