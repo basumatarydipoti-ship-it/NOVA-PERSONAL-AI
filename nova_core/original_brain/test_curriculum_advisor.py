@@ -29,8 +29,8 @@ class CurriculumAdvisorTests(unittest.TestCase):
         self.assertIn("evidence", result[0].recommended_focus)
 
     def test_recurring_weakness_recommends_stage_even_with_good_average(self):
-        self.add("general", 5, "missing evidence")
-        self.add("general", 5, "missing evidence")
+        self.add("general", 5, "missing source citation")
+        self.add("general", 5, "missing source citation")
         result = recommend_curriculum_focus(self.evaluator)
         self.assertEqual([item.stage for item in result], ["knowledge"])
         self.assertIn("Recurring weaknesses", result[0].reasons[0])
