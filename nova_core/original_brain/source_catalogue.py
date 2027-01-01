@@ -6,6 +6,7 @@ contribute exact hostnames to the acquisition allowlist.
 """
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
@@ -89,7 +90,7 @@ class SourceCatalogue:
             raise ValueError("stages contain an unknown curriculum stage")
         if not isinstance(description, str):
             raise ValueError("description must be text")
-        source_id = __import__("hashlib").sha256(homepage_url.strip().encode("utf-8")).hexdigest()[:24]
+        source_id = hashlib.sha256(homepage_url.strip().encode("utf-8")).hexdigest()[:24]
         try:
             with self._connect() as db:
                 db.execute(
