@@ -12,7 +12,7 @@ from torch.utils.data import DataLoader
 
 from .dataset import TokenWindowDataset
 from .model import ModelConfig, NovaLanguageModel
-from .tokenizer import ByteTokenizer
+from .tokenizer import ByteTokenizer, BPETokenizer, tokenizer_to_dict
 
 
 @dataclass(frozen=True)
@@ -40,6 +40,7 @@ def train_model(
     *,
     model_config: ModelConfig | None = None,
     training_config: TrainingConfig | None = None,
+    tokenizer: ByteTokenizer | BPETokenizer | None = None,
 ) -> dict:
     """Train a fresh model on approved train records and atomically save it."""
     cfg = training_config or TrainingConfig()
@@ -48,10 +49,12 @@ def train_model(
     if cfg.device.startswith("cuda") and not torch.cuda.is_available():
         raise RuntimeError("CUDA requested but unavailable")
     device = torch.device(cfg.device)
-    tokenizer = ByteTokenizer()
-    model_cfg = model_config or ModelConfig()
+    selected_tokenizer = tokenizer or ByteTokenizer()
+    model_cfg = model_config or ModelConfig(vocab_size=selected_tokenizer.vocab_size)
+    if model_cfg.vocab_size != selected_tokenizer.vocab_size:
+        raise ValueError("model vocabulary size must match tokenizer vocabulary size")
     dataset = TokenWindowDataset(
-        dataset_path, tokenizer, sequence_length=model_cfg.max_sequence_length, split="train"
+        dataset_path, selected_tokenizer, sequence_length=model_cfg.max_sequence_length, split="train"
     )
     if not len(dataset):
         raise ValueError("no approved training windows found")
@@ -85,6 +88,7 @@ def train_model(
     destination = Path(checkpoint_path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     payload = model.checkpoint_payload()
+    payload["tokenizer"] = tokenizer_to_dict(selected_tokenizer)
     payload["training"] = {
         "epochs": cfg.epochs,
         "steps": total_steps,
@@ -96,6 +100,7 @@ def train_model(
         "optimizer": "AdamW",
         "learning_rate": cfg.learning_rate,
         "weight_decay": cfg.weight_decay,
+        "tokenizer_format": payload["tokenizer"]["format"],
     }
     fd, temporary_name = tempfile.mkstemp(
         prefix=destination.name, suffix=".tmp", dir=str(destination.parent)
