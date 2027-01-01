@@ -675,3 +675,20 @@ presence. The previous checkpoint remains untouched if serialization or
 verification fails. The reproducibility test trains twice with the same seed
 and confirms identical CPU checkpoint weights; reproducibility on other
 hardware or accelerator kernels may still vary.
+
+
+## Experimental trainable semantic memory
+
+`semantic_memory.py` adds a local trainable dual encoder using deterministic
+hashed word and character features plus a learned projection. It makes no
+external embedding API calls and is not a pretrained language model.
+
+Training requires explicitly approved, provenance-labelled positive and
+negative pairs. The module supports deterministic training, cosine similarity,
+ranked retrieval, Recall@k evaluation and verified atomic checkpoints. Do not
+treat missing links as negative labels; negative pairs need deliberate review.
+
+This is an experimental component and is not connected to the live cognitive
+runtime yet. It must first be trained on diverse reviewed Hindi and English
+pairs and evaluated on held-out retrieval benchmarks. Existing BM25 and
+explicit-link retrieval remain the transparent fallback.

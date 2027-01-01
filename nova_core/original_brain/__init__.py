@@ -22,6 +22,7 @@ from .knowledge import KnowledgeFact, KnowledgeMatch, KnowledgePath, KnowledgeSt
 from .learning import LearningItem, LearningQueue
 from .learning_policy import LearningDecision, assess_training_candidate
 from .memory import Memory, MemoryLink, MemoryMatch, MemoryStore
+from .semantic_memory import SemanticMemoryEncoder, SemanticPair, SemanticTrainingConfig
 from .model_registry import ModelRegistry
 from .pipeline import run_training_pipeline
 from .planner import CognitivePlan, create_plan
@@ -53,6 +54,9 @@ __all__ = [
     "MemoryLink",
     "MemoryMatch",
     "MemoryStore",
+    "SemanticMemoryEncoder",
+    "SemanticPair",
+    "SemanticTrainingConfig",
     "KnowledgeFact",
     "KnowledgeMatch",
     "KnowledgePath",

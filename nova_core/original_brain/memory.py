@@ -351,7 +351,7 @@ class MemoryStore:
             return []
         memories = self.list()
         documents = [
-            _terms(item.content + " " + item.category + " " + " ".join(item.tags))
+            _terms(item.content + " " + " ".join(item.tags))
             for item in memories
         ]
         document_frequency: dict[str, int] = {}
