@@ -9,6 +9,7 @@ import json
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
+import re
 from typing import Iterable
 
 from .experience import Experience
@@ -20,6 +21,21 @@ class LearningItem:
     experience: Experience
     status: str
     review_note: str
+
+
+@dataclass(frozen=True)
+class LearningMatch:
+    item: LearningItem
+    score: float
+    matched_terms: tuple[str, ...]
+
+
+_WORDS = re.compile(r"[\\w]+", re.UNICODE)
+_STOP = {"the", "and", "for", "with", "that", "this", "from", "have", "your", "you", "are", "was", "will", "what", "how", "का", "की", "के", "और", "है", "हैं", "में", "से"}
+
+
+def _terms(value: str) -> set[str]:
+    return {word.casefold() for word in _WORDS.findall(value) if len(word) > 1 and word.casefold() not in _STOP}
 
 
 class LearningQueue:
@@ -76,6 +92,44 @@ class LearningQueue:
                     "SELECT payload,status,review_note FROM learning_items ORDER BY rowid"
                 ).fetchall()
         return [self._item(row) for row in rows]
+
+    def retrieve_approved(self, query: str, *, limit: int = 5) -> list[LearningMatch]:
+        """Recall only explicitly approved experiences relevant to a query.
+
+        Retrieval is lexical and explainable; it does not establish that a
+        recalled experience is universally correct. Pending and rejected
+        records are always excluded.
+        """
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("query must be non-empty text")
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+            raise ValueError("limit must be a positive integer")
+        query_terms = _terms(query)
+        if not query_terms:
+            return []
+        matches = []
+        for item in self.list("approved"):
+            experience_terms = _terms(
+                item.experience.summary + " " + item.experience.kind.value
+                + " " + item.review_note
+            )
+            overlap = query_terms & experience_terms
+            if not overlap:
+                continue
+            matches.append(LearningMatch(
+                item=item,
+                score=round(len(overlap) / len(query_terms), 4),
+                matched_terms=tuple(sorted(overlap)),
+            ))
+        matches.sort(
+            key=lambda match: (
+                match.score,
+                match.item.experience.created_at,
+                match.item.experience.experience_id,
+            ),
+            reverse=True,
+        )
+        return matches[:limit]
 
     def review(self, experience_id: str, *, approve: bool, note: str = "") -> LearningItem:
         """Approve only eligible, consented records after an explicit review."""
@@ -154,4 +208,4 @@ class LearningQueue:
         return LearningItem(experience, row["status"], row["review_note"])
 
 
-__all__ = ["LearningItem", "LearningQueue"]
+__all__ = ["LearningItem", "LearningMatch", "LearningQueue"]
