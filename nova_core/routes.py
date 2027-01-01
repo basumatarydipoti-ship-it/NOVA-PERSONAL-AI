@@ -2474,6 +2474,25 @@ def read_conversation(conversation_id: str, owner_id: str = Depends(verify_sessi
     }
 
 
+@router.delete("/history/{conversation_id}")
+def delete_conversation(
+    conversation_id: str,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    if not conversation_id or len(conversation_id) > 100:
+        raise HTTPException(status_code=400, detail="Invalid conversation ID.")
+    records = db.scalars(
+        select(Message).where(Message.conversation_id == conversation_id)
+    ).all()
+    if not records:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    for record in records:
+        db.delete(record)
+    db.commit()
+    return {"status": "deleted", "conversation_id": conversation_id, "deleted_messages": len(records)}
+
+
 @router.delete("/history/{conversation_id}/message/{message_id}")
 def delete_conversation_message(
     conversation_id: str,
