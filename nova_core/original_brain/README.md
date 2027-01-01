@@ -134,6 +134,21 @@ print(result.context.messages)
 
 This is a local research database, not yet connected to the production NOVA backend. Back up the SQLite file and protect access to it. Retrieval uses BM25 keyword ranking, not embedding-based semantic search; automatic merging or rewriting is intentionally absent.
 
+## Corpus-local related-concept recall
+
+The memory store also exposes `retrieve_related_concepts`. It builds a small
+distributional association map from terms that co-occur in active stored
+memories, then uses those related terms as a discounted second retrieval pass.
+For example, a memory connecting renewable power with solar photovoltaics can
+help retrieve a separate photovoltaic memory when the query uses the first
+phrase.
+
+Expansion terms are marked with a `related:` prefix in match metadata so the
+assistant can distinguish direct query matches from inferred associations.
+This is a local co-occurrence heuristic, not synonym detection, a trained
+embedding model, or proof that two concepts mean the same thing. Its quality
+depends on the coverage and accuracy of the stored memory corpus.
+
 ## Dataset provenance
 
 Before a real corpus is used, validate its JSONL metadata and inspect its size/script balance:
