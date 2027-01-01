@@ -41,6 +41,7 @@ def train_model(
     model_config: ModelConfig | None = None,
     training_config: TrainingConfig | None = None,
     tokenizer: ByteTokenizer | BPETokenizer | None = None,
+    initial_checkpoint_path: str | Path | None = None,
 ) -> dict:
     """Train a fresh model on approved train records and atomically save it."""
     cfg = training_config or TrainingConfig()
@@ -62,6 +63,14 @@ def train_model(
     generator.manual_seed(cfg.seed)
     loader = DataLoader(dataset, batch_size=cfg.batch_size, shuffle=True, generator=generator)
     model = NovaLanguageModel(model_cfg).to(device)
+    if initial_checkpoint_path is not None:
+        previous = torch.load(initial_checkpoint_path, map_location=device, weights_only=True)
+        if not isinstance(previous, dict) or previous.get("config") != asdict(model_cfg):
+            raise ValueError("initial checkpoint model configuration does not match")
+        previous_tokenizer = tokenizer_from_dict(previous.get("tokenizer"))
+        if tokenizer_to_dict(previous_tokenizer) != tokenizer_to_dict(selected_tokenizer):
+            raise ValueError("initial checkpoint tokenizer does not match")
+        model.load_state_dict(previous["state_dict"])
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=cfg.learning_rate, weight_decay=cfg.weight_decay
     )
