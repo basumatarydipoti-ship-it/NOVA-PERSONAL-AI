@@ -35,7 +35,7 @@ class CognitiveAssistantTests(unittest.TestCase):
         self.assertIn("[PROPOSED PLAN]", generator.prompt)
         self.assertEqual(generator.options["max_new_tokens"], 12)
         self.assertEqual(result.reflection.status, "insufficient")
-        self.assertIn("Hello", result.reflection.unsupported_terms)
+        self.assertIn("hello", result.reflection.unsupported_terms)
 
     def test_current_request_is_last_context_item_before_response(self):
         result = CognitiveRuntime().process(
