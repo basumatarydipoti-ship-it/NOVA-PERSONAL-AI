@@ -81,15 +81,14 @@ class ContextAssemblyTests(unittest.TestCase):
     def test_reference_is_added_to_context_when_recent_turn_was_omitted(self):
         history = [
             ContextMessage("user", "The old project codename was BLUE COMET."),
-            ContextMessage("assistant", "I will use that codename."),
-            ContextMessage("user", "unrelated " * 30),
+            ContextMessage("assistant", "unrelated " * 80),
         ]
         context = assemble_context(
             "What did I say earlier?", history=history, max_characters=220
         )
         refs = [item for item in context.messages if item.source == "reference_resolution"]
         self.assertEqual(len(refs), 1)
-        self.assertIn("unrelated", " ".join(item.content for item in context.messages))
+        self.assertNotIn("unrelated", " ".join(item.content for item in context.messages))
         self.assertLessEqual(context.used_characters, 220)
 
     def test_no_reference_is_invented_without_a_matching_cue(self):
