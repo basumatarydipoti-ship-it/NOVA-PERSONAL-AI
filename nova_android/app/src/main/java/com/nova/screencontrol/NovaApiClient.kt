@@ -114,6 +114,19 @@ object NovaApiClient {
         }
     }
 
+    fun deleteConversation(conversationId: String) {
+        val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
+        val request = Request.Builder()
+            .url("$BASE_URL/history/$conversationId")
+            .header("Authorization", "Bearer $token")
+            .delete()
+            .build()
+        http.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(errorDetail(body, "Conversation delete failed (" + response.code + ")."))
+        }
+    }
+
     fun getConversation(conversationId: String): List<ConversationMessage> {
         val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
         val request = Request.Builder().url("$BASE_URL/history/$conversationId")
