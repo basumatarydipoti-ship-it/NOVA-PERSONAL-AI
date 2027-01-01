@@ -149,7 +149,7 @@ class CorpusProvenanceTests(unittest.TestCase):
                 },
             ]
             path.write_text(
-                "".join(json.dumps(row) + "\\n" for row in rows),
+                "".join(json.dumps(row) + "\n" for row in rows),
                 encoding="utf-8",
             )
             result = validate_corpus(path)
@@ -172,7 +172,7 @@ class CorpusProvenanceTests(unittest.TestCase):
             }
             second = dict(base, split="eval")
             path.write_text(
-                json.dumps(base) + "\\n" + json.dumps(second) + "\\n",
+                json.dumps(base) + "\n" + json.dumps(second) + "\n",
                 encoding="utf-8",
             )
             errors = validate_corpus(path)["errors"]
