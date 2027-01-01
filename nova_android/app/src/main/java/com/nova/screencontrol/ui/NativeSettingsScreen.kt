@@ -47,12 +47,16 @@ import com.nova.screencontrol.NovaApiClient
 import com.nova.screencontrol.NovaAccessibilityService
 
 @Composable
-fun NativeSettingsScreen(authenticated: Boolean, avatarUri: String?, onAvatarChanged: (String) -> Unit, onSignOut: () -> Unit) {
+fun NativeSettingsScreen(authenticated: Boolean, avatarUri: String?, novaAvatarUri: String?, onAvatarChanged: (String) -> Unit, onNovaAvatarChanged: (String) -> Unit, onSignOut: () -> Unit) {
     val context = LocalContext.current
+    var cropSource by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var cropForNova by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var pickerForNova by remember { androidx.compose.runtime.mutableStateOf(false) }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
-            onAvatarChanged(uri.toString())
+            cropSource = uri.toString()
+            cropForNova = pickerForNova
         }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -77,6 +81,16 @@ fun NativeSettingsScreen(authenticated: Boolean, avatarUri: String?, onAvatarCha
     } catch (_: Exception) { false } }
     val deviceName = Build.MANUFACTURER + " " + Build.MODEL
 
+    cropSource?.let { source ->
+        AvatarCropDialog(
+            sourceUri = source,
+            onDismiss = { cropSource = null },
+            onSave = { cropped ->
+                if (cropForNova) onNovaAvatarChanged(cropped) else onAvatarChanged(cropped)
+                cropSource = null
+            }
+        )
+    }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 18.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)
@@ -101,12 +115,32 @@ fun NativeSettingsScreen(authenticated: Boolean, avatarUri: String?, onAvatarCha
             Spacer(Modifier.height(8.dp))
             Text(if (avatarUri.isNullOrBlank()) "Add your own photo to the Master profile." else "Your Master profile photo is saved on this device.", color = Color(0xFFB2C4DC), fontSize = 12.sp)
             Spacer(Modifier.height(10.dp))
-            OutlinedButton(onClick = { avatarPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { pickerForNova = false; avatarPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (avatarUri.isNullOrBlank()) "CHOOSE MY PHOTO" else "CHANGE MY PHOTO")
             }
             if (!avatarUri.isNullOrBlank()) {
                 Spacer(Modifier.height(4.dp))
                 OutlinedButton(onClick = { onAvatarChanged("") }, modifier = Modifier.fillMaxWidth()) { Text("REMOVE MY PHOTO") }
+            }
+        }
+
+        SettingsCard {
+            Text("NOVA PROFILE PICTURE", color = Color(0xFF83B9FF), fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NovaAvatar(size = 64.dp, imageUri = novaAvatarUri)
+                Spacer(Modifier.width(12.dp))
+                Text("NOVA's own avatar", color = Color(0xFFEAEAEA), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("Keep NOVA's picture separate from your Master profile photo.", color = Color(0xFFB2C4DC), fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(onClick = { pickerForNova = true; avatarPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (novaAvatarUri.isNullOrBlank()) "CHOOSE NOVA'S PHOTO" else "CHANGE NOVA'S PHOTO")
+            }
+            if (!novaAvatarUri.isNullOrBlank()) {
+                Spacer(Modifier.height(4.dp))
+                OutlinedButton(onClick = { onNovaAvatarChanged("") }, modifier = Modifier.fillMaxWidth()) { Text("REMOVE NOVA'S PHOTO") }
             }
         }
 
