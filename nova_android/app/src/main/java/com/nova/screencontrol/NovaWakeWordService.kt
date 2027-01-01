@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
-import android.media.MediaPlayer
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -16,7 +15,6 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import java.io.File
 import java.util.Locale
 import java.util.UUID
 
@@ -35,7 +33,6 @@ class NovaWakeWordService : Service() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
-    private var mediaPlayer: MediaPlayer? = null
     private var fallbackTts: TextToSpeech? = null
     private var ttsReady = false
     private var listening = false
@@ -254,58 +251,27 @@ class NovaWakeWordService : Service() {
 
     private fun speak(text: String) {
         if (destroyed) return
-        speaking = true
-        updateNotification("NOVA is speaking")
-        Thread {
-            try {
-                val bytes = NovaApiClient.synthesizeSpeech(text)
-                val file = File(cacheDir, "nova_wake_" + System.currentTimeMillis() + ".mp3")
-                file.writeBytes(bytes)
-                mainHandler.post { playFishAudio(file) }
-            } catch (_: Exception) {
-                mainHandler.post { speakFallback(text) }
-            }
-        }.start()
-    }
-
-    private fun playFishAudio(file: File) {
-        if (destroyed) {
-            file.delete()
+        if (!ttsReady || fallbackTts == null) {
+            speaking = false
+            updateNotification("On-device speech is not ready")
+            mainHandler.postDelayed({ startRecognition() }, 1200L)
             return
         }
-        try {
-            mediaPlayer?.release()
-            mediaPlayer = MediaPlayer().apply {
-                setDataSource(file.absolutePath)
-                setOnPreparedListener { it.start() }
-                setOnCompletionListener {
-                    it.release()
-                    if (mediaPlayer === it) mediaPlayer = null
-                    file.delete()
-                    afterSpeech()
-                }
-                setOnErrorListener { player, _, _ ->
-                    player.release()
-                    if (mediaPlayer === player) mediaPlayer = null
-                    file.delete()
-                    speakFallback("I'm having trouble playing my voice, Master.")
-                    true
-                }
-                prepareAsync()
-            }
-        } catch (_: Exception) {
-            file.delete()
-            speakFallback("I'm having trouble playing my voice, Master.")
-        }
-    }
-
-    private fun speakFallback(text: String) {
-        if (ttsReady && fallbackTts != null) {
-            val utterance = UUID.randomUUID().toString()
-            fallbackTts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utterance)
-        } else {
+        speaking = true
+        updateNotification("NOVA is speaking")
+        val languageResult = fallbackTts?.setLanguage(Locale.forLanguageTag("en-IN"))
+        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+            languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
             speaking = false
-            afterSpeech()
+            updateNotification("Install English (India) speech data on this phone")
+            mainHandler.postDelayed({ startRecognition() }, 1500L)
+            return
+        }
+        val utterance = UUID.randomUUID().toString()
+        if (fallbackTts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utterance) == TextToSpeech.ERROR) {
+            speaking = false
+            updateNotification("On-device speech playback failed")
+            mainHandler.postDelayed({ startRecognition() }, 1200L)
         }
     }
 
@@ -326,8 +292,6 @@ class NovaWakeWordService : Service() {
         try { recognizer?.cancel() } catch (_: Exception) {}
         recognizer?.destroy()
         recognizer = null
-        mediaPlayer?.release()
-        mediaPlayer = null
         fallbackTts?.stop()
         fallbackTts?.shutdown()
         preferences.edit().putBoolean("enabled", false).apply()
