@@ -930,7 +930,7 @@ def generate_speech(request: SpeechRequest):
     try:
         result = urllib.request.urlopen(
             api_request,
-            timeout=60,
+            timeout=12,
         )
         fish_headers_ms = round(
             (time.perf_counter() - fish_request_started) * 1000
