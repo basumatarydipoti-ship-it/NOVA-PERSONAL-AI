@@ -51,6 +51,17 @@ class KnowledgeStoreTests(unittest.TestCase):
         self.assertEqual(self.store.retrieve("NOVA knowledge"), [])
         self.assertEqual(self.store.get(fact.fact_id).status, "archived")
 
+    def test_runtime_includes_retrieved_knowledge(self):
+        from .runtime import CognitiveRuntime
+
+        self.add_approved("NOVA", "supports", "Hindi and English")
+        result = CognitiveRuntime(knowledge_store=self.store).process(
+            "Which languages does NOVA support?"
+        )
+        self.assertEqual(len(result.retrieved_knowledge), 1)
+        self.assertTrue(any("Knowledge: NOVA supports Hindi and English" in item.content
+                            for item in result.context.messages))
+
     def test_validation(self):
         with self.assertRaises(ValueError):
             self.store.add_fact("NOVA", "supports", "Hindi", source="x", confidence=1.1)
