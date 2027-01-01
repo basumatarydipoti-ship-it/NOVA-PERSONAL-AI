@@ -91,7 +91,7 @@ def _field(record: dict, *names: str) -> str | None:
 def _resource_url(record: dict) -> str | None:
     value = _field(
         record, "mainEntityOfPage", "url", "resource_url", "landing_page", "landingPage",
-        "source_url", "identifier", "@id", "homepage",
+        "source_url", "id", "identifier", "@id", "homepage",
     )
     if not value:
         return None
@@ -99,6 +99,41 @@ def _resource_url(record: dict) -> str | None:
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
         return None
     return value
+
+
+def _https_value(value) -> str | None:
+    if isinstance(value, str):
+        candidate = value.strip()
+        parsed = urlparse(candidate)
+        return candidate if parsed.scheme == "https" and parsed.hostname else None
+    if isinstance(value, list):
+        for item in value:
+            found = _https_value(item)
+            if found:
+                return found
+    if isinstance(value, dict):
+        for key in ("@id", "url", "href", "license_url", "licenseUrl"):
+            if key in value:
+                found = _https_value(value[key])
+                if found:
+                    return found
+        for item in value.values():
+            found = _https_value(item)
+            if found:
+                return found
+    return None
+
+
+def _license_metadata(record: dict) -> tuple[str | None, str | None]:
+    raw = record.get("license", record.get("licence", record.get("rights")))
+    label = _field(record, "license_name", "licenseName", "licence_name")
+    raw_text = _plain(raw)
+    if label is None and raw_text and not raw_text.startswith(("https://", "http://")):
+        label = raw_text
+    url = _field(record, "license_url", "licence_url", "licenseUrl", "rights_url")
+    if url is None:
+        url = _https_value(raw)
+    return label, url
 
 
 def _language_matches(record_language: str | None, requested: str | None) -> bool:
@@ -159,14 +194,15 @@ class OERSIDiscovery:
             language_value = _field(record, "inlanguage", "inLanguage", "language", "languages")
             if not _language_matches(language_value, language):
                 continue
+            license_name, license_url = _license_metadata(record)
             results.append(
                 DiscoveredResource(
                     title=_field(record, "name", "title", "resource_title") or "Untitled resource",
                     resource_url=_resource_url(record),
                     description=_field(record, "description", "abstract", "summary") or "",
                     language=language_value,
-                    license_name=_field(record, "license_name", "licenseName", "licence_name"),
-                    license_url=_field(record, "license_url", "licence_url", "licenseUrl", "rights_url", "license", "licence"),
+                    license_name=license_name,
+                    license_url=license_url,
                     provider=_field(record, "sourceOrganization", "publisher", "provider", "creator", "source"),
                     record_id=_field(hit, "_id", "id"),
                     metadata=record,
