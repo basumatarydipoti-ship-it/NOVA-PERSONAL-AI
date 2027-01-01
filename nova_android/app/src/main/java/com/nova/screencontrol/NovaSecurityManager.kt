@@ -55,7 +55,10 @@ object NovaSecurityManager {
             .putLong("lock_until", if (locked) System.currentTimeMillis() + LOCKOUT_MS else 0L)
             .apply()
         record("Failed sign-in", "Rejected login response HTTP $code; attempt $attempts.")
-        if (locked) record("Temporary protection", "Five failed sign-ins; new attempts paused for 60 seconds.")
+        if (locked) {
+            record("Temporary protection", "Five failed sign-ins; new attempts paused for 60 seconds.")
+            recordSuspiciousAccess("Five consecutive rejected sign-in attempts were recorded.")
+        }
     }
 
     fun recordLoginSuccess() {
