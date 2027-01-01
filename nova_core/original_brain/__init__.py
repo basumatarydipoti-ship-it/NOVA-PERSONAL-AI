@@ -8,6 +8,7 @@ from .assistant import AssistantResponse, CognitiveAssistant, format_cognitive_p
 from .benchmark import load_benchmark, run_benchmark
 from .config import BrainConfig
 from .controlled_experiment import run_controlled_experiment
+from .candidate_validation import BenchmarkResult, CandidateValidation, DEFAULT_BENCHMARKS, validate_candidate_across_benchmarks
 from .curriculum_advisor import CurriculumRecommendation, recommend_curriculum_focus
 from .curriculum_plan import CurriculumStageProposal, CurriculumTrainingPlan, build_curriculum_training_plan
 from .performance import PerformanceEvaluator, PerformanceObservation, PerformanceReport
@@ -31,6 +32,10 @@ from .runtime import CognitiveResult, CognitiveRuntime
 __all__ = [
     "BrainConfig",
     "run_controlled_experiment",
+    "BenchmarkResult",
+    "CandidateValidation",
+    "DEFAULT_BENCHMARKS",
+    "validate_candidate_across_benchmarks",
     "CurriculumRecommendation",
     "recommend_curriculum_focus",
     "CurriculumStageProposal",
