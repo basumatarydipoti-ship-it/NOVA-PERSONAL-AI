@@ -332,6 +332,17 @@ class RuntimeState(Base):
     )
 
 
+class ProviderHealthCheck(Base):
+    __tablename__ = "nova_provider_health_checks"
+
+    provider: Mapped[str] = mapped_column(String(40), primary_key=True)
+    status: Mapped[str] = mapped_column(String(30), nullable=False)
+    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
+
 # ==========================================
 # DATABASE INITIALIZATION
 # ==========================================
@@ -5553,6 +5564,138 @@ def agent_google_drive_list_folder(
 # MAIN CHAT
 # ==========================================
 
+@router.post(
+    "/system/health-check",
+    dependencies=[Depends(verify_session)],
+)
+def run_provider_health_checks(
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    """Perform small live checks without changing NOVA's normal voice/chat paths."""
+    results = {}
+    now = datetime.now(timezone.utc)
+
+    # Gemini: make a minimal real generation request.
+    gemini_started = time.perf_counter()
+    gemini_status = "not_configured"
+    gemini_error = None
+    gemini_latency = None
+    if os.getenv("GEMINI_API_KEY"):
+        try:
+            with genai.Client(api_key=os.getenv("GEMINI_API_KEY")) as client:
+                response = client.models.generate_content(
+                    model=GEMINI_MODEL,
+                    contents="Reply with the single word OK.",
+                    config=types.GenerateContentConfig(max_output_tokens=8),
+                )
+            if not (response.text or "").strip():
+                raise ValueError("Empty provider response")
+            gemini_status = "healthy"
+            gemini_latency = int((time.perf_counter() - gemini_started) * 1000)
+        except Exception as exc:
+            gemini_status = "unavailable"
+            gemini_error = type(exc).__name__
+            gemini_latency = int((time.perf_counter() - gemini_started) * 1000)
+
+    results["gemini"] = {
+        "provider": "Google Gemini",
+        "model": GEMINI_MODEL,
+        "status": gemini_status,
+        "latency_ms": gemini_latency,
+        "error_type": gemini_error,
+    }
+
+    # Fish Audio: request a tiny sample and consume the response to verify audio generation.
+    fish_started = time.perf_counter()
+    fish_status = "not_configured"
+    fish_error = None
+    fish_latency = None
+    fish_key = os.getenv("FISH_API_KEY")
+    fish_voice_id = os.getenv("FISH_VOICE_ID")
+    if fish_key and fish_voice_id:
+        try:
+            payload = json.dumps({
+                "text": "NOVA health check.",
+                "reference_id": fish_voice_id,
+                "format": "mp3",
+                "latency": "balanced",
+                "chunk_length": 100,
+            }).encode("utf-8")
+            request = urllib.request.Request(
+                "https://api.fish.audio/v1/tts",
+                data=payload,
+                headers={
+                    "Authorization": f"Bearer {fish_key}",
+                    "Content-Type": "application/json",
+                    "Accept": "audio/mpeg",
+                    "model": "s3-pro-free",
+                    "Connection": "keep-alive",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(request, timeout=60) as response:
+                audio_sample = response.read(1024 * 1024 + 1)
+            if not audio_sample or len(audio_sample) > 1024 * 1024:
+                raise ValueError("Invalid or oversized audio response")
+            fish_status = "healthy"
+            fish_latency = int((time.perf_counter() - fish_started) * 1000)
+        except Exception as exc:
+            fish_status = "unavailable"
+            fish_error = type(exc).__name__
+            fish_latency = int((time.perf_counter() - fish_started) * 1000)
+
+    results["fish_audio"] = {
+        "provider": "Fish Audio",
+        "model": "s3-pro-free",
+        "status": fish_status,
+        "latency_ms": fish_latency,
+        "error_type": fish_error,
+    }
+
+    # Persist the latest result and retain the previous successful timestamp.
+    checked_at = datetime.now(timezone.utc)
+    for provider_key, result in results.items():
+        record = db.get(ProviderHealthCheck, provider_key)
+        if record is None:
+            record = ProviderHealthCheck(
+                provider=provider_key,
+                status=result["status"],
+                latency_ms=result["latency_ms"],
+                checked_at=checked_at,
+                last_success_at=checked_at if result["status"] == "healthy" else None,
+                error_type=result["error_type"],
+            )
+            db.add(record)
+        else:
+            record.status = result["status"]
+            record.latency_ms = result["latency_ms"]
+            record.checked_at = checked_at
+            record.error_type = result["error_type"]
+            if result["status"] == "healthy":
+                record.last_success_at = checked_at
+    try:
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print("NOVA PROVIDER HEALTH PERSISTENCE ERROR:", repr(exc))
+        raise HTTPException(status_code=503, detail="Provider checks completed but their results could not be saved.")
+
+    for provider_key, result in results.items():
+        record = db.get(ProviderHealthCheck, provider_key)
+        result["checked_at"] = record.checked_at.isoformat() if record else checked_at.isoformat()
+        result["last_success_at"] = (
+            record.last_success_at.isoformat()
+            if record and record.last_success_at else None
+        )
+
+    return {
+        "status": "completed",
+        "checks": results,
+        "note": "A successful check confirms this request reached the provider and received a valid response. It does not guarantee future availability.",
+    }
+
+
 @router.get(
     "/system/diagnostics",
     dependencies=[Depends(verify_session)],
@@ -5605,6 +5748,16 @@ def system_diagnostics(
                 os.getenv("FISH_API_KEY") and os.getenv("FISH_VOICE_ID")
             ),
             "live_provider_reachability": "not_tested",
+        },
+        "provider_health_checks": {
+            item.provider: {
+                "status": item.status,
+                "latency_ms": item.latency_ms,
+                "checked_at": item.checked_at.isoformat(),
+                "last_success_at": item.last_success_at.isoformat() if item.last_success_at else None,
+                "error_type": item.error_type,
+            }
+            for item in db.scalars(select(ProviderHealthCheck)).all()
         },
         "runtime": runtime,
         "consciousness_note": (
