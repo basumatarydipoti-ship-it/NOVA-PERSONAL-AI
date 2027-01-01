@@ -265,3 +265,58 @@ class SemanticMemoryTests(unittest.TestCase):
             encoder.calibrate_threshold([self.pairs[0]])
 
 if __name__=="__main__": unittest.main()
+
+
+class SemanticFeatureTests(unittest.TestCase):
+    def test_unicode_normalization_is_canonical(self):
+        from .semantic_features import normalize_text
+        self.assertEqual(normalize_text("  CAFÉ\\u00a0  "), normalize_text("cafe\\u0301"))
+
+    def test_word_order_is_represented(self):
+        from .semantic_features import extract_features
+        self.assertIn("w:solar panels", extract_features("solar panels"))
+        self.assertNotIn("w:panels solar", extract_features("solar panels"))
+
+    def test_negation_gets_explicit_feature(self):
+        from .semantic_features import extract_features
+        self.assertIn("neg:not safe", extract_features("not safe"))
+
+    def test_hindi_negation_and_script_are_preserved(self):
+        from .semantic_features import extract_features
+        features = extract_features("यह सुरक्षित नहीं है")
+        self.assertTrue(any(key.startswith("script:hi") for key in features))
+        self.assertTrue(any(key.startswith("w:") for key in features))
+
+    def test_feature_vector_is_deterministic_and_normalized(self):
+        from .semantic_features import hashed_feature_vector
+        left = hashed_feature_vector("Solar photovoltaic panels", 256)
+        right = hashed_feature_vector("Solar photovoltaic panels", 256)
+        self.assertTrue(torch.equal(left, right))
+        self.assertAlmostEqual(float(left.norm()), 1.0, places=5)
+
+    def test_feature_vector_weight_validation(self):
+        from .semantic_features import hashed_feature_vector
+        with self.assertRaises(ValueError):
+            hashed_feature_vector("solar", 128, char_weight=-1)
+
+    def test_feature_report_counts_categories(self):
+        from .semantic_features import feature_report
+        report = feature_report("solar panels")
+        self.assertGreater(report["total_features"], 0)
+        self.assertGreater(report["word_features"], 0)
+        self.assertGreater(report["character_features"], 0)
+
+    def test_feature_extraction_rejects_invalid_text(self):
+        from .semantic_features import extract_features
+        with self.assertRaises(ValueError):
+            extract_features("  ")
+
+    def test_feature_vector_rejects_boolean_size(self):
+        from .semantic_features import hashed_feature_vector
+        with self.assertRaises(ValueError):
+            hashed_feature_vector("solar", True)
+
+    def test_character_ngram_range_validation(self):
+        from .semantic_features import extract_features
+        with self.assertRaises(ValueError):
+            extract_features("solar", char_ngram_min=4, char_ngram_max=2)
