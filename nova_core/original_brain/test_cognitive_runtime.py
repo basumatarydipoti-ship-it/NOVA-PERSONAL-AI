@@ -149,6 +149,16 @@ class CognitiveRuntimeTests(unittest.TestCase):
             self.assertTrue(any(match.memory.memory_id == saved.memory_id
                                 for match in result.retrieved_memories))
 
+    def test_runtime_includes_linked_memory_in_associative_recall(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = MemoryStore(Path(directory) / "memories.sqlite3")
+            seed = store.add("NOVA neural brain architecture.", importance=5)
+            related = store.add("Approved training examples and evaluation process.", importance=4)
+            store.link(seed.memory_id, related.memory_id, relation="implementation_detail")
+            result = CognitiveRuntime(memory_store=store).process("NOVA neural brain architecture")
+            self.assertTrue(any(item.memory.memory_id == related.memory_id
+                                for item in result.retrieved_memories))
+
     def test_runtime_returns_reasoning_assessment_from_retrieved_knowledge(self):
         from .knowledge import KnowledgeStore
         with tempfile.TemporaryDirectory() as directory:
