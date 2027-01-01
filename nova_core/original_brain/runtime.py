@@ -9,6 +9,7 @@ from .intent import IntentResult, classify_intent
 from .memory import MemoryMatch, MemoryStore
 from .knowledge import KnowledgeMatch, KnowledgeStore
 from .planner import CognitivePlan, create_plan
+from .reasoning import ReasoningAssessment, ReasoningEngine, ReasoningEvidence
 
 
 @dataclass(frozen=True)
@@ -18,6 +19,7 @@ class CognitiveResult:
     plan: CognitivePlan
     retrieved_memories: tuple[MemoryMatch, ...] = ()
     retrieved_knowledge: tuple[KnowledgeMatch, ...] = ()
+    reasoning: ReasoningAssessment | None = None
 
 
 class CognitiveRuntime:
@@ -27,6 +29,7 @@ class CognitiveRuntime:
         self, *, max_context_characters: int = 6000,
         memory_store: MemoryStore | None = None, memory_limit: int = 5,
         knowledge_store: KnowledgeStore | None = None, knowledge_limit: int = 8,
+        reasoning_engine: ReasoningEngine | None = None,
     ) -> None:
         if max_context_characters < 1:
             raise ValueError("max_context_characters must be positive")
@@ -37,6 +40,7 @@ class CognitiveRuntime:
         self.memory_limit = memory_limit
         self.knowledge_store = knowledge_store
         self.knowledge_limit = knowledge_limit
+        self.reasoning_engine = reasoning_engine or ReasoningEngine()
 
     def process(
         self,
@@ -60,6 +64,26 @@ class CognitiveRuntime:
             for match in knowledge
         )
         memory_texts.extend(memories)
+        evidence = [
+            ReasoningEvidence(
+                content=match.memory.content,
+                source=f"memory:{match.memory.category}",
+                confidence=min(1.0, max(0.0, match.score)),
+            )
+            for match in retrieved
+        ]
+        evidence.extend(
+            ReasoningEvidence(
+                content=f"{match.fact.subject} {match.fact.predicate} {match.fact.object}",
+                source=match.fact.source,
+                confidence=match.fact.confidence,
+                subject=match.fact.subject,
+                predicate=match.fact.predicate,
+                object=match.fact.object,
+            )
+            for match in knowledge
+        )
+        reasoning = self.reasoning_engine.analyze(user_message, evidence)
         context = assemble_context(
             user_message,
             history=history,
@@ -71,4 +95,5 @@ class CognitiveRuntime:
         return CognitiveResult(
             context=context, intent=intent, plan=plan,
             retrieved_memories=retrieved, retrieved_knowledge=knowledge,
+            reasoning=reasoning,
         )
