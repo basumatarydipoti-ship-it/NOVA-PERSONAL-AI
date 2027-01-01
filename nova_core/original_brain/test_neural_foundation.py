@@ -123,5 +123,62 @@ class NeuralModelTests(unittest.TestCase):
             self.assertTrue(math.isfinite(result["perplexity"]))
 
 
+class CorpusProvenanceTests(unittest.TestCase):
+    def test_valid_corpus_requires_train_and_eval_sources(self):
+        from .corpus import validate_corpus
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "corpus.jsonl"
+            rows = [
+                {
+                    "text": "Original training material authored for NOVA.",
+                    "approved_for_training": True,
+                    "source_title": "NOVA authored example",
+                    "source_url": "https://example.org/nova-training",
+                    "license": "CC0-1.0",
+                    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                    "split": "train",
+                },
+                {
+                    "text": "Separate evaluation example written for NOVA.",
+                    "approved_for_training": True,
+                    "source_title": "NOVA evaluation example",
+                    "source_url": "https://example.org/nova-evaluation",
+                    "license": "CC0-1.0",
+                    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                    "split": "eval",
+                },
+            ]
+            path.write_text(
+                "".join(json.dumps(row) + "\\n" for row in rows),
+                encoding="utf-8",
+            )
+            result = validate_corpus(path)
+            self.assertEqual(result["train_records"], 1)
+            self.assertEqual(result["eval_records"], 1)
+            self.assertEqual(result["errors"], [])
+
+    def test_corpus_rejects_unknown_license_and_duplicate_text(self):
+        from .corpus import validate_corpus
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "corpus.jsonl"
+            base = {
+                "text": "Repeated corpus example.",
+                "approved_for_training": True,
+                "source_title": "Example source",
+                "source_url": "https://example.org/source",
+                "license": "Unknown license",
+                "license_url": "https://example.org/license",
+                "split": "train",
+            }
+            second = dict(base, split="eval")
+            path.write_text(
+                json.dumps(base) + "\\n" + json.dumps(second) + "\\n",
+                encoding="utf-8",
+            )
+            errors = validate_corpus(path)["errors"]
+            self.assertTrue(any("unsupported" in error for error in errors))
+            self.assertTrue(any("duplicate" in error for error in errors))
+
+
 if __name__ == "__main__":
     unittest.main()
