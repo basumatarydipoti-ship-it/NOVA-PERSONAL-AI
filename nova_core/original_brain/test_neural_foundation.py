@@ -97,11 +97,16 @@ class NeuralModelTests(unittest.TestCase):
 
     def test_generation_stops_when_all_rows_emit_eos(self):
         model = NovaLanguageModel(self.config)
-        model.eval()
+        from unittest.mock import patch
+
+        model = NovaLanguageModel(self.config)
         prompt = torch.tensor([[1, 10]])
-        # A one-token generation request always returns a valid extended sequence.
-        generated = model.generate(prompt, max_new_tokens=1, eos_id=2, top_k=1)
+        forced_logits = torch.full((1, 2, self.config.vocab_size), -100.0)
+        forced_logits[:, :, 2] = 100.0
+        with patch.object(model, "forward", return_value=(forced_logits, None)):
+            generated = model.generate(prompt, max_new_tokens=5, eos_id=2, top_k=1)
         self.assertEqual(generated.shape, (1, 3))
+        self.assertEqual(int(generated[0, -1]), 2)
 
     def test_generation_rejects_invalid_sampling_parameters(self):
         model = NovaLanguageModel(self.config)
