@@ -292,6 +292,41 @@ object NovaApiClient {
         }
     }
 
+    fun streamSpeech(text: String, output: java.io.OutputStream) {
+        try {
+            val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
+            val cleanText = text.trim()
+            if (cleanText.isEmpty() || cleanText.length > 3000) {
+                throw IllegalArgumentException("Speech text must contain 1–3000 characters.")
+            }
+            val payload = JSONObject().put("text", cleanText).toString()
+            val request = Request.Builder()
+                .url("$BASE_URL/tts")
+                .header("Authorization", "Bearer $token")
+                .post(payload.toRequestBody(jsonType))
+                .build()
+            http.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    val body = response.body?.string().orEmpty()
+                    throw IllegalStateException(errorDetail(body, "Speech generation failed (" + response.code + ")."))
+                }
+                val source = response.body?.byteStream()
+                    ?: throw IllegalStateException("NOVA returned an empty audio stream.")
+                source.use { input ->
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        output.flush()
+                    }
+                }
+            }
+        } finally {
+            try { output.close() } catch (_: Exception) {}
+        }
+    }
+
     fun uploadFrame(bitmap: Bitmap, capturedAt: Long): String {
         val token = accessToken ?: throw IllegalStateException("Log in to NOVA first.")
         val output = ByteArrayOutputStream()
