@@ -25,6 +25,11 @@ class SemanticTrainingTests(unittest.TestCase):
             self.assertEqual(report.train_pairs,len(self.dataset.train)); self.assertEqual(report.evaluation_pairs,len(self.dataset.evaluation))
             self.assertEqual(report.dataset_sha256,self.dataset.dataset_sha256); self.assertEqual(len(report.checkpoint_sha256),64)
             self.assertIn("accuracy",report.evaluation_metrics); self.assertEqual(len(report.training_losses),3)
+    def test_rejects_invalid_threshold_before_creating_checkpoint(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"candidate.pt"
+            with self.assertRaises(ValueError): train_semantic_candidate(self.dataset,path,approved=True,config=self.config,threshold=float("nan"))
+            self.assertFalse(path.exists())
     def test_refuses_overwrite(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"candidate.pt"; p.write_bytes(b"keep")
