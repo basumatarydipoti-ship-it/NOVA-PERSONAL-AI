@@ -25,6 +25,29 @@ class SemanticDataset:
 def _normal(value:str)->str: return " ".join(value.casefold().split())
 def _canonical(pair:SemanticPair): return tuple(sorted((_normal(pair.left),_normal(pair.right))))
 
+def semantic_dataset_digest(pairs:Iterable[SemanticPair])->str:
+    rows=list(pairs)
+    canonical=[{"left":_normal(p.left),"right":_normal(p.right),"related":p.related,"source":p.source} for p in sorted(rows,key=lambda p:(_canonical(p),p.related,p.source))]
+    return hashlib.sha256(json.dumps(canonical,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+
+def validate_semantic_dataset(dataset:SemanticDataset)->None:
+    if not isinstance(dataset,SemanticDataset): raise TypeError("dataset must be a SemanticDataset")
+    if not dataset.train or not dataset.evaluation: raise ValueError("training and evaluation partitions must be non-empty")
+    rows=dataset.train+dataset.evaluation
+    if any(not isinstance(pair,SemanticPair) or not pair.approved for pair in rows): raise ValueError("all dataset pairs must be approved SemanticPair records")
+    train_texts={_normal(text) for pair in dataset.train for text in (pair.left,pair.right)}
+    evaluation_texts={_normal(text) for pair in dataset.evaluation for text in (pair.left,pair.right)}
+    if train_texts & evaluation_texts: raise ValueError("training and evaluation text overlap")
+    if not any(pair.related for pair in dataset.train) or not any(not pair.related for pair in dataset.train): raise ValueError("training partition must contain positive and negative examples")
+    if not any(pair.related for pair in dataset.evaluation) or not any(not pair.related for pair in dataset.evaluation): raise ValueError("evaluation partition must contain positive and negative examples")
+    canonical_seen={}
+    for pair in rows:
+        key=_canonical(pair)
+        if key in canonical_seen and canonical_seen[key]!=pair.related: raise ValueError("conflicting labels found for the same text pair")
+        canonical_seen[key]=pair.related
+    expected=semantic_dataset_digest(rows)
+    if not isinstance(dataset.dataset_sha256,str) or dataset.dataset_sha256!=expected: raise ValueError("semantic dataset checksum mismatch")
+
 def build_semantic_dataset(pairs:Iterable[SemanticPair],*,evaluation_fraction:float=.2,seed:int=17)->SemanticDataset:
     if not isinstance(evaluation_fraction,(int,float)) or isinstance(evaluation_fraction,bool) or not 0<evaluation_fraction<1: raise ValueError("evaluation_fraction must be between zero and one")
     if not isinstance(seed,int) or isinstance(seed,bool): raise ValueError("seed must be an integer")
@@ -57,9 +80,10 @@ def build_semantic_dataset(pairs:Iterable[SemanticPair],*,evaluation_fraction:fl
     train=tuple(sorted((p for group in components[count:] for p in group),key=lambda p:(_canonical(p),p.related)))
     if not any(p.related for p in train) or not any(not p.related for p in train): raise ValueError("training split must contain positive and negative pairs")
     if not any(p.related for p in evaluation) or not any(not p.related for p in evaluation): raise ValueError("evaluation split must contain positive and negative pairs")
-    canonical=[{"left":_normal(p.left),"right":_normal(p.right),"related":p.related,"source":p.source} for p in sorted(unique.values(),key=lambda p:(_canonical(p),p.related))]
-    digest=hashlib.sha256(json.dumps(canonical,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()).hexdigest()
-    return SemanticDataset(train,evaluation,digest)
+    digest=semantic_dataset_digest(unique.values())
+    dataset=SemanticDataset(train,evaluation,digest)
+    validate_semantic_dataset(dataset)
+    return dataset
 
 def write_semantic_pairs(path:str|Path,pairs:Iterable[SemanticPair])->None:
     rows=list(pairs)
@@ -86,4 +110,4 @@ def load_semantic_pairs(path:str|Path)->list[SemanticPair]:
             except (json.JSONDecodeError,TypeError,ValueError) as exc: raise ValueError(f"invalid semantic pair at line {number}: {exc}") from exc
     return rows
 
-__all__=["SemanticDataset","build_semantic_dataset","load_semantic_pairs","write_semantic_pairs"]
+__all__=["SemanticDataset","build_semantic_dataset","validate_semantic_dataset","semantic_dataset_digest","load_semantic_pairs","write_semantic_pairs"]
