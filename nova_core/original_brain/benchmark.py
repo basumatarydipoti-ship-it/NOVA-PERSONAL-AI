@@ -68,7 +68,8 @@ def run_benchmark(
     cases = load_benchmark(benchmark_path)
     engine = InferenceEngine(checkpoint_path, device=device)
     rows: list[dict[str, Any]] = []
-    groups: dict[str, list[dict[str, Any]]] = defaultdict(list)\n    languages: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    languages: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for case in cases:
         result = engine.generate(
             case["prompt"],
@@ -98,7 +99,8 @@ def run_benchmark(
             "generated_tokens": result["generated_tokens"],
         }
         rows.append(row)
-        groups[case["category"]].append(row)\n        languages[case["language"]].append(row)
+        groups[case["category"]].append(row)
+        languages[case["language"]].append(row)
 
     def summarise(items: list[dict[str, Any]]) -> dict[str, Any]:
         term_rows = [item for item in items if item["required_term_recall"] is not None]
@@ -115,7 +117,8 @@ def run_benchmark(
     return {
         "model": engine.model_info,
         "summary": summarise(rows),
-        "by_category": {category: summarise(items) for category, items in sorted(groups.items())},\n        "by_language": {language: summarise(items) for language, items in sorted(languages.items())},
+        "by_category": {category: summarise(items) for category, items in sorted(groups.items())},
+        "by_language": {language: summarise(items) for language, items in sorted(languages.items())},
         "results": rows,
         "interpretation": (
             "Lexical proxy metrics only. They do not establish semantic correctness, "
