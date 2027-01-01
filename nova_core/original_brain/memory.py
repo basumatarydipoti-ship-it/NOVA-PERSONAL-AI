@@ -16,7 +16,6 @@ from typing import Iterable
 from uuid import uuid4
 
 
-_WORDS = re.compile(r"[\w']+", re.UNICODE)
 _STOP = {"the", "and", "for", "with", "that", "this", "from", "have", "your", "you",
          "are", "was", "will", "about", "into", "what", "when", "where", "how",
          "का", "की", "के", "और", "है", "हैं", "को", "में", "से", "पर", "यह", "वह"}
