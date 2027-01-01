@@ -1,7 +1,8 @@
 """Connect NOVA's cognitive runtime to her checkpoint-backed language model.
 
-This is an orchestration bridge: context and cognitive signals are prepared
-first, then supplied to the independent neural inference engine.
+The response pipeline includes an evidence-bounded reflection pass. Reflection
+reports grounding concerns; it does not silently rewrite or suppress a generated
+answer, because lexical overlap is not semantic verification.
 """
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable, Protocol
 
 from .context import ContextMessage
+from .reflection import ReflectionResult, SelfReflection
 from .runtime import CognitiveResult, CognitiveRuntime
 
 
@@ -24,6 +26,7 @@ class AssistantResponse:
     prompt: str
     response: str
     generation: dict[str, Any]
+    reflection: ReflectionResult
 
 
 def format_cognitive_prompt(result: CognitiveResult) -> str:
@@ -59,13 +62,19 @@ def format_cognitive_prompt(result: CognitiveResult) -> str:
 
 
 class CognitiveAssistant:
-    """Prepare context with the cognitive runtime and generate with NOVA's model."""
+    """Prepare context, generate a draft, then assess its evidence grounding."""
 
-    def __init__(self, generator: TextGenerator, runtime: CognitiveRuntime | None = None) -> None:
+    def __init__(
+        self,
+        generator: TextGenerator,
+        runtime: CognitiveRuntime | None = None,
+        reflection: SelfReflection | None = None,
+    ) -> None:
         if not callable(getattr(generator, "generate", None)):
             raise TypeError("generator must provide generate()")
         self.generator = generator
         self.runtime = runtime or CognitiveRuntime()
+        self.reflection = reflection or SelfReflection()
 
     def respond(
         self,
@@ -94,9 +103,12 @@ class CognitiveAssistant:
             repetition_penalty=repetition_penalty,
         )
         response = generation.get("text")
-        if not isinstance(response, str):
-            raise ValueError("generator response must contain text")
-        return AssistantResponse(cognitive, prompt, response, generation)
+        if not isinstance(response, str) or not response.strip():
+            raise ValueError("generator response must contain non-empty text")
+        if cognitive.reasoning is None:
+            raise RuntimeError("cognitive runtime did not produce a reasoning assessment")
+        reflection = self.reflection.evaluate(response, cognitive.reasoning)
+        return AssistantResponse(cognitive, prompt, response, generation, reflection)
 
 
 __all__ = [
