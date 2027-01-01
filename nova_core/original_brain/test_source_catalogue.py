@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from .source_catalogue import SourceCatalogue
+from .source_catalogue import SourceCatalogue, seed_reference_sources
 
 
 class SourceCatalogueTests(unittest.TestCase):
@@ -76,6 +76,12 @@ class SourceCatalogueTests(unittest.TestCase):
             self.add(languages=("fr",))
         with self.assertRaisesRegex(ValueError, "curriculum"):
             self.add(stages=("unknown",))
+
+    def test_reference_seed_is_candidate_only_and_idempotent(self):
+        self.assertEqual(seed_reference_sources(self.catalogue), 4)
+        self.assertEqual(seed_reference_sources(self.catalogue), 0)
+        self.assertEqual(len(self.catalogue.list(status="candidate")), 4)
+        self.assertEqual(self.catalogue.approved_hosts(), frozenset())
 
     def test_duplicate_url_and_second_review_are_rejected(self):
         item = self.add()
