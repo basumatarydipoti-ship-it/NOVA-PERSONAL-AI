@@ -17,6 +17,7 @@ from .memory import Memory, MemoryLink, MemoryMatch, MemoryStore
 from .model_registry import ModelRegistry
 from .pipeline import run_training_pipeline
 from .planner import CognitivePlan, create_plan
+from .reasoning import ReasoningAssessment, ReasoningEngine, ReasoningEvidence, RankedEvidence
 from .runtime import CognitiveResult, CognitiveRuntime
 
 __all__ = [
@@ -41,6 +42,10 @@ __all__ = [
     "create_plan",
     "CognitiveResult",
     "CognitiveRuntime",
+    "ReasoningAssessment",
+    "ReasoningEngine",
+    "ReasoningEvidence",
+    "RankedEvidence",
     "Experience",
     "ExperienceKind",
     "LearningDecision",
