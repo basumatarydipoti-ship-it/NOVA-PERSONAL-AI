@@ -1,6 +1,6 @@
 import tempfile, unittest
 from pathlib import Path
-from .semantic_dataset import build_semantic_dataset
+from .semantic_dataset import SemanticDataset, build_semantic_dataset
 from .semantic_memory import SemanticPair, SemanticTrainingConfig
 from .semantic_training import train_semantic_candidate
 
@@ -35,5 +35,14 @@ class SemanticTrainingTests(unittest.TestCase):
             p=Path(d)/"candidate.pt"; p.write_bytes(b"keep")
             with self.assertRaises(FileExistsError): train_semantic_candidate(self.dataset,p,approved=True,config=self.config)
             self.assertEqual(p.read_bytes(),b"keep")
+
+
+    def test_training_rejects_manually_constructed_invalid_dataset(self):
+        bad=SemanticDataset(self.dataset.train,self.dataset.evaluation,"f"*64)
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"candidate.pt"
+            with self.assertRaisesRegex(ValueError,"checksum"):
+                train_semantic_candidate(bad,path,approved=True,config=self.config)
+            self.assertFalse(path.exists())
 
 if __name__=="__main__": unittest.main()
