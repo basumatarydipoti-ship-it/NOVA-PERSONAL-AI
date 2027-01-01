@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+import math
 from typing import Mapping
 
 from .experiment_tracker import ExperimentTracker
@@ -61,8 +62,8 @@ def validate_candidate_across_benchmarks(
         raise ValueError("required_benchmarks must be unique")
     if isinstance(max_regression, bool) or not isinstance(max_regression, (int, float)):
         raise ValueError("max_regression must be a non-negative number")
-    if max_regression < 0:
-        raise ValueError("max_regression must be a non-negative number")
+    if not math.isfinite(max_regression) or max_regression < 0:
+        raise ValueError("max_regression must be a finite non-negative number")
 
     missing = tuple(name for name in required_benchmarks if name not in evaluation_pairs)
     results = []
@@ -73,14 +74,23 @@ def validate_candidate_across_benchmarks(
         pair = evaluation_pairs[name]
         if not isinstance(pair, tuple) or len(pair) != 2:
             raise ValueError(f"{name}: expected (baseline_id, candidate_id)")
-        comparison = tracker.compare(pair[0], pair[1])
+        baseline = tracker.get(pair[0])
+        candidate = tracker.get(pair[1])
+        if baseline is None or candidate is None:
+            raise KeyError(f"{name}: unknown baseline or candidate evaluation")
+        if baseline["dataset_sha256"] != candidate["dataset_sha256"]:
+            raise ValueError(f"{name}: evaluations must use the exact same held-out dataset")
+        if baseline["tokens"] != candidate["tokens"] or baseline["examples"] != candidate["examples"]:
+            raise ValueError(f"{name}: evaluation coverage differs; comparison is not valid")
+        delta = candidate["loss"] - baseline["loss"]
+        outcome = "improved" if delta < 0 else "regressed" if delta > 0 else "unchanged"
         item = BenchmarkResult(
             benchmark=name,
-            outcome=comparison["outcome"],
-            baseline_loss=comparison["baseline_loss"],
-            candidate_loss=comparison["candidate_loss"],
-            loss_delta=comparison["loss_delta"],
-            dataset_sha256=comparison["dataset_sha256"],
+            outcome=outcome,
+            baseline_loss=baseline["loss"],
+            candidate_loss=candidate["loss"],
+            loss_delta=delta,
+            dataset_sha256=baseline["dataset_sha256"],
         )
         results.append(item)
         if item.loss_delta > max_regression:
