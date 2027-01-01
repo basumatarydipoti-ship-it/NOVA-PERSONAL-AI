@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .benchmark import run_benchmark
 from .curriculum import analyze_curriculum
+from .curriculum_pipeline import run_curriculum_pipeline
 from .dataset import approved_text_records
 from .evaluation import evaluate_checkpoint
 from .model import ModelConfig
@@ -35,6 +36,24 @@ def build_parser() -> argparse.ArgumentParser:
 
     curriculum = commands.add_parser("curriculum", help="inspect approved records by learning stage")
     curriculum.add_argument("--data", type=Path, required=True)
+
+    curriculum_train = commands.add_parser(
+        "curriculum-train", help="train sequentially through approved curriculum stages"
+    )
+    curriculum_train.add_argument("--data", type=Path, required=True)
+    curriculum_train.add_argument("--checkpoint", type=Path, required=True)
+    curriculum_train.add_argument("--registry", type=Path, required=True)
+    curriculum_train.add_argument("--label", default="curriculum-candidate")
+    curriculum_train.add_argument("--epochs", type=int, default=1)
+    curriculum_train.add_argument("--batch-size", type=int, default=8)
+    curriculum_train.add_argument("--learning-rate", type=float, default=3e-4)
+    curriculum_train.add_argument("--seed", type=int, default=17)
+    curriculum_train.add_argument("--device", default="cpu")
+    curriculum_train.add_argument("--context-length", type=int, default=256)
+    curriculum_train.add_argument("--width", type=int, default=128)
+    curriculum_train.add_argument("--layers", type=int, default=4)
+    curriculum_train.add_argument("--heads", type=int, default=4)
+    curriculum_train.add_argument("--bpe-vocab-size", type=int, default=0)
 
     evaluate = commands.add_parser("evaluate", help="evaluate a checkpoint on held-out approved data")
     evaluate.add_argument("--data", type=Path, required=True)
@@ -75,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
             args.data, args.checkpoint,
             batch_size=args.batch_size, device=args.device,
         )
-    elif args.command in {"train", "pipeline"}:
+    elif args.command in {"train", "pipeline", "curriculum-train"}:
         tokenizer = None
         vocab_size = 260
         if args.bpe_vocab_size:
@@ -98,7 +117,12 @@ def main(argv: list[str] | None = None) -> int:
             learning_rate=args.learning_rate, seed=args.seed,
             device=args.device,
         )
-        if args.command == "train":
+        if args.command == "curriculum-train":
+            metrics = run_curriculum_pipeline(
+                args.data, args.checkpoint, args.registry,
+                model_config=config, training_config=training, tokenizer=tokenizer, label=args.label,
+            )
+        elif args.command == "train":
             metrics = train_model(
                 args.data, args.checkpoint,
                 model_config=config, training_config=training, tokenizer=tokenizer,
