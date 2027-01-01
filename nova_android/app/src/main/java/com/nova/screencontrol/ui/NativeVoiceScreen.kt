@@ -2,6 +2,7 @@ package com.nova.screencontrol.ui
 
 import android.Manifest
 import com.nova.screencontrol.NovaApiClient
+import com.nova.screencontrol.NovaWakeWordService
 import android.content.Intent
 import android.media.MediaPlayer
 import android.os.Handler
@@ -71,6 +72,7 @@ fun NativeVoiceScreen(authenticated: Boolean) {
     var fishPipeRead by remember { mutableStateOf<ParcelFileDescriptor?>(null) }
     var speechReady by remember { mutableStateOf(false) }
     var speechError by remember { mutableStateOf(false) }
+    var wakeWordActive by remember { mutableStateOf(context.getSharedPreferences("nova_wake_word", android.content.Context.MODE_PRIVATE).getBoolean("enabled", false)) }
     val speechEngine = remember(context) {
         TextToSpeech(context) { result ->
             mainHandler.post {
@@ -279,6 +281,31 @@ fun NativeVoiceScreen(authenticated: Boolean) {
         }
     }
 
+    fun startWakeWordListener() {
+        if (!authenticated || NovaApiClient.accessToken.isNullOrBlank()) {
+            status = "Sign in to NOVA before enabling wake-word listening."
+            return
+        }
+        try {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, NovaWakeWordService::class.java).setAction(NovaWakeWordService.ACTION_START)
+            )
+            wakeWordActive = true
+            status = "Wake-word listening started. Say NOVA to wake me."
+        } catch (error: Exception) {
+            wakeWordActive = false
+            status = error.message ?: "Android could not start wake-word listening."
+        }
+    }
+
+    val wakeWordPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startWakeWordListener()
+        else status = "Microphone permission is required for wake-word listening."
+    }
+
     val microphonePermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -379,6 +406,26 @@ fun NativeVoiceScreen(authenticated: Boolean) {
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2876CE))
         ) {
             Text(if (listening) "STOP LISTENING" else if (liveCall) "START LIVE CALL" else "TAP TO SPEAK", fontSize = 13.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
+        }
+        if (authenticated) {
+            OutlinedButton(
+                onClick = {
+                    if (wakeWordActive) {
+                        context.startService(
+                            Intent(context, NovaWakeWordService::class.java).setAction(NovaWakeWordService.ACTION_STOP)
+                        )
+                        wakeWordActive = false
+                        status = "Wake-word listening stopped."
+                    } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        startWakeWordListener()
+                    } else {
+                        wakeWordPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (wakeWordActive) "STOP ALWAYS LISTENING" else "ENABLE WAKE WORD: NOVA")
+            }
         }
         if (liveCall) {
             OutlinedButton(
