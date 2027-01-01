@@ -21,7 +21,7 @@ def _normalise_text(text: str) -> str:
 
 
 def _script_profile(text: str) -> str:
-    devanagari = bool(re.search(r"[\\u0900-\\u097F]", text))
+    devanagari = bool(re.search(r"[\u0900-\u097F]", text))
     latin = bool(re.search(r"[A-Za-z]", text))
     if devanagari and latin:
         return "mixed"
