@@ -14,6 +14,7 @@ from .context import AssembledContext, ContextMessage, assemble_context
 from .experiment_tracker import ExperimentTracker
 from .experience import Experience, ExperienceKind
 from .identity import founder_record, preferred_form_of_address
+from .improvement_controller import ImprovementRecommendation, recommend_next_improvement
 from .intent import Intent, IntentResult, classify_intent
 from .knowledge import KnowledgeFact, KnowledgeMatch, KnowledgePath, KnowledgeStore
 from .learning import LearningItem, LearningQueue
@@ -52,6 +53,8 @@ __all__ = [
     "AssembledContext",
     "ContextMessage",
     "assemble_context",
+    "ImprovementRecommendation",
+    "recommend_next_improvement",
     "Intent",
     "IntentResult",
     "classify_intent",
