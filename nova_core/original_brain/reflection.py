@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import re
-
+_WORDS = re.compile(r"[\w']+", re.UNICODE)
 from .reasoning import ReasoningAssessment
 
 _WORDS = re.compile(r"[\\w']+", re.UNICODE)
