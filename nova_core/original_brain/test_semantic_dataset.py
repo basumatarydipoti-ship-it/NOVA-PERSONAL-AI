@@ -1,7 +1,7 @@
 import tempfile, unittest
 from pathlib import Path
 from .semantic_memory import SemanticPair
-from .semantic_dataset import build_semantic_dataset, load_semantic_pairs, write_semantic_pairs
+from .semantic_dataset import SemanticDataset, build_semantic_dataset, validate_semantic_dataset, load_semantic_pairs, write_semantic_pairs
 
 def sample_pairs():
     rows=[]
@@ -37,5 +37,29 @@ class SemanticDatasetTests(unittest.TestCase):
         data=build_semantic_dataset(sample_pairs()); self.assertEqual(len(data.dataset_sha256),64); self.assertEqual(data.summary()["train_pairs"],len(data.train))
         with self.assertRaises(ValueError): build_semantic_dataset(sample_pairs(),evaluation_fraction=0)
         with self.assertRaises(ValueError): build_semantic_dataset(sample_pairs(),seed=True)
+
+
+    def test_validator_detects_tampered_dataset_digest(self):
+        data=build_semantic_dataset(sample_pairs())
+        tampered=SemanticDataset(data.train,data.evaluation,"0"*64)
+        with self.assertRaisesRegex(ValueError,"checksum"):
+            validate_semantic_dataset(tampered)
+
+    def test_validator_detects_manual_split_leakage(self):
+        data=build_semantic_dataset(sample_pairs())
+        overlap=data.train[0].left
+        evaluation=list(data.evaluation)
+        original=evaluation[0]
+        evaluation[0]=SemanticPair(overlap,original.right,original.related,True,original.source)
+        tampered=SemanticDataset(data.train,tuple(evaluation),data.dataset_sha256)
+        with self.assertRaisesRegex(ValueError,"overlap"):
+            validate_semantic_dataset(tampered)
+
+    def test_reversed_pair_orientation_has_same_dataset_hash(self):
+        rows=sample_pairs()
+        first=build_semantic_dataset(rows)
+        reversed_rows=[SemanticPair(p.right,p.left,p.related,p.approved,p.source) for p in rows]
+        second=build_semantic_dataset(reversed_rows)
+        self.assertEqual(first.dataset_sha256,second.dataset_sha256)
 
 if __name__=="__main__": unittest.main()
