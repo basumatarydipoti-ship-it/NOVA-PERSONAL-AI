@@ -267,36 +267,65 @@ class MemoryStore:
 
     def retrieve_associated(
         self, queries: Iterable[str], *, limit: int = 8,
-        association_weight: float = 0.65,
+        association_weight: float = 0.65, max_depth: int = 2,
+        max_expansions: int = 64,
     ) -> list[MemoryMatch]:
-        """Retrieve query matches plus their directly linked active memories.
+        """Retrieve matching memories and a bounded, decaying link neighborhood.
 
-        Linked memories receive a discounted score from the strongest matching
-        seed. Expansion is one hop only, preventing unbounded graph traversal.
+        Traversal is breadth-first and treats links as bidirectional, matching
+        the semantics of :meth:`links`. Each memory is expanded at most once;
+        inactive memories are never returned or traversed.
         """
         if limit < 1:
             raise ValueError("limit must be positive")
         if not 0.0 <= association_weight <= 1.0:
             raise ValueError("association_weight must be between zero and one")
+        if max_depth < 0:
+            raise ValueError("max_depth must be non-negative")
+        if max_expansions < 1:
+            raise ValueError("max_expansions must be positive")
+
         seeds = self.retrieve_many(queries, limit=limit)
-        if not seeds or association_weight == 0:
+        if not seeds or association_weight == 0 or max_depth == 0:
             return seeds[:limit]
 
         active = {item.memory_id: item for item in self.list()}
         combined = {item.memory.memory_id: item for item in seeds}
-        for seed in seeds:
-            for link in self.links(seed.memory.memory_id):
+        # Queue entries are (memory id, path score, depth, relation).
+        frontier = [
+            (item.memory.memory_id, item.score, 0, "")
+            for item in seeds if item.memory.memory_id in active
+        ]
+        visited = {memory_id for memory_id, _, _, _ in frontier}
+        expansions = 0
+
+        while frontier and expansions < max_expansions:
+            memory_id, path_score, depth, _ = frontier.pop(0)
+            if depth >= max_depth:
+                continue
+            expansions += 1
+            neighbors = []
+            for link in self.links(memory_id):
                 related_id = (
-                    link.target_id if link.source_id == seed.memory.memory_id
-                    else link.source_id
+                    link.target_id if link.source_id == memory_id else link.source_id
                 )
-                related = active.get(related_id)
-                if related is None or related_id in combined:
-                    continue
-                score = round(seed.score * association_weight, 4)
-                combined[related_id] = MemoryMatch(
-                    related, score, (f"linked:{link.relation}",)
-                )
+                if related_id in active and related_id not in visited:
+                    neighbors.append((related_id, link.relation))
+            neighbors.sort(key=lambda item: (item[0], item[1]))
+
+            for related_id, relation in neighbors:
+                visited.add(related_id)
+                related = active[related_id]
+                score = round(path_score * association_weight, 4)
+                existing = combined.get(related_id)
+                if existing is None or score > existing.score:
+                    combined[related_id] = MemoryMatch(
+                        related, score, (f"linked:{relation}", f"depth:{depth + 1}")
+                    )
+                frontier.append((related_id, score, depth + 1, relation))
+                if len(visited) >= max_expansions + len(seeds):
+                    break
+
         ranked = list(combined.values())
         ranked.sort(
             key=lambda item: (item.score, item.memory.importance, item.memory.updated_at),
