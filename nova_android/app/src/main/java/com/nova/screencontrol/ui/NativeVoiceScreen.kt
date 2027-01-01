@@ -151,8 +151,7 @@ fun NativeVoiceScreen(authenticated: Boolean) {
                     reply = answer
                     status = "Preparing on-device speech…"
                 }
-                try {
-                    mainHandler.post { speakOnDevice(answer) }
+                mainHandler.post { speakOnDevice(answer) }
             } catch (error: Exception) {
                 mainHandler.post {
                     working = false
