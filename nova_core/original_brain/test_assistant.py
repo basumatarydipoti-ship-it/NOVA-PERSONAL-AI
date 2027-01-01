@@ -1,0 +1,70 @@
+"""Tests for the cognitive-to-neural response orchestration bridge."""
+import unittest
+
+from .assistant import CognitiveAssistant, format_cognitive_prompt
+from .context import ContextMessage
+from .intent import Intent
+from .runtime import CognitiveRuntime
+
+
+class FakeGenerator:
+    def __init__(self):
+        self.prompt = None
+        self.options = None
+
+    def generate(self, prompt, **options):
+        self.prompt = prompt
+        self.options = options
+        return {"text": "Hello from the test model", "generated_tokens": 5}
+
+
+class CognitiveAssistantTests(unittest.TestCase):
+    def test_runtime_context_and_plan_reach_generator(self):
+        generator = FakeGenerator()
+        assistant = CognitiveAssistant(generator, CognitiveRuntime())
+        result = assistant.respond(
+            "Help me plan the next step",
+            history=[ContextMessage("assistant", "We built the tokenizer.")],
+            memories=["NOVA targets Hindi and English."],
+            max_new_tokens=12,
+        )
+        self.assertEqual(result.response, "Hello from the test model")
+        self.assertEqual(result.cognitive.intent.intent, Intent.PLAN)
+        self.assertIn("We built the tokenizer.", generator.prompt)
+        self.assertIn("NOVA targets Hindi and English.", generator.prompt)
+        self.assertIn("[PROPOSED PLAN]", generator.prompt)
+        self.assertEqual(generator.options["max_new_tokens"], 12)
+
+    def test_prompt_contains_evidence_status_when_available(self):
+        from .knowledge import KnowledgeStore
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = KnowledgeStore(Path(directory) / "knowledge.sqlite3")
+            fact = store.add_fact(
+                "NOVA", "supports languages", "Hindi and English",
+                source="reviewed project record", confidence=0.9,
+            )
+            store.review(fact.fact_id, approve=True)
+            runtime = CognitiveRuntime(knowledge_store=store)
+            result = runtime.process("Which languages does NOVA support?")
+            prompt = format_cognitive_prompt(result)
+            self.assertIn("[EVIDENCE STATUS]", prompt)
+            self.assertIn("reviewed project record", prompt)
+
+    def test_invalid_generator_is_rejected(self):
+        with self.assertRaises(TypeError):
+            CognitiveAssistant(object())
+
+    def test_missing_generated_text_is_rejected(self):
+        class EmptyGenerator:
+            def generate(self, prompt, **options):
+                return {"generated_tokens": 0}
+
+        with self.assertRaises(ValueError):
+            CognitiveAssistant(EmptyGenerator()).respond("Hello")
+
+
+if __name__ == "__main__":
+    unittest.main()
