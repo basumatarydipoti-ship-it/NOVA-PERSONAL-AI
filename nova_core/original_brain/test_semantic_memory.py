@@ -62,6 +62,21 @@ class SemanticMemoryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path=Path(d)/"semantic.pt"; e.save(path); loaded=SemanticMemoryEncoder.load(path)
             self.assertAlmostEqual(e.similarity("solar panels","photovoltaic modules"),loaded.similarity("solar panels","photovoltaic modules"),places=6)
+    def test_untrained_encoder_cannot_rank_candidates(self):
+        e=SemanticMemoryEncoder(self.config)
+        with self.assertRaisesRegex(ValueError,"trained"): e.rank("solar",["photovoltaic"])
+
+    def test_training_state_survives_checkpoint_round_trip(self):
+        e=SemanticMemoryEncoder(self.config)
+        self.assertFalse(e.is_trained)
+        e.fit(self.pairs)
+        self.assertTrue(e.is_trained)
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"trained.pt"; e.save(path)
+            loaded=SemanticMemoryEncoder.load(path)
+            self.assertTrue(loaded.is_trained)
+            self.assertEqual(e.rank("solar photovoltaic",["piano music","photovoltaic power"]),loaded.rank("solar photovoltaic",["piano music","photovoltaic power"]))
+
     def test_bad_configuration_and_inputs(self):
         with self.assertRaises(ValueError): SemanticTrainingConfig(learning_rate=float("nan"))
         e=SemanticMemoryEncoder(self.config)
