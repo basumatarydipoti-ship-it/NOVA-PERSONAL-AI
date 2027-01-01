@@ -616,3 +616,35 @@ metadata reports optimizer updates (`steps`) separately from processed
 micro-batches. Accumulation changes the effective batch size; it does not
 create more training data or guarantee better model quality. Compare held-out
 evaluation results when tuning it.
+
+
+## Learning-rate scheduling
+
+The offline trainer keeps a constant learning rate by default, preserving earlier
+training behaviour. For controlled experiments, it also supports linear warmup
+followed by cosine decay:
+
+```python
+from nova_core.original_brain.training import TrainingConfig, train_model
+
+metrics = train_model(
+    "data/approved-corpus.jsonl",
+    "checkpoints/nova-candidate.pt",
+    training_config=TrainingConfig(
+        epochs=3,
+        batch_size=4,
+        gradient_accumulation_steps=2,
+        learning_rate=3e-4,
+        lr_schedule="cosine",
+        warmup_steps=10,
+        min_learning_rate_ratio=0.1,
+    ),
+)
+print(metrics["planned_steps"], metrics["final_learning_rate"])
+```
+
+Warmup and cosine decay are indexed by optimizer updates, not micro-batches.
+The minimum ratio is relative to the configured base learning rate. Checkpoint
+metadata records the schedule, warmup, planned updates and final learning rate.
+A schedule is an experiment rather than a guaranteed improvement: compare
+held-out loss and response benchmarks before selecting a candidate.
