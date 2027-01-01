@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import tempfile
 from datetime import datetime, timezone
@@ -49,13 +50,7 @@ class ModelRegistry:
                 digest.update(chunk)
         return digest.hexdigest()
 
-    def register(
-        self,
-        checkpoint_path: str | Path,
-        *,
-        evaluation: dict,
-        label: str,
-    ) -> dict:
+    def register(self, checkpoint_path: str | Path, *, evaluation: dict, label: str) -> dict:
         """Register an evaluated checkpoint; registration does not promote it."""
         checkpoint = Path(checkpoint_path).resolve()
         if not checkpoint.is_file():
@@ -68,9 +63,8 @@ class ModelRegistry:
             tokens = int(evaluation["tokens"])
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError("evaluation must contain loss, perplexity and tokens") from exc
-        import math
-        if not all(math.isfinite(value) and value > 0 for value in (loss, perplexity)) or tokens < 1:
-            raise ValueError("evaluation metrics must be finite and positive")
+        if not math.isfinite(loss) or loss < 0 or not math.isfinite(perplexity) or perplexity <= 0 or tokens < 1:
+            raise ValueError("evaluation metrics must be finite and within valid ranges")
         data = self._load()
         model_id = str(uuid4())
         record = {
@@ -122,10 +116,8 @@ class ModelRegistry:
         if candidate_id not in data["models"]:
             raise KeyError(candidate_id)
         active_id = data.get("active_model_id")
-        if active_id:
-            comparison = self.compare(candidate_id, active_id)
-            if not comparison["improved"]:
-                raise ValueError("candidate did not improve held-out loss")
+        if active_id and not self.compare(candidate_id, active_id)["improved"]:
+            raise ValueError("candidate did not improve held-out loss")
         candidate = data["models"][candidate_id]
         checkpoint = Path(candidate["checkpoint_path"])
         if not checkpoint.is_file() or self._digest(checkpoint) != candidate["sha256"]:
