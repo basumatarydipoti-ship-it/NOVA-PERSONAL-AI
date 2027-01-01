@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 import torch
+from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from .api import create_app
@@ -59,16 +60,24 @@ class InferenceTests(unittest.TestCase):
         self.assertEqual(allowed.status_code, 200)
 
     def test_api_cognitive_assist_endpoint_uses_runtime_before_generation(self):
-        with TestClient(create_app(self.checkpoint)) as client:
-            response = client.post(
-                "/v1/assist",
-                json={
-                    "prompt": "Help me plan the next step",
-                    "history": [{"role": "assistant", "content": "We built a tokenizer."}],
-                    "max_new_tokens": 2,
-                    "top_k": 5,
-                },
-            )
+        # Keep this an API/orchestration test, not a random untrained-model
+        # sampling test: an untrained model may immediately emit EOS.
+        generated = {
+            "text": "Plan the next step carefully.",
+            "generated_tokens": 5,
+            "model": {"model": "NOVA Original Brain", "ready": True},
+        }
+        with patch.object(InferenceEngine, "generate", return_value=generated):
+            with TestClient(create_app(self.checkpoint)) as client:
+                response = client.post(
+                    "/v1/assist",
+                    json={
+                        "prompt": "Help me plan the next step",
+                        "history": [{"role": "assistant", "content": "We built a tokenizer."}],
+                        "max_new_tokens": 2,
+                        "top_k": 5,
+                    },
+                )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["intent"], "plan")
         self.assertGreater(len(response.json()["plan"]), 0)
