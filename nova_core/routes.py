@@ -325,6 +325,8 @@ class RuntimeState(Base):
     owner_id: Mapped[str] = mapped_column(String(100), primary_key=True)
     session_id: Mapped[str] = mapped_column(String(100), nullable=False)
     last_event: Mapped[str] = mapped_column(String(40), nullable=False)
+    previous_event: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    process_session_changed: Mapped[bool] = mapped_column(nullable=False, default=False)
     last_seen_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )
@@ -5560,22 +5562,28 @@ def report_runtime_event(
         state = db.get(RuntimeState, owner_id)
         previous_event = state.last_event if state else None
         previous_session_id = state.session_id if state else None
-        inferred_restart = bool(
+        process_session_changed = bool(
             event in {"session_start", "foreground"}
             and state is not None
             and previous_session_id != session_id
-            and previous_event in {"foreground", "session_start"}
+        )
+        inferred_restart = bool(
+            process_session_changed and previous_event == "foreground"
         )
         if state is None:
             state = RuntimeState(
                 owner_id=owner_id,
                 session_id=session_id,
                 last_event=event,
+                previous_event=None,
+                process_session_changed=False,
                 last_seen_at=datetime.now(timezone.utc),
             )
             db.add(state)
         else:
             state.session_id = session_id
+            state.previous_event = previous_event
+            state.process_session_changed = process_session_changed
             state.last_event = event
             state.last_seen_at = datetime.now(timezone.utc)
         db.commit()
@@ -5584,6 +5592,7 @@ def report_runtime_event(
             "event": event,
             "session_id": session_id,
             "previous_event": previous_event,
+            "process_session_changed": process_session_changed,
             "inferred_unexpected_termination": inferred_restart,
             "inference_limit": (
                 "An unexpected termination is inferred only when a new process "
@@ -5775,8 +5784,9 @@ def chat(
     runtime_context = (
         {
             "last_event": runtime_state.last_event,
+            "previous_event": runtime_state.previous_event,
+            "process_session_changed": runtime_state.process_session_changed,
             "last_seen_at": runtime_state.last_seen_at.isoformat(),
-            "session_id_matches_current_process": True,
         }
         if runtime_state else {"status": "no_runtime_event_recorded"}
     )
@@ -5784,13 +5794,13 @@ def chat(
     system_instruction = (
         NOVA_PERSONALITY
         + "\n\n"
-        + "ANDROID RUNTIME STATE (backend-recorded app lifecycle signals):\\n"
+        + "ANDROID RUNTIME STATE (backend-recorded app lifecycle signals):\n"
         + json.dumps(runtime_context, ensure_ascii=False)
         + "\\nTreat these as app lifecycle signals, not consciousness or proof "
         + "of process death. A missing background event followed by a new "
         + "session can suggest an abrupt process stop, but cannot prove why "
         + "the process ended. Never claim to observe an event that was not "
-        + "reported.\\n"
+        + "reported.\n"
         + "DATABASE MEMORY INSTRUCTIONS:\\n"
         + "The following memories were retrieved directly "
         + "from NOVA's permanent PostgreSQL database.\n"
