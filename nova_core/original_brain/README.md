@@ -362,3 +362,14 @@ print(result.reasoning.status)
 print(result.reasoning.explanation)
 print(result.reasoning.suggested_next_step)
 ```
+
+
+## Cognitive-to-neural orchestration
+
+- assistant.py connects the deterministic cognitive runtime to the checkpoint-backed inference engine. It assembles the selected conversation context, retrieved memories/knowledge, intent, plan and evidence assessment into one bounded generation prompt.
+- CognitiveAssistant accepts a generator through a small interface, so orchestration can be tested independently from model weights.
+- api.py exposes POST /v1/assist alongside the lower-level POST /v1/generate endpoint. The assist endpoint runs the cognitive runtime first, then generates with the loaded NOVA checkpoint. It accepts a bounded conversation history and returns the response plus intent, plan and reasoning status.
+- create_app accepts an optional CognitiveRuntime so a separately configured runtime with persistent MemoryStore and KnowledgeStore instances can be injected by a future serving composition.
+- test_assistant.py and test_inference.py cover prompt assembly, history/context flow, generation handoff, and API readiness.
+
+This closes the previously separate runtime-to-inference boundary in the research package. It does not make an untrained checkpoint capable: response quality still depends on a sufficiently trained and evaluated model. The API's default runtime has no persistent stores unless they are explicitly injected.
