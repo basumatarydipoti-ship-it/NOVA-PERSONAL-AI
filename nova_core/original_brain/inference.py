@@ -7,7 +7,7 @@ from threading import RLock
 import torch
 
 from .model import ModelConfig, NovaLanguageModel
-from .tokenizer import ByteTokenizer
+from .tokenizer import tokenizer_from_dict
 
 
 class InferenceEngine:
@@ -24,10 +24,12 @@ class InferenceEngine:
         if not isinstance(payload, dict) or not isinstance(payload.get("config"), dict) or "state_dict" not in payload:
             raise ValueError("invalid NOVA checkpoint format")
         self.config = ModelConfig(**payload["config"])
+        self.tokenizer = tokenizer_from_dict(payload.get("tokenizer"))
+        if self.tokenizer.vocab_size != self.config.vocab_size:
+            raise ValueError("checkpoint tokenizer and model vocabulary sizes do not match")
         self.model = NovaLanguageModel(self.config).to(self.device)
         self.model.load_state_dict(payload["state_dict"], strict=True)
         self.model.eval()
-        self.tokenizer = ByteTokenizer()
         self._lock = RLock()
 
     @property
@@ -38,6 +40,7 @@ class InferenceEngine:
             "device": str(self.device),
             "context_length": self.config.max_sequence_length,
             "vocab_size": self.config.vocab_size,
+            "tokenizer": "BPE" if self.tokenizer.__class__.__name__ == "BPETokenizer" else "byte",
             "ready": True,
         }
 
