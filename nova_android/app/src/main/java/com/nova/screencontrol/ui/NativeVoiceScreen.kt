@@ -113,6 +113,28 @@ fun NativeVoiceScreen(authenticated: Boolean) {
         }
     }
 
+    fun speakAndroidFallback(answer: String) {
+        if (!speechReady) {
+            working = false
+            status = "Fish Audio is unavailable and Android fallback is not ready."
+            return
+        }
+        val requestedLocale = Locale.forLanguageTag(language)
+        val languageResult = speechEngine.setLanguage(requestedLocale)
+        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+            languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+            working = false
+            status = "Fish Audio is unavailable; the selected Android fallback language is not installed."
+            return
+        }
+        status = "Fish Audio is unavailable. Using emergency device voice…"
+        val utteranceId = UUID.randomUUID().toString()
+        if (speechEngine.speak(answer, TextToSpeech.QUEUE_FLUSH, null, utteranceId) == TextToSpeech.ERROR) {
+            working = false
+            status = "Both Fish Audio and Android speech playback failed."
+        }
+    }
+
     fun playFishAudioStream(answer: String) {
         try {
             player?.release()
@@ -171,28 +193,6 @@ fun NativeVoiceScreen(authenticated: Boolean) {
             working = false
             status = error.message ?: "Could not start Fish Audio streaming."
             speakAndroidFallback(answer)
-        }
-    }
-
-    fun speakAndroidFallback(answer: String) {
-        if (!speechReady) {
-            working = false
-            status = "Fish Audio is unavailable and Android fallback is not ready."
-            return
-        }
-        val requestedLocale = Locale.forLanguageTag(language)
-        val languageResult = speechEngine.setLanguage(requestedLocale)
-        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
-            languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-            working = false
-            status = "Fish Audio is unavailable; the selected Android fallback language is not installed."
-            return
-        }
-        status = "Fish Audio is unavailable. Using emergency device voice…"
-        val utteranceId = UUID.randomUUID().toString()
-        if (speechEngine.speak(answer, TextToSpeech.QUEUE_FLUSH, null, utteranceId) == TextToSpeech.ERROR) {
-            working = false
-            status = "Both Fish Audio and Android speech playback failed."
         }
     }
 
