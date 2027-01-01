@@ -310,3 +310,34 @@ python -m nova_core.original_brain.cli benchmark \
 ```
 
 Create a balanced, independently held-out benchmark with Hindi and English cases across factual questions, arithmetic, multi-step reasoning, instruction following, context use and memory recall. Avoid copying benchmark prompts into training data. Keep expected answers reviewed by a human and preserve the full generated outputs for manual scoring.
+
+
+## Structured knowledge architecture
+
+- knowledge.py stores knowledge as subject-predicate-object triples, with category, source provenance, confidence, timestamps and review status.
+- New facts are pending by default. Only explicitly approved facts appear in normal retrieval or graph traversal; rejected and archived facts remain excluded.
+- Retrieval ranks approved facts by lexical overlap and confidence, and returns matched terms with the original provenance.
+- Traversal follows approved relationships in either direction with a bounded depth, avoiding cycles within each path.
+- runtime.py can receive a KnowledgeStore and add retrieved, provenance-labelled facts to the bounded context. Knowledge storage remains opt-in through explicit dependency injection.
+- test_knowledge.py covers pending/approved/rejected states, provenance, retrieval, graph traversal, archive behaviour and validation.
+
+Example:
+
+```python
+from nova_core.original_brain.knowledge import KnowledgeStore
+from nova_core.original_brain.runtime import CognitiveRuntime
+
+knowledge = KnowledgeStore("data/nova-knowledge.sqlite3")
+fact = knowledge.add_fact(
+    "NOVA", "created_by", "DIPOTI",
+    source="founder-confirmed project record",
+    confidence=1.0,
+)
+knowledge.review(fact.fact_id, approve=True)
+
+runtime = CognitiveRuntime(knowledge_store=knowledge)
+result = runtime.process("Who created NOVA?")
+print(result.retrieved_knowledge)
+```
+
+The graph does not independently verify sources or infer truth from confidence scores. Approval is a review decision, not proof. Retrieval is lexical for now; embedding-based semantic retrieval and contradiction detection remain future improvements.
