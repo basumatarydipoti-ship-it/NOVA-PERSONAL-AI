@@ -53,10 +53,11 @@ class _Encoder(nn.Module):
 
 class SemanticMemoryEncoder:
     """Small learned projection over deterministic local word/character features."""
-    FORMAT_VERSION=1
+    FORMAT_VERSION=2
     def __init__(self,config:SemanticTrainingConfig|None=None):
         self.config=config or SemanticTrainingConfig()
         self.model=_Encoder(self.config.input_dim,self.config.embedding_dim)
+        self.is_trained = False
     def encode(self,text:str)->torch.Tensor:
         if not isinstance(text,str) or not text.strip(): raise ValueError("text must be non-empty")
         self.model.eval()
@@ -82,7 +83,7 @@ class SemanticMemoryEncoder:
             loss.backward(); torch.nn.utils.clip_grad_norm_(self.model.parameters(),1.0); optimizer.step()
             if not all(torch.isfinite(p).all() for p in self.model.parameters()): raise RuntimeError("non-finite semantic parameters")
             history.append(float(loss.detach()))
-        self.model.eval(); return history
+        self.model.eval(); self.is_trained = True; return history
     def encode_many(self, texts: Sequence[str]) -> torch.Tensor:
         """Encode a batch in one forward pass; output rows are L2-normalized."""
         if not texts:
@@ -140,8 +141,13 @@ class SemanticMemoryEncoder:
 
     def rank(self,query:str,candidates:Sequence[str],*,limit:int=5)->list[tuple[int,float]]:
         if limit<1: raise ValueError("limit must be positive")
-        q=self.encode(query)
-        result=[(i,float(F.cosine_similarity(q,self.encode(c),dim=0))) for i,c in enumerate(candidates)]
+        if any(not isinstance(candidate, str) or not candidate.strip() for candidate in candidates):
+            raise ValueError("all candidates must be non-empty strings")
+        if not candidates:
+            return []
+        vectors = self.encode_many([query, *candidates])
+        scores = F.cosine_similarity(vectors[0].unsqueeze(0), vectors[1:], dim=-1)
+        result=[(i,float(score)) for i,score in enumerate(scores)]
         return sorted(result,key=lambda x:x[1],reverse=True)[:limit]
     def evaluate_recall_at_k(self,queries:Sequence[str],candidates:Sequence[str],relevant:Sequence[set[int]],*,k:int=3)->float:
         if not queries or not candidates or len(queries)!=len(relevant) or k<1: raise ValueError("queries, candidates and relevance labels must align")
@@ -153,7 +159,7 @@ class SemanticMemoryEncoder:
         return sum(scores)/len(scores)
     def save(self,path:str|Path)->None:
         target=Path(path); target.parent.mkdir(parents=True,exist_ok=True)
-        payload={"format_version":self.FORMAT_VERSION,"config":self.config.__dict__,"state_dict":self.model.state_dict()}
+        payload={"format_version":self.FORMAT_VERSION,"config":self.config.__dict__,"state_dict":self.model.state_dict(),"is_trained":self.is_trained}
         fd,tmp=tempfile.mkstemp(prefix=target.name+".",suffix=".tmp",dir=target.parent); os.close(fd)
         try:
             torch.save(payload,tmp); check=torch.load(tmp,map_location="cpu",weights_only=True)
@@ -166,6 +172,6 @@ class SemanticMemoryEncoder:
     def load(cls,path:str|Path)->"SemanticMemoryEncoder":
         data=torch.load(path,map_location="cpu",weights_only=True)
         if not isinstance(data,dict) or data.get("format_version")!=cls.FORMAT_VERSION: raise ValueError("unsupported semantic checkpoint")
-        instance=cls(SemanticTrainingConfig(**data["config"])); instance.model.load_state_dict(data["state_dict"],strict=True); instance.model.eval(); return instance
+        instance=cls(SemanticTrainingConfig(**data["config"])); instance.model.load_state_dict(data["state_dict"],strict=True); instance.model.eval(); instance.is_trained = bool(data.get("is_trained", False)); return instance
 
 __all__=["SemanticPair","SemanticTrainingConfig","SemanticMemoryEncoder"]
