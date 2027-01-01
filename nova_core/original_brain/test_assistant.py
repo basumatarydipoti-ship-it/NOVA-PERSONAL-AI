@@ -183,5 +183,34 @@ class CognitiveAssistantTests(unittest.TestCase):
             )
 
 
+
+    def test_assistant_records_only_user_verified_outcomes(self):
+        from .performance import PerformanceEvaluator
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            evaluator = PerformanceEvaluator(Path(directory) / "performance.sqlite3")
+            assistant = CognitiveAssistant(FakeGenerator(), performance_evaluator=evaluator)
+            with self.assertRaises(ValueError):
+                assistant.record_outcome(
+                    category="reasoning", rating=2, verified=False,
+                    weakness="missing evidence",
+                )
+            self.assertEqual(evaluator.list(), [])
+            recorded = assistant.record_outcome(
+                category="reasoning", rating=5, verified=True,
+                note="Answer checked and correct.",
+            )
+            self.assertEqual(recorded.rating, 5)
+            self.assertEqual(evaluator.report("reasoning").observation_count, 1)
+
+    def test_outcome_recording_requires_configured_evaluator(self):
+        assistant = CognitiveAssistant(FakeGenerator())
+        with self.assertRaises(RuntimeError):
+            assistant.record_outcome(
+                category="reasoning", rating=4, verified=True
+            )
+
 if __name__ == "__main__":
     unittest.main()
