@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import asdict
 from pathlib import Path
 
 from .benchmark import run_benchmark
 from .curriculum import analyze_curriculum
 from .curriculum_pipeline import run_curriculum_pipeline
 from .dataset import approved_text_records
+from .discovery import OERSIDiscovery
 from .evaluation import evaluate_checkpoint
 from .model import ModelConfig
 from .pipeline import run_training_pipeline
@@ -36,6 +38,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     curriculum = commands.add_parser("curriculum", help="inspect approved records by learning stage")
     curriculum.add_argument("--data", type=Path, required=True)
+
+    discover = commands.add_parser(
+        "discover", help="search OERSI for unapproved Hindi/English learning-resource metadata"
+    )
+    discover.add_argument("--query", required=True)
+    discover.add_argument("--language", choices=("hi", "en"))
+    discover.add_argument("--limit", type=int, default=10)
 
     curriculum_train = commands.add_parser(
         "curriculum-train", help="train sequentially through approved curriculum stages"
@@ -83,6 +92,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "discover":
+        results = OERSIDiscovery().search(
+            args.query, language=args.language, limit=args.limit
+        )
+        print(json.dumps([asdict(item) for item in results], indent=2, sort_keys=True))
+        return 0
     if not args.data.is_file():
         raise SystemExit(f"dataset file does not exist: {args.data}")
     if args.command == "curriculum":
