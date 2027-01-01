@@ -15,6 +15,7 @@ from .identity import founder_record, preferred_form_of_address
 from .learning_policy import LearningDecision, assess_training_candidate
 from .learning import LearningItem, LearningQueue
 from .model_registry import ModelRegistry
+from .pipeline import run_training_pipeline
 
 __all__ = [
     "BrainConfig",
@@ -39,6 +40,7 @@ __all__ = [
     "LearningItem",
     "LearningQueue",
     "ModelRegistry",
+    "run_training_pipeline",
     "founder_record",
     "preferred_form_of_address",
 ]
