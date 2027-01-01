@@ -14,7 +14,7 @@ address him as Master and should not use DIPOTI as a greeting.
 
 - No external model-provider SDK or API is required by this package.
 - The first neural foundation is a small decoder-only Transformer implemented with PyTorch.
-- The byte tokenizer is deterministic, lossless for UTF-8 text, and has no external vocabulary dependency.
+- The byte tokenizer is deterministic, lossless for UTF-8 text, and has no external vocabulary dependency. Initial language development targets are Hindi and English only.
 - Experiences are not automatically treated as training data.
 - Dataset records must explicitly set approved_for_training: true; private conversations are excluded by default.
 - Training is an explicit offline action. Nothing starts automatically.
@@ -24,7 +24,7 @@ address him as Master and should not use DIPOTI as a greeting.
 ## Neural foundation
 
 - identity.py: founder provenance and required form of address.
-- tokenizer.py: byte-level tokenizer with BOS/EOS tokens.
+- tokenizer.py: byte-level tokenizer with BOS/EOS tokens; initial language scope is Hindi and English.
 - model.py: compact causal Transformer with next-token prediction and generation.
 - dataset.py: JSONL loader and fixed-length token windows with an approval gate.
 - training.py: deterministic offline training loop and atomic checkpoint saving.
