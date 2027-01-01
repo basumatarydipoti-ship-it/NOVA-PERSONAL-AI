@@ -416,3 +416,18 @@ python -m nova_core.original_brain.cli curriculum --data path/to/reviewed-corpus
 ```
 
 The report separates train and held-out evaluation counts, shows unassigned records, and flags unknown stage labels. The ordered curriculum iterator yields approved records in the five-stage order while preserving original order inside each stage. Unassigned and invalid-stage records are excluded from that ordered view. Existing training commands remain unchanged until the curriculum has been reviewed and deliberately wired into a staged training schedule.
+
+
+### Sequential curriculum training
+
+After the corpus has been reviewed and every approved training record has a valid `stage`, a research candidate can be trained sequentially:
+
+```bash
+python -m nova_core.original_brain.cli curriculum-train \
+  --data path/to/reviewed-corpus.jsonl \
+  --checkpoint artifacts/nova-curriculum.pt \
+  --registry artifacts/model-registry.json \
+  --epochs 1
+```
+
+The same checkpoint is continued from one non-empty stage to the next; it is not reinitialised at each stage. Every stage is evaluated against the same held-out evaluation split. Evaluation records are never included in gradient updates. Empty stages are reported as skipped, unassigned or unknown training stages are rejected, and only the final candidate is registered. Registration does not promote, deploy, or alter production NOVA. The trainer currently resets the optimiser at each stage, so this is sequential weight continuation rather than a fully stateful optimiser-resume system.
