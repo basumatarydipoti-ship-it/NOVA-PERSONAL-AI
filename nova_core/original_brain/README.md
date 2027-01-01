@@ -431,3 +431,33 @@ python -m nova_core.original_brain.cli curriculum-train \
 ```
 
 The same checkpoint is continued from one non-empty stage to the next; it is not reinitialised at each stage. Each stage must have its own approved held-out evaluation records. After every stage, all previously learned stages are re-evaluated; if an earlier stage's loss worsens by more than the default 5% tolerance, the new stage is reverted and the run stops. Evaluation records are never included in gradient updates. Empty stages are reported as skipped, and unassigned or unknown training stages are rejected. Only the final accepted candidate is registered. Registration does not promote, deploy, or alter production NOVA. The trainer currently resets the optimiser at each stage, so this is sequential weight continuation rather than a fully stateful optimiser-resume system.
+
+
+## External learning-material curation
+
+- curation.py provides a local SQLite inbox for external educational material. Each candidate carries source title and URL, licence label and URL, language tag (Hindi, English or mixed), and a curriculum stage.
+- New material is always pending. Approval requires an explicit review and a deliberate train/eval split; rejected and pending records are never exported.
+- Intake rejects unsupported licence labels, non-HTTPS provenance, duplicate normalized text, unknown language/stage labels and obvious credential-like content.
+- export_approved writes an atomic JSONL snapshot containing approved records only, with their provenance and curriculum metadata. Re-export replaces the target snapshot rather than silently appending duplicates.
+- The tool does not scrape websites, certify a licence, fact-check content, or decide whether a source is trustworthy. A human must inspect the original source, exact licence terms, attribution requirements, language and educational quality before approval.
+- This is an intake and review system, not automatic training. Exported records still need corpus validation and held-out split hygiene before any training run.
+
+Example:
+
+```python
+from nova_core.original_brain.curation import MaterialCuration
+
+inbox = MaterialCuration("data/nova-curation.sqlite3")
+item = inbox.add(
+    "A reviewed Hindi and English learning passage of sufficient length...",
+    source_title="Open educational resource",
+    source_url="https://example.org/material",
+    license_name="CC0-1.0",
+    license_url="https://creativecommons.org/publicdomain/zero/1.0/",
+    language="mixed",
+    stage="language",
+)
+# Inspect the original source and exact licence before this explicit decision:
+inbox.review(item.material_id, approve=True, split="train", note="Source and licence checked.")
+inbox.export_approved("data/nova-curated-corpus.jsonl")
+```
