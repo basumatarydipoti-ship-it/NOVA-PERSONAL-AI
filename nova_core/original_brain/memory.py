@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 import math
 import re
 import sqlite3
+import unicodedata
 from pathlib import Path
 from typing import Iterable
 from uuid import uuid4
@@ -25,9 +26,27 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _unicode_tokens(value: str) -> list[str]:
+    """Tokenize letters, numbers and combining marks across writing systems."""
+    tokens: list[str] = []
+    current: list[str] = []
+    for char in value:
+        category = unicodedata.category(char)
+        if category[0] in {"L", "N", "M"} or (
+            char in {"'", "’"} and current
+        ):
+            current.append(char)
+        elif current:
+            tokens.append("".join(current))
+            current = []
+    if current:
+        tokens.append("".join(current))
+    return tokens
+
+
 def _term_counts(value: str) -> dict[str, int]:
     counts: dict[str, int] = {}
-    for raw in _WORDS.findall(value):
+    for raw in _unicode_tokens(value):
         word = raw.casefold()
         if len(word) > 1 and word not in _STOP:
             counts[word] = counts.get(word, 0) + 1
