@@ -1,7 +1,7 @@
 """Experimental local trainable semantic-memory encoder for NOVA."""
 from __future__ import annotations
 from dataclasses import dataclass
-import hashlib, math, os, tempfile
+import copy, hashlib, math, os, tempfile
 from pathlib import Path
 from typing import Iterable, Sequence
 import torch
@@ -30,10 +30,22 @@ class SemanticTrainingConfig:
     learning_rate: float = 0.01
     margin: float = 0.35
     seed: int = 17
+    batch_size: int = 32
+    weight_decay: float = 0.01
+    max_grad_norm: float = 1.0
+    early_stopping_patience: int = 0
+    min_delta: float = 1e-5
     def __post_init__(self):
-        if min(self.input_dim,self.embedding_dim,self.epochs)<1 or self.embedding_dim>self.input_dim: raise ValueError("invalid encoder dimensions or epochs")
+        integer_values = (self.input_dim, self.embedding_dim, self.epochs, self.seed, self.batch_size, self.early_stopping_patience)
+        if any(not isinstance(value, int) or isinstance(value, bool) for value in integer_values):
+            raise ValueError("semantic dimensions, epochs, seed and batch settings must be integers")
+        if min(self.input_dim,self.embedding_dim,self.epochs,self.batch_size)<1 or self.embedding_dim>self.input_dim or self.early_stopping_patience<0:
+            raise ValueError("invalid encoder dimensions, epochs or batch settings")
         if not math.isfinite(self.learning_rate) or self.learning_rate<=0: raise ValueError("learning_rate must be finite and positive")
         if not math.isfinite(self.margin) or not 0<=self.margin<=2: raise ValueError("margin must be between zero and two")
+        if not math.isfinite(self.weight_decay) or self.weight_decay<0: raise ValueError("weight_decay must be finite and non-negative")
+        if not math.isfinite(self.max_grad_norm) or self.max_grad_norm<=0: raise ValueError("max_grad_norm must be finite and positive")
+        if not math.isfinite(self.min_delta) or self.min_delta<0: raise ValueError("min_delta must be finite and non-negative")
 
 def _features(text: str, size: int) -> torch.Tensor:
     normalized=" ".join(text.casefold().split())
@@ -53,11 +65,12 @@ class _Encoder(nn.Module):
 
 class SemanticMemoryEncoder:
     """Small learned projection over deterministic local word/character features."""
-    FORMAT_VERSION=2
+    FORMAT_VERSION=3
     def __init__(self,config:SemanticTrainingConfig|None=None):
         self.config=config or SemanticTrainingConfig()
         self.model=_Encoder(self.config.input_dim,self.config.embedding_dim)
         self.is_trained = False
+        self.last_training_report = None
     def encode(self,text:str)->torch.Tensor:
         if not isinstance(text,str) or not text.strip(): raise ValueError("text must be non-empty")
         self.model.eval()
@@ -69,21 +82,51 @@ class SemanticMemoryEncoder:
         if any(not isinstance(p,SemanticPair) for p in rows): raise TypeError("pairs must be SemanticPair records")
         if any(not p.approved for p in rows): raise ValueError("unapproved semantic pairs cannot be trained")
         if not any(p.related for p in rows) or not any(not p.related for p in rows): raise ValueError("positive and negative pairs are both required")
-        torch.manual_seed(self.config.seed)
-        self.model=_Encoder(self.config.input_dim,self.config.embedding_dim)
-        left=torch.stack([_features(p.left,self.config.input_dim) for p in rows])
-        right=torch.stack([_features(p.right,self.config.input_dim) for p in rows])
-        labels=torch.tensor([1.0 if p.related else -1.0 for p in rows])
-        optimizer=torch.optim.AdamW(self.model.parameters(),lr=self.config.learning_rate)
-        history=[]; self.model.train()
-        for _ in range(self.config.epochs):
-            optimizer.zero_grad(set_to_none=True)
-            loss=F.cosine_embedding_loss(self.model(left),self.model(right),labels,margin=self.config.margin)
-            if not torch.isfinite(loss): raise RuntimeError("non-finite semantic loss")
-            loss.backward(); torch.nn.utils.clip_grad_norm_(self.model.parameters(),1.0); optimizer.step()
-            if not all(torch.isfinite(p).all() for p in self.model.parameters()): raise RuntimeError("non-finite semantic parameters")
-            history.append(float(loss.detach()))
-        self.model.eval(); self.is_trained = True; return history
+        # Isolate deterministic initialization and shuffling from the caller's
+        # global PyTorch random stream, and keep the old model until success.
+        with torch.random.fork_rng(devices=[]):
+            torch.manual_seed(self.config.seed)
+            candidate=_Encoder(self.config.input_dim,self.config.embedding_dim)
+            left=torch.stack([_features(p.left,self.config.input_dim) for p in rows])
+            right=torch.stack([_features(p.right,self.config.input_dim) for p in rows])
+            labels=torch.tensor([1.0 if p.related else -1.0 for p in rows])
+            optimizer=torch.optim.AdamW(candidate.parameters(),lr=self.config.learning_rate,weight_decay=self.config.weight_decay)
+            generator=torch.Generator(device="cpu").manual_seed(self.config.seed)
+            history=[]; best_loss=float("inf"); best_state=None; stale_epochs=0
+            candidate.train()
+            for _ in range(self.config.epochs):
+                permutation=torch.randperm(len(rows),generator=generator)
+                total_loss=0.0
+                for offset in range(0,len(rows),self.config.batch_size):
+                    indices=permutation[offset:offset+self.config.batch_size]
+                    optimizer.zero_grad(set_to_none=True)
+                    loss=F.cosine_embedding_loss(candidate(left[indices]),candidate(right[indices]),labels[indices],margin=self.config.margin)
+                    if not torch.isfinite(loss): raise RuntimeError("non-finite semantic loss")
+                    loss.backward()
+                    torch.nn.utils.clip_grad_norm_(candidate.parameters(),self.config.max_grad_norm)
+                    optimizer.step()
+                    if not all(torch.isfinite(parameter).all() for parameter in candidate.parameters()):
+                        raise RuntimeError("non-finite semantic parameters")
+                    total_loss += float(loss.detach()) * len(indices)
+                epoch_loss=total_loss/len(rows)
+                history.append(epoch_loss)
+                if best_loss-epoch_loss>self.config.min_delta:
+                    best_loss=epoch_loss; best_state=copy.deepcopy(candidate.state_dict()); stale_epochs=0
+                else:
+                    stale_epochs += 1
+                if self.config.early_stopping_patience and stale_epochs>=self.config.early_stopping_patience:
+                    break
+            if best_state is not None:
+                candidate.load_state_dict(best_state,strict=True)
+        candidate.eval()
+        self.model=candidate
+        self.is_trained=True
+        self.last_training_report={
+            "training_pairs":len(rows),"epochs_completed":len(history),
+            "batch_size":self.config.batch_size,"best_loss":best_loss,
+            "early_stopped":len(history)<self.config.epochs,
+        }
+        return history
     def encode_many(self, texts: Sequence[str]) -> torch.Tensor:
         """Encode a batch in one forward pass; output rows are L2-normalized."""
         if not texts:
@@ -209,15 +252,27 @@ class SemanticMemoryEncoder:
             if truth: scores.append(len({i for i,_ in self.rank(query,candidates,limit=k)}&truth)/len(truth))
         if not scores: raise ValueError("at least one query needs a relevant candidate")
         return sum(scores)/len(scores)
+    @staticmethod
+    def _state_digest(state_dict)->str:
+        digest=hashlib.sha256()
+        for name,tensor in sorted(state_dict.items()):
+            digest.update(name.encode("utf-8"))
+            digest.update(bytes(tensor.detach().cpu().contiguous().view(torch.uint8).tolist()))
+        return digest.hexdigest()
+
     def save(self,path:str|Path)->None:
         target=Path(path); target.parent.mkdir(parents=True,exist_ok=True)
-        payload={"format_version":self.FORMAT_VERSION,"config":self.config.__dict__,"state_dict":self.model.state_dict(),"is_trained":self.is_trained}
+        state={name:tensor.detach().cpu().clone() for name,tensor in self.model.state_dict().items()}
+        payload={"format_version":self.FORMAT_VERSION,"config":self.config.__dict__,"state_dict":state,"state_sha256":self._state_digest(state),"is_trained":self.is_trained,"training_report":self.last_training_report}
         fd,tmp=tempfile.mkstemp(prefix=target.name+".",suffix=".tmp",dir=target.parent); os.close(fd)
         try:
             torch.save(payload,tmp); check=torch.load(tmp,map_location="cpu",weights_only=True)
             probe=_Encoder(self.config.input_dim,self.config.embedding_dim)
             if check.get("format_version")!=self.FORMAT_VERSION or check.get("config")!=self.config.__dict__: raise ValueError("semantic checkpoint verification failed")
-            probe.load_state_dict(check["state_dict"],strict=True); os.replace(tmp,target)
+            if check.get("state_sha256")!=self._state_digest(check["state_dict"]): raise ValueError("semantic checkpoint state checksum mismatch")
+            probe.load_state_dict(check["state_dict"],strict=True)
+            if not all(torch.isfinite(parameter).all() for parameter in probe.parameters()): raise ValueError("semantic checkpoint contains non-finite parameters")
+            os.replace(tmp,target)
         finally:
             if os.path.exists(tmp): os.unlink(tmp)
     @classmethod
@@ -225,6 +280,11 @@ class SemanticMemoryEncoder:
         data=torch.load(path,map_location="cpu",weights_only=True)
         if not isinstance(data,dict) or data.get("format_version")!=cls.FORMAT_VERSION: raise ValueError("unsupported semantic checkpoint")
         if not isinstance(data.get("is_trained"), bool): raise ValueError("semantic checkpoint trained-state flag is invalid")
-        instance=cls(SemanticTrainingConfig(**data["config"])); instance.model.load_state_dict(data["state_dict"],strict=True); instance.model.eval(); instance.is_trained = data["is_trained"]; return instance
+        if data.get("state_sha256")!=cls._state_digest(data.get("state_dict",{})): raise ValueError("semantic checkpoint state checksum mismatch")
+        instance=cls(SemanticTrainingConfig(**data["config"]))
+        instance.model.load_state_dict(data["state_dict"],strict=True)
+        if not all(torch.isfinite(parameter).all() for parameter in instance.model.parameters()): raise ValueError("semantic checkpoint contains non-finite parameters")
+        instance.model.eval(); instance.is_trained=data["is_trained"]; instance.last_training_report=data.get("training_report")
+        return instance
 
 __all__=["SemanticPair","SemanticTrainingConfig","SemanticMemoryEncoder"]
