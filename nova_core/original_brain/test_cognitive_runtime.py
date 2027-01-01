@@ -8,6 +8,8 @@ from .intent import Intent, classify_intent
 from .planner import create_plan
 from .runtime import CognitiveRuntime
 from .memory import MemoryStore
+from .semantic_memory import SemanticMemoryEncoder, SemanticPair, SemanticTrainingConfig
+from .semantic_index import SemanticMemoryIndex
 
 
 class ContextAssemblyTests(unittest.TestCase):
@@ -182,6 +184,50 @@ class CognitiveRuntimeTests(unittest.TestCase):
                              "knowledge")
             self.assertTrue(result.reasoning.reasoning_steps)
 
+    def _semantic_encoder(self):
+        pairs = [
+            SemanticPair("solar photovoltaic panels", "sunlight converted into electricity", True, True, "reviewed"),
+            SemanticPair("renewable energy farm", "photovoltaic power generation", True, True, "reviewed"),
+            SemanticPair("classical piano composition", "orchestral music performance", True, True, "reviewed"),
+            SemanticPair("solar photovoltaic panels", "classical piano composition", False, True, "reviewed"),
+        ]
+        encoder = SemanticMemoryEncoder(SemanticTrainingConfig(input_dim=256, embedding_dim=32, epochs=6, learning_rate=.02))
+        encoder.fit(pairs)
+        return encoder
+
+    def test_runtime_can_use_opt_in_semantic_memory_retrieval(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = MemoryStore(Path(directory) / "memories.sqlite3")
+            saved = store.add("Photovoltaic power generation from sunlight.", importance=5)
+            store.add("Classical piano and orchestral music.")
+            result = CognitiveRuntime(memory_store=store, memory_retrieval_mode="semantic", semantic_encoder=self._semantic_encoder()).process("solar photovoltaic")
+            self.assertEqual(result.retrieved_memories[0].memory.memory_id, saved.memory_id)
+            self.assertTrue(any(item.evidence.evidence_type == "memory" for item in result.reasoning.evidence))
+
+    def test_runtime_can_use_hybrid_memory_retrieval(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = MemoryStore(Path(directory) / "memories.sqlite3")
+            saved = store.add("Photovoltaic power generation from sunlight.", importance=5)
+            store.add("Classical piano and orchestral music.")
+            result = CognitiveRuntime(memory_store=store, memory_retrieval_mode="hybrid", semantic_encoder=self._semantic_encoder()).process("solar photovoltaic")
+            self.assertEqual(result.retrieved_memories[0].memory.memory_id, saved.memory_id)
+            self.assertIn("semantic:encoder", result.retrieved_memories[0].matched_terms)
+
+    def test_runtime_can_use_prebuilt_semantic_index(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = MemoryStore(Path(directory) / "memories.sqlite3")
+            saved = store.add("Photovoltaic power generation from sunlight.", importance=5)
+            encoder = self._semantic_encoder()
+            index = SemanticMemoryIndex.build(store, encoder)
+            result = CognitiveRuntime(memory_store=store, memory_retrieval_mode="semantic", semantic_encoder=encoder, semantic_index=index).process("solar photovoltaic")
+            self.assertEqual(result.retrieved_memories[0].memory.memory_id, saved.memory_id)
+            self.assertIn("semantic:index", result.retrieved_memories[0].matched_terms)
+
+    def test_runtime_requires_trained_encoder_for_semantic_modes(self):
+        with self.assertRaisesRegex(ValueError, "trained semantic encoder"):
+            CognitiveRuntime(memory_retrieval_mode="semantic")
+        with self.assertRaisesRegex(ValueError, "must be trained"):
+            CognitiveRuntime(memory_retrieval_mode="semantic", semantic_encoder=SemanticMemoryEncoder())
     def test_runtime_without_store_stays_isolated(self):
         result = CognitiveRuntime().process("What is NOVA?")
         self.assertEqual(result.retrieved_memories, ())
