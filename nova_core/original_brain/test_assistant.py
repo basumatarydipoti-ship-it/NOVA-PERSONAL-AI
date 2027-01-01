@@ -34,6 +34,8 @@ class CognitiveAssistantTests(unittest.TestCase):
         self.assertIn("NOVA targets Hindi and English.", generator.prompt)
         self.assertIn("[PROPOSED PLAN]", generator.prompt)
         self.assertEqual(generator.options["max_new_tokens"], 12)
+        self.assertEqual(result.reflection.status, "insufficient")
+        self.assertIn("Hello", result.reflection.unsupported_terms)
 
     def test_current_request_is_last_context_item_before_response(self):
         result = CognitiveRuntime().process(
@@ -77,6 +79,13 @@ class CognitiveAssistantTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             CognitiveAssistant(EmptyGenerator()).respond("Hello")
+
+    def test_reflection_is_returned_without_rewriting_the_draft(self):
+        generator = FakeGenerator()
+        result = CognitiveAssistant(generator).respond("Tell me a story")
+        self.assertEqual(result.response, "Hello from the test model")
+        self.assertEqual(result.reflection.status, "insufficient")
+        self.assertTrue(result.reflection.recommendation)
 
 
 if __name__ == "__main__":
