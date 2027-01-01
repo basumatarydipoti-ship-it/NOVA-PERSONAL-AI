@@ -168,4 +168,61 @@ class SemanticMemoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"checksum"):
                 SemanticMemoryEncoder.load(path)
 
+
+    def test_validation_metrics_guide_best_checkpoint_and_report(self):
+        train=[
+            SemanticPair("solar energy panels","photovoltaic power conversion",True,True,"train"),
+            SemanticPair("wind turbine farm","wind electricity generation",True,True,"train"),
+            SemanticPair("piano sonata","classical keyboard music",False,True,"train"),
+            SemanticPair("ocean tide","moon gravity cycles",False,True,"train"),
+        ]
+        validation=[
+            SemanticPair("sunlight electricity","solar photovoltaic generation",True,True,"validation"),
+            SemanticPair("orchestra symphony","classical music performance",False,True,"validation"),
+        ]
+        config=SemanticTrainingConfig(input_dim=128,embedding_dim=16,epochs=5,batch_size=2,validation_patience=2)
+        encoder=SemanticMemoryEncoder(config)
+        losses=encoder.fit(train,validation_pairs=validation)
+        report=encoder.last_training_report
+        self.assertEqual(len(losses),len(report["validation_losses"]))
+        self.assertEqual(report["validation_pairs"],2)
+        self.assertEqual(report["selection_metric"],"validation_loss")
+        self.assertEqual(report["positive_pairs"],2)
+        self.assertEqual(report["negative_pairs"],2)
+
+    def test_validation_text_overlap_is_rejected(self):
+        train=[
+            SemanticPair("solar energy panels","photovoltaic power conversion",True,True,"train"),
+            SemanticPair("wind turbine farm","wind electricity generation",False,True,"train"),
+        ]
+        validation=[
+            SemanticPair("solar energy panels","solar electricity production",True,True,"validation"),
+            SemanticPair("ocean tide","moon gravity cycles",False,True,"validation"),
+        ]
+        with self.assertRaisesRegex(ValueError,"overlap"):
+            SemanticMemoryEncoder(self.config).fit(train,validation_pairs=validation)
+
+    def test_validation_requires_approved_balanced_records(self):
+        train=self.pairs[:]
+        with self.assertRaisesRegex(ValueError,"approved"):
+            SemanticMemoryEncoder(self.config).fit(train,validation_pairs=[SemanticPair("solar","light",True,False,"pending")])
+
+    def test_class_balanced_batch_loss_handles_unequal_labels(self):
+        rows=[
+            SemanticPair("solar photovoltaic","solar electricity",True,True,"reviewed"),
+            SemanticPair("wind power","wind electricity",True,True,"reviewed"),
+            SemanticPair("hydro power","water electricity",True,True,"reviewed"),
+            SemanticPair("piano music","orchestral performance",False,True,"reviewed"),
+        ]
+        encoder=SemanticMemoryEncoder(SemanticTrainingConfig(input_dim=128,embedding_dim=16,epochs=4,batch_size=4))
+        losses=encoder.fit(rows)
+        self.assertEqual(len(losses),4)
+        self.assertTrue(all(torch.isfinite(torch.tensor(loss)) for loss in losses))
+
+    def test_validation_patience_must_be_non_negative_integer(self):
+        for value in (-1, True, 1.5):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    SemanticTrainingConfig(validation_patience=value)
+
 if __name__=="__main__": unittest.main()
