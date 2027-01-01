@@ -72,6 +72,18 @@ class CandidateValidationTests(unittest.TestCase):
         self.assertTrue(result.passed)
         self.assertEqual(result.results[2].outcome, "regressed")
 
+    def test_validation_can_be_repeated_without_duplicate_tracker_writes(self):
+        pairs = {name: self.pair(name) for name in self.checkpoints}
+        first = validate_candidate_across_benchmarks(self.tracker, pairs)
+        second = validate_candidate_across_benchmarks(self.tracker, pairs)
+        self.assertEqual(first, second)
+        self.assertEqual(len(self.tracker.comparisons()), 0)
+
+    def test_non_finite_regression_tolerance_is_rejected(self):
+        pairs = {name: self.pair(name) for name in self.checkpoints}
+        with self.assertRaises(ValueError):
+            validate_candidate_across_benchmarks(self.tracker, pairs, max_regression=float("nan"))
+
     def test_tracker_rejects_different_dataset_within_pair(self):
         first = self.pair("language")
         baseline, candidate = self.checkpoints["conversation"]
