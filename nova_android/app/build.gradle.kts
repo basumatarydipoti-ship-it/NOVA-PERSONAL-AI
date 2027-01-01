@@ -14,8 +14,8 @@ android {
         applicationId = "com.nova.nativepreview"
         minSdk = 26
         targetSdk = 35
-        versionCode = 21
-        versionName = "1.1.1-native"
+        versionCode = 22
+        versionName = "1.1.2-native"
     }
 
     if (!novaKeystorePath.isNullOrBlank()) {
