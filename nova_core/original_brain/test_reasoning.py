@@ -1,0 +1,54 @@
+"""Tests for transparent evidence analysis."""
+import unittest
+
+from .reasoning import ReasoningEngine, ReasoningEvidence
+
+
+class ReasoningEngineTests(unittest.TestCase):
+    def setUp(self):
+        self.engine = ReasoningEngine()
+
+    def test_ranks_relevant_evidence_and_preserves_source(self):
+        evidence = [
+            ReasoningEvidence(
+                "NOVA supports Hindi and English", "approved knowledge", 0.95,
+                "NOVA", "supports languages", "Hindi and English",
+            ),
+            ReasoningEvidence("A bicycle has two wheels", "unrelated source"),
+        ]
+        result = self.engine.analyze("Which languages does NOVA support?", evidence)
+        self.assertEqual(result.status, "supported")
+        self.assertEqual(len(result.evidence), 1)
+        self.assertEqual(result.evidence[0].evidence.source, "approved knowledge")
+
+    def test_flags_conflicting_structured_values(self):
+        evidence = [
+            ReasoningEvidence("NOVA language Hindi", "source A", 0.8, "NOVA", "language", "Hindi"),
+            ReasoningEvidence("NOVA language English", "source B", 0.7, "NOVA", "language", "English"),
+        ]
+        result = self.engine.analyze("What language does NOVA use?", evidence)
+        self.assertEqual(result.status, "conflicting")
+        self.assertEqual(len(result.conflicts), 1)
+
+    def test_insufficient_evidence_is_explicit(self):
+        result = self.engine.analyze("What is NOVA's current server region?", [])
+        self.assertEqual(result.status, "insufficient")
+        self.assertIn("source", result.suggested_next_step)
+
+    def test_irrelevant_evidence_is_not_used(self):
+        evidence = [ReasoningEvidence("A bicycle has two wheels", "general reference")]
+        result = self.engine.analyze("What is NOVA's server region?", evidence)
+        self.assertEqual(result.status, "insufficient")
+        self.assertEqual(result.evidence, ())
+
+    def test_invalid_evidence_and_question_are_rejected(self):
+        with self.assertRaises(ValueError):
+            self.engine.analyze("!!!", [])
+        with self.assertRaises(ValueError):
+            ReasoningEvidence("fact", "source", 1.5)
+        with self.assertRaises(TypeError):
+            self.engine.analyze("NOVA server", ["raw string"])
+
+
+if __name__ == "__main__":
+    unittest.main()
