@@ -924,10 +924,22 @@ def generate_speech(request: SpeechRequest):
         method="POST",
     )
 
+    # Measure provider response separately from audio delivery. This lets us
+    # distinguish slow response headers (provider/network) from slow streaming.
+    fish_request_started = time.perf_counter()
     try:
         result = urllib.request.urlopen(
             api_request,
             timeout=60,
+        )
+        fish_headers_ms = round(
+            (time.perf_counter() - fish_request_started) * 1000
+        )
+        print(
+            "NOVA FISH TTS: response_headers_ms=",
+            fish_headers_ms,
+            "status=",
+            getattr(result, "status", "unknown"),
         )
 
     except urllib.error.HTTPError as exc:
@@ -942,7 +954,15 @@ def generate_speech(request: SpeechRequest):
         )
 
     except Exception as exc:
-        print("FISH AUDIO ERROR:", repr(exc))
+        elapsed_ms = round(
+            (time.perf_counter() - fish_request_started) * 1000
+        )
+        print(
+            "NOVA FISH TTS ERROR: header_wait_ms=",
+            elapsed_ms,
+            "error=",
+            repr(exc),
+        )
 
         raise HTTPException(
             status_code=502,
@@ -950,14 +970,32 @@ def generate_speech(request: SpeechRequest):
         )
 
     def stream_audio():
+        first_audio_logged = False
         try:
             while True:
-                chunk = result.read(4096)
+                # read1() yields bytes as soon as the underlying socket has
+                # them instead of waiting to fill a 4096-byte read buffer.
+                read_available = getattr(result, "read1", result.read)
+                chunk = read_available(4096)
 
                 if not chunk:
                     break
 
+                if not first_audio_logged:
+                    first_audio_ms = round(
+                        (time.perf_counter() - fish_request_started) * 1000
+                    )
+                    print(
+                        "NOVA FISH TTS: first_audio_ms=",
+                        first_audio_ms,
+                    )
+                    first_audio_logged = True
+
                 yield chunk
+
+        except Exception as exc:
+            print("NOVA FISH TTS STREAM ERROR:", repr(exc))
+            raise
 
         finally:
             result.close()
