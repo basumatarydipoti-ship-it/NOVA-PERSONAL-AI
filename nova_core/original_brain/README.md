@@ -692,3 +692,41 @@ This is an experimental component and is not connected to the live cognitive
 runtime yet. It must first be trained on diverse reviewed Hindi and English
 pairs and evaluated on held-out retrieval benchmarks. Existing BM25 and
 explicit-link retrieval remain the transparent fallback.
+
+
+### Semantic retrieval and dataset preparation
+
+The experimental encoder can batch-encode texts, score aligned text pairs,
+rank candidates, and report Recall@k, Precision@k, MRR and nDCG@k. Ranking
+requires a trained encoder; a randomly initialized projection is never treated
+as a valid semantic retriever.
+
+`MemoryStore.retrieve_semantic` can rank active memories using an explicitly
+trained encoder. `retrieve_hybrid` blends BM25 and semantic scores and marks
+semantic evidence as `semantic:encoder` in match provenance. Both are opt-in;
+the cognitive runtime continues using its existing retrieval until a reviewed
+benchmark justifies a deliberate integration.
+
+`semantic_dataset.py` validates approved pair records, rejects conflicting
+duplicate labels, removes duplicate unordered pairs, and splits by connected
+text components so the same normalized text cannot leak across training and
+evaluation. Both splits must contain positive and negative labels. JSONL
+load/save preserves explicit approval and provenance; no missing label or
+approval is inferred. Dataset summaries include a stable SHA-256 fingerprint.
+
+Example:
+
+```python
+from nova_core.original_brain.semantic_dataset import (
+    build_semantic_dataset, load_semantic_pairs,
+)
+
+pairs = load_semantic_pairs("data/reviewed-semantic-pairs.jsonl")
+dataset = build_semantic_dataset(pairs, evaluation_fraction=0.2, seed=17)
+print(dataset.summary())
+```
+
+The split can fail when the dataset has too few independent text components or
+does not contain both labels in each partition. This is intentional: do not
+weaken the held-out test just to make a small dataset train. Add more
+independently reviewed examples instead.
