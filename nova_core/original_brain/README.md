@@ -550,3 +550,15 @@ for result in results:
 ```
 
 The adapter does not crawl, scrape, fetch content, approve licences, export a dataset or start training. Search is an operator-invoked research step only.
+
+
+### Operator CLI: read-only OERSI discovery
+
+Search the OERSI metadata index directly from the research CLI:
+
+```bash
+python -m nova_core.original_brain.cli discover --query "algebra" --language en --limit 10
+python -m nova_core.original_brain.cli discover --query "गणित" --language hi --limit 10
+```
+
+The command prints resource metadata as JSON. It does not fetch resource content, approve sources or licences, add records to curation, export training data, train a model, or promote a checkpoint. Review each result and its exact licence manually before any separate acquisition or curation step.
