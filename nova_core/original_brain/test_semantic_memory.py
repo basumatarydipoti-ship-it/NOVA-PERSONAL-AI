@@ -67,6 +67,24 @@ class SemanticMemoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             e.evaluate_ranking(["solar"],["photovoltaic"],[{0}],k=True)
 
+    def test_pair_classification_metrics_and_threshold_calibration(self):
+        e=SemanticMemoryEncoder(self.config); e.fit(self.pairs)
+        metrics=e.evaluate_pairs(self.pairs,threshold=0.0)
+        self.assertEqual(metrics["count"],len(self.pairs))
+        self.assertTrue(0.0 <= metrics["accuracy"] <= 1.0)
+        calibrated=e.calibrate_threshold(self.pairs)
+        self.assertGreaterEqual(calibrated["f1"],metrics["f1"])
+        self.assertTrue(-1.0 <= calibrated["threshold"] <= 1.0)
+
+    def test_pair_evaluation_requires_trained_encoder_and_approved_labels(self):
+        e=SemanticMemoryEncoder(self.config)
+        with self.assertRaisesRegex(ValueError,"trained"):
+            e.evaluate_pairs(self.pairs)
+        e.fit(self.pairs)
+        pending=SemanticPair("solar","photovoltaic",True,False,"pending")
+        with self.assertRaisesRegex(ValueError,"unapproved"):
+            e.evaluate_pairs([pending])
+
     def test_checkpoint_round_trip(self):
         e=SemanticMemoryEncoder(self.config); e.fit(self.pairs)
         with tempfile.TemporaryDirectory() as d:
