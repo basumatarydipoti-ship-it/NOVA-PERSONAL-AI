@@ -29,6 +29,25 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertEqual(matches[0].memory.memory_id, relevant.memory_id)
         self.assertIn("solar", matches[0].matched_terms)
 
+    def test_bm25_downweights_common_terms_and_ranks_rare_match(self):
+        common = self.store.add(
+            "NOVA memory architecture and model training notes.", importance=5
+        )
+        rare = self.store.add(
+            "NOVA tokenizer byte pair encoding vocabulary experiment.", importance=3
+        )
+        matches = self.store.retrieve("NOVA tokenizer vocabulary")
+        self.assertEqual(matches[0].memory.memory_id, rare.memory_id)
+        self.assertIn("tokenizer", matches[0].matched_terms)
+        self.assertNotIn(common.memory_id, [item.memory.memory_id for item in matches[:1]])
+
+    def test_bm25_retrieval_handles_unicode_hindi_terms(self):
+        saved = self.store.add("NOVA हिंदी और English भाषा अभ्यास.", importance=5)
+        matches = self.store.retrieve("हिंदी भाषा")
+        self.assertTrue(matches)
+        self.assertEqual(matches[0].memory.memory_id, saved.memory_id)
+        self.assertIn("हिंदी", matches[0].matched_terms)
+
     def test_correction_updates_content_and_tags(self):
         saved = self.store.add("NOVA supports English only.", tags=["language"])
         corrected = self.store.correct(
