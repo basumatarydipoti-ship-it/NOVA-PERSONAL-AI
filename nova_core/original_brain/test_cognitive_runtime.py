@@ -224,6 +224,8 @@ class CognitiveRuntimeTests(unittest.TestCase):
             self.assertIn("semantic:index", result.retrieved_memories[0].matched_terms)
 
     def test_runtime_requires_trained_encoder_for_semantic_modes(self):
+        with self.assertRaisesRegex(ValueError, "memory_store"):
+            CognitiveRuntime(memory_retrieval_mode="semantic", semantic_encoder=self._semantic_encoder())
         with self.assertRaisesRegex(ValueError, "trained semantic encoder"):
             CognitiveRuntime(memory_retrieval_mode="semantic")
         with self.assertRaisesRegex(ValueError, "must be trained"):
