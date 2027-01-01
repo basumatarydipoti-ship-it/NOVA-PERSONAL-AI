@@ -7,6 +7,9 @@ components have been implemented, tested, and deliberately integrated.
 from .assistant import AssistantResponse, CognitiveAssistant, format_cognitive_prompt
 from .benchmark import load_benchmark, run_benchmark
 from .config import BrainConfig
+from .curriculum_advisor import CurriculumRecommendation, recommend_curriculum_focus
+from .curriculum_plan import CurriculumStageProposal, CurriculumTrainingPlan, build_curriculum_training_plan
+from .performance import PerformanceEvaluator, PerformanceObservation, PerformanceReport
 from .context import AssembledContext, ContextMessage, assemble_context
 from .experience import Experience, ExperienceKind
 from .identity import founder_record, preferred_form_of_address
@@ -24,6 +27,14 @@ from .runtime import CognitiveResult, CognitiveRuntime
 
 __all__ = [
     "BrainConfig",
+    "CurriculumRecommendation",
+    "recommend_curriculum_focus",
+    "CurriculumStageProposal",
+    "CurriculumTrainingPlan",
+    "build_curriculum_training_plan",
+    "PerformanceEvaluator",
+    "PerformanceObservation",
+    "PerformanceReport",
     "AssistantResponse",
     "CognitiveAssistant",
     "format_cognitive_prompt",
