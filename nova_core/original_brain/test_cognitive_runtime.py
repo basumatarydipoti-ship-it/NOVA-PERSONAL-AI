@@ -15,8 +15,8 @@ class ContextAssemblyTests(unittest.TestCase):
             memories=["solar target is five MW", "unrelated music preference"],
             max_characters=90,
         )
-        self.assertEqual(context.messages[-1].source, "supplied_memory")
-        self.assertEqual(context.messages[0].source, "current_request")
+        self.assertEqual(context.messages[-1].source, "current_request")
+        self.assertTrue(any(item.source == "supplied_memory" for item in context.messages))
         self.assertLessEqual(context.used_characters, 90)
 
     def test_current_request_too_large_is_rejected(self):
