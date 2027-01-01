@@ -57,6 +57,16 @@ class SemanticMemoryTests(unittest.TestCase):
         with self.assertRaises(ValueError): e.encode_many(["solar"," "])
         with self.assertRaises(ValueError): e.evaluate_ranking(["solar"],["panel"],[set()],k=1)
 
+    def test_precision_at_k_uses_available_candidate_count(self):
+        e=SemanticMemoryEncoder(self.config); e.fit(self.pairs)
+        metrics=e.evaluate_ranking(["solar photovoltaic"],["photovoltaic power"],[{0}],k=5)
+        self.assertEqual(metrics["precision_at_k"],1.0)
+
+    def test_ranking_rejects_boolean_k(self):
+        e=SemanticMemoryEncoder(self.config); e.fit(self.pairs)
+        with self.assertRaises(ValueError):
+            e.evaluate_ranking(["solar"],["photovoltaic"],[{0}],k=True)
+
     def test_checkpoint_round_trip(self):
         e=SemanticMemoryEncoder(self.config); e.fit(self.pairs)
         with tempfile.TemporaryDirectory() as d:
