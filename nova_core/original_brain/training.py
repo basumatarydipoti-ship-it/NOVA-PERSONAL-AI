@@ -76,11 +76,16 @@ def train_model(
     )
     epoch_losses: list[float] = []
     total_steps = 0
+    total_supervised_tokens = 0
     model.train()
     for _ in range(cfg.epochs):
-        batch_losses: list[float] = []
+        epoch_loss_sum = 0.0
+        epoch_token_count = 0
         for inputs, targets in loader:
             inputs, targets = inputs.to(device), targets.to(device)
+            supervised_tokens = int((targets != -100).sum().item())
+            if supervised_tokens == 0:
+                continue
             optimizer.zero_grad(set_to_none=True)
             _, loss = model(inputs, targets)
             if loss is None or not torch.isfinite(loss):
@@ -90,9 +95,13 @@ def train_model(
             if not torch.isfinite(grad_norm):
                 raise RuntimeError("training produced non-finite gradients")
             optimizer.step()
-            batch_losses.append(float(loss.detach().cpu()))
+            epoch_loss_sum += float(loss.detach().cpu()) * supervised_tokens
+            epoch_token_count += supervised_tokens
+            total_supervised_tokens += supervised_tokens
             total_steps += 1
-        epoch_losses.append(sum(batch_losses) / len(batch_losses))
+        if epoch_token_count == 0:
+            raise RuntimeError("training epoch contained no supervised target tokens")
+        epoch_losses.append(epoch_loss_sum / epoch_token_count)
 
     destination = Path(checkpoint_path)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -105,6 +114,8 @@ def train_model(
         "epoch_losses": epoch_losses,
         "seed": cfg.seed,
         "examples": len(dataset),
+        "supervised_tokens": total_supervised_tokens,
+        "parameters": sum(parameter.numel() for parameter in model.parameters()),
         "device": str(device),
         "optimizer": "AdamW",
         "learning_rate": cfg.learning_rate,
