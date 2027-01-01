@@ -25,11 +25,11 @@ address him as Master and should not use DIPOTI as a greeting.
 
 - identity.py: founder provenance and required form of address.
 - tokenizer.py: byte-level tokenizer with BOS/EOS tokens; initial language scope is Hindi and English.
-- model.py: compact causal Transformer with next-token prediction and generation.
+- model.py: compact causal Transformer with next-token prediction and controllable generation (temperature, top-k, top-p, repetition penalty and EOS stopping).
 - dataset.py: JSONL loader and fixed-length token windows with an approval gate.
 - training.py: deterministic offline training loop and atomic checkpoint saving.
 - evaluation.py: held-out next-token loss and perplexity for saved checkpoints.
-- test_neural_foundation.py: identity, tokenizer, dataset-gate, causal-attention, training and checkpoint-evaluation tests.
+- test_neural_foundation.py: identity, tokenizer, dataset-gate, causal-attention, generation-control, training and checkpoint-evaluation tests.
 
 Install the optional research dependency in a separate development environment:
 
