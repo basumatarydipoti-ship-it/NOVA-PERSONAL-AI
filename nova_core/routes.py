@@ -319,6 +319,16 @@ class GoogleOAuthState(Base):
         nullable=False,
     )
 
+class RuntimeState(Base):
+    __tablename__ = "nova_runtime_state"
+
+    owner_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    session_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    last_event: Mapped[str] = mapped_column(String(40), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
 
 # ==========================================
 # DATABASE INITIALIZATION
@@ -518,6 +528,10 @@ class ScreenTapProposalRequest(BaseModel):
 class ChatRequest(BaseModel):
     message: str
     conversation_id: str = "legacy"
+
+class RuntimeEventRequest(BaseModel):
+    event: str
+    session_id: str
     
 class LiveCallRequest(BaseModel):
     message: str
@@ -5526,12 +5540,73 @@ def agent_google_drive_list_folder(
 # ==========================================
 
 @router.post(
+    "/runtime/event",
+    dependencies=[Depends(verify_session)],
+)
+def report_runtime_event(
+    request: RuntimeEventRequest,
+    owner_id: str = Depends(verify_session),
+    db: Session = Depends(get_database),
+):
+    event = request.event.strip().lower()
+    session_id = request.session_id.strip()
+    allowed_events = {"session_start", "foreground", "background", "sign_out"}
+    if event not in allowed_events:
+        raise HTTPException(status_code=400, detail="Unsupported runtime event.")
+    if not session_id or len(session_id) > 100:
+        raise HTTPException(status_code=400, detail="Invalid runtime session ID.")
+
+    try:
+        state = db.get(RuntimeState, owner_id)
+        previous_event = state.last_event if state else None
+        previous_session_id = state.session_id if state else None
+        inferred_restart = bool(
+            event in {"session_start", "foreground"}
+            and state is not None
+            and previous_session_id != session_id
+            and previous_event in {"foreground", "session_start"}
+        )
+        if state is None:
+            state = RuntimeState(
+                owner_id=owner_id,
+                session_id=session_id,
+                last_event=event,
+                last_seen_at=datetime.now(timezone.utc),
+            )
+            db.add(state)
+        else:
+            state.session_id = session_id
+            state.last_event = event
+            state.last_seen_at = datetime.now(timezone.utc)
+        db.commit()
+        return {
+            "accepted": True,
+            "event": event,
+            "session_id": session_id,
+            "previous_event": previous_event,
+            "inferred_unexpected_termination": inferred_restart,
+            "inference_limit": (
+                "An unexpected termination is inferred only when a new process "
+                "session follows a last recorded foreground state; it is not "
+                "direct observation of Android killing the process."
+            ),
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        db.rollback()
+        print("NOVA RUNTIME EVENT ERROR:", repr(exc))
+        raise HTTPException(status_code=503, detail="Could not save runtime state.")
+
+
+@router.post(
     "/chat",
     dependencies=[Depends(verify_session)],
 )
 def chat(
     request: ChatRequest,
     background_tasks: BackgroundTasks,
+    owner_id: str = Depends(verify_session),
     db: Session = Depends(get_database),
 ):
     message = request.message.strip()
@@ -5696,10 +5771,27 @@ def chat(
             detail="NOVA could not access her memory database.",
         )
 
+    runtime_state = db.get(RuntimeState, owner_id)
+    runtime_context = (
+        {
+            "last_event": runtime_state.last_event,
+            "last_seen_at": runtime_state.last_seen_at.isoformat(),
+            "session_id_matches_current_process": True,
+        }
+        if runtime_state else {"status": "no_runtime_event_recorded"}
+    )
+
     system_instruction = (
         NOVA_PERSONALITY
         + "\n\n"
-        + "DATABASE MEMORY INSTRUCTIONS:\n"
+        + "ANDROID RUNTIME STATE (backend-recorded app lifecycle signals):\\n"
+        + json.dumps(runtime_context, ensure_ascii=False)
+        + "\\nTreat these as app lifecycle signals, not consciousness or proof "
+        + "of process death. A missing background event followed by a new "
+        + "session can suggest an abrupt process stop, but cannot prove why "
+        + "the process ended. Never claim to observe an event that was not "
+        + "reported.\\n"
+        + "DATABASE MEMORY INSTRUCTIONS:\\n"
         + "The following memories were retrieved directly "
         + "from NOVA's permanent PostgreSQL database.\n"
         + "They are available even when a new conversation starts.\n"
