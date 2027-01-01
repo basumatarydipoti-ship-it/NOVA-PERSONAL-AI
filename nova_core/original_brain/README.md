@@ -73,6 +73,13 @@ Run the package tests with:
 python -m unittest nova_core.original_brain.test_neural_foundation -v
 ```
 
+Use the CLI for the same explicit workflow:
+
+```bash
+python -m nova_core.original_brain.cli train --data path/to/approved-training.jsonl --checkpoint nova_core/original_brain/checkpoints/nova-small.pt
+python -m nova_core.original_brain.cli evaluate --data path/to/held-out-evaluation.jsonl --checkpoint nova_core/original_brain/checkpoints/nova-small.pt
+```
+
 ## Important limitations
 
 This is an untrained starter model, not yet a useful conversational assistant. A byte tokenizer is inefficient, and a small randomly initialized Transformer will produce poor text until it has a sufficiently large, carefully curated dataset and substantial training. Synthetic smoke-test examples only prove that the training code runs; they do not create useful intelligence. No production model has been trained or deployed by adding these files.
