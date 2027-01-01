@@ -30,7 +30,7 @@ class LearningMatch:
     matched_terms: tuple[str, ...]
 
 
-_WORDS = re.compile(r"[\\w]+", re.UNICODE)
+_WORDS = re.compile(r"[\w]+", re.UNICODE)
 _STOP = {"the", "and", "for", "with", "that", "this", "from", "have", "your", "you", "are", "was", "will", "what", "how", "का", "की", "के", "और", "है", "हैं", "में", "से"}
 
 
