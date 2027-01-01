@@ -83,6 +83,61 @@ class SemanticMemoryEncoder:
             if not all(torch.isfinite(p).all() for p in self.model.parameters()): raise RuntimeError("non-finite semantic parameters")
             history.append(float(loss.detach()))
         self.model.eval(); return history
+    def encode_many(self, texts: Sequence[str]) -> torch.Tensor:
+        """Encode a batch in one forward pass; output rows are L2-normalized."""
+        if not texts:
+            return torch.empty((0, self.config.embedding_dim), dtype=torch.float32)
+        if any(not isinstance(text, str) or not text.strip() for text in texts):
+            raise ValueError("all texts must be non-empty strings")
+        features = torch.stack([_features(text, self.config.input_dim) for text in texts])
+        self.model.eval()
+        with torch.no_grad():
+            return self.model(features)
+
+    def score_pairs(self, pairs: Sequence[tuple[str, str]]) -> list[float]:
+        """Return cosine scores for aligned text pairs, preserving input order."""
+        if not pairs:
+            return []
+        if any(not isinstance(pair, (tuple, list)) or len(pair) != 2 for pair in pairs):
+            raise ValueError("each pair must contain exactly two texts")
+        left = self.encode_many([pair[0] for pair in pairs])
+        right = self.encode_many([pair[1] for pair in pairs])
+        return [float(value) for value in F.cosine_similarity(left, right, dim=-1)]
+
+    def evaluate_ranking(
+        self, queries: Sequence[str], candidates: Sequence[str],
+        relevant: Sequence[set[int]], *, k: int = 5,
+    ) -> dict[str, float]:
+        """Compute Recall@k, Precision@k, MRR and nDCG@k on labelled queries."""
+        if not queries or not candidates or len(queries) != len(relevant):
+            raise ValueError("queries, candidates and relevance labels must align")
+        if k < 1 or any(i < 0 or i >= len(candidates) for group in relevant for i in group):
+            raise ValueError("invalid k or relevant candidate index")
+        recalls, precisions, reciprocal_ranks, ndcgs = [], [], [], []
+        import math as _math
+        for query, truth in zip(queries, relevant):
+            if not truth:
+                continue
+            ranked = self.rank(query, candidates, limit=min(k, len(candidates)))
+            indices = [index for index, _ in ranked]
+            hits = len(set(indices) & truth)
+            recalls.append(hits / len(truth))
+            precisions.append(hits / k)
+            first_rank = next((position for position, index in enumerate(indices, 1) if index in truth), None)
+            reciprocal_ranks.append(0.0 if first_rank is None else 1.0 / first_rank)
+            dcg = sum(1.0 / _math.log2(position + 1) for position, index in enumerate(indices, 1) if index in truth)
+            ideal_hits = min(len(truth), k)
+            idcg = sum(1.0 / _math.log2(position + 1) for position in range(1, ideal_hits + 1))
+            ndcgs.append(dcg / idcg if idcg else 0.0)
+        if not recalls:
+            raise ValueError("at least one query needs relevant candidates")
+        return {
+            "recall_at_k": sum(recalls) / len(recalls),
+            "precision_at_k": sum(precisions) / len(precisions),
+            "mrr": sum(reciprocal_ranks) / len(reciprocal_ranks),
+            "ndcg_at_k": sum(ndcgs) / len(ndcgs),
+        }
+
     def rank(self,query:str,candidates:Sequence[str],*,limit:int=5)->list[tuple[int,float]]:
         if limit<1: raise ValueError("limit must be positive")
         q=self.encode(query)
