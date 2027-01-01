@@ -21,6 +21,9 @@ class TrainingConfig:
     batch_size: int = 8
     gradient_accumulation_steps: int = 1
     learning_rate: float = 3e-4
+    lr_schedule: str = "constant"
+    warmup_steps: int = 0
+    min_learning_rate_ratio: float = 0.1
     weight_decay: float = 0.01
     max_grad_norm: float = 1.0
     seed: int = 17
@@ -33,8 +36,35 @@ class TrainingConfig:
             raise ValueError("gradient_accumulation_steps must be positive")
         if self.learning_rate <= 0 or self.weight_decay < 0:
             raise ValueError("learning rate must be positive and weight decay non-negative")
+        if self.lr_schedule not in {"constant", "cosine"}:
+            raise ValueError("lr_schedule must be 'constant' or 'cosine'")
+        if self.warmup_steps < 0:
+            raise ValueError("warmup_steps must be non-negative")
+        if not 0.0 <= self.min_learning_rate_ratio <= 1.0:
+            raise ValueError("min_learning_rate_ratio must be between 0 and 1")
         if self.max_grad_norm <= 0:
             raise ValueError("max_grad_norm must be positive")
+
+
+def learning_rate_multiplier(
+    step: int, total_steps: int, *, schedule: str = "constant",
+    warmup_steps: int = 0, min_ratio: float = 0.1,
+) -> float:
+    """Return the LR multiplier for an optimizer update, indexed from zero."""
+    if step < 0 or total_steps < 1 or warmup_steps < 0:
+        raise ValueError("step and warmup_steps must be non-negative; total_steps must be positive")
+    if schedule not in {"constant", "cosine"}:
+        raise ValueError("unsupported learning-rate schedule")
+    if not 0.0 <= min_ratio <= 1.0:
+        raise ValueError("min_ratio must be between 0 and 1")
+    if schedule == "constant":
+        return 1.0
+    if warmup_steps and step < warmup_steps:
+        return min(1.0, (step + 1) / warmup_steps)
+    decay_steps = max(1, total_steps - warmup_steps)
+    progress = min(1.0, max(0.0, (step - warmup_steps) / decay_steps))
+    cosine = 0.5 * (1.0 + __import__("math").cos(__import__("math").pi * progress))
+    return min_ratio + (1.0 - min_ratio) * cosine
 
 
 def train_model(
@@ -76,6 +106,15 @@ def train_model(
         model.load_state_dict(previous["state_dict"])
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=cfg.learning_rate, weight_decay=cfg.weight_decay
+    )
+    updates_per_epoch = (len(loader) + cfg.gradient_accumulation_steps - 1) // cfg.gradient_accumulation_steps
+    planned_steps = updates_per_epoch * cfg.epochs
+    scheduler = torch.optim.lr_scheduler.LambdaLR(
+        optimizer,
+        lr_lambda=lambda step: learning_rate_multiplier(
+            step, planned_steps, schedule=cfg.lr_schedule,
+            warmup_steps=cfg.warmup_steps, min_ratio=cfg.min_learning_rate_ratio,
+        ),
     )
     epoch_losses: list[float] = []
     total_steps = 0
@@ -124,6 +163,7 @@ def train_model(
             if not torch.isfinite(grad_norm):
                 raise RuntimeError("training produced non-finite gradients")
             optimizer.step()
+            scheduler.step()
             total_steps += 1
 
         if epoch_token_count == 0:
@@ -148,6 +188,11 @@ def train_model(
         "device": str(device),
         "optimizer": "AdamW",
         "learning_rate": cfg.learning_rate,
+        "lr_schedule": cfg.lr_schedule,
+        "warmup_steps": cfg.warmup_steps,
+        "min_learning_rate_ratio": cfg.min_learning_rate_ratio,
+        "final_learning_rate": optimizer.param_groups[0]["lr"],
+        "planned_steps": planned_steps,
         "weight_decay": cfg.weight_decay,
         "tokenizer_format": payload["tokenizer"]["format"],
     }
