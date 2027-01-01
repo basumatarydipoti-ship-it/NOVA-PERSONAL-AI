@@ -14,6 +14,16 @@ class NovaNativeActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { }
 
+    override fun onStart() {
+        super.onStart()
+        NovaApiClient.reportRuntimeEvent("foreground")
+    }
+
+    override fun onStop() {
+        NovaApiClient.reportRuntimeEvent("background")
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(5, 11, 22)
