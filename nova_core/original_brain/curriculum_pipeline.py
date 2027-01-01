@@ -1,7 +1,8 @@
-"""Sequential curriculum training with a fixed held-out evaluation set."""
+"""Sequential curriculum training with per-stage retention gates."""
 from __future__ import annotations
 
 import json
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -23,8 +24,11 @@ def run_curriculum_pipeline(
     training_config: TrainingConfig | None = None,
     tokenizer: ByteTokenizer | BPETokenizer | None = None,
     label: str = "curriculum-candidate",
+    max_regression: float = 0.05,
 ) -> dict:
-    """Train sequentially by stage, evaluate after each stage, then register only the final candidate."""
+    """Train stage-by-stage; revert a stage if earlier-stage held-out loss regresses too far."""
+    if max_regression < 0:
+        raise ValueError("max_regression must be non-negative")
     validation = validate_corpus(corpus_path)
     if validation["errors"]:
         raise ValueError("corpus validation failed: " + "; ".join(validation["errors"]))
@@ -45,23 +49,35 @@ def run_curriculum_pipeline(
     if not train_rows:
         raise ValueError("curriculum has no approved staged training records")
 
+    train_stages = {row["stage"] for row in train_rows}
+    eval_stages = {row.get("stage") for row in eval_rows}
+    missing_eval = sorted(train_stages - eval_stages)
+    if missing_eval:
+        raise ValueError("each trained stage needs its own approved held-out eval records: " + ", ".join(missing_eval))
+
     cfg = training_config or TrainingConfig()
     stages: list[dict] = []
-    previous_checkpoint: Path | None = None
+    accepted_eval: dict[str, dict] = {}
     destination = Path(checkpoint_path)
     destination.parent.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory(prefix="nova-curriculum-") as temporary:
+        temporary_path = Path(temporary)
         for stage_name, description in CURRICULUM_STAGES:
             stage_rows = [row for row in train_rows if row.get("stage") == stage_name]
             if not stage_rows:
                 stages.append({"stage": stage_name, "description": description, "skipped": True})
                 continue
 
-            stage_file = Path(temporary) / f"{stage_name}.jsonl"
+            stage_file = temporary_path / f"{stage_name}-train.jsonl"
             with stage_file.open("w", encoding="utf-8") as stream:
                 for row in stage_rows + eval_rows:
                     stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+            previous_checkpoint = temporary_path / "previous.pt"
+            had_previous = destination.is_file()
+            if had_previous:
+                shutil.copy2(destination, previous_checkpoint)
 
             training = train_model(
                 stage_file,
@@ -69,27 +85,63 @@ def run_curriculum_pipeline(
                 model_config=model_config,
                 training_config=cfg,
                 tokenizer=tokenizer,
-                initial_checkpoint_path=previous_checkpoint,
+                initial_checkpoint_path=previous_checkpoint if had_previous else None,
             )
-            evaluation = evaluate_checkpoint(
-                stage_file, destination, batch_size=cfg.batch_size, device=cfg.device
-            )
+
+            retention: dict[str, dict] = {}
+            regression: list[dict] = []
+            for checked_stage in list(accepted_eval) + [stage_name]:
+                stage_eval = [row for row in eval_rows if row.get("stage") == checked_stage]
+                eval_file = temporary_path / f"{stage_name}-eval-{checked_stage}.jsonl"
+                with eval_file.open("w", encoding="utf-8") as stream:
+                    for row in stage_eval:
+                        stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+                measured = evaluate_checkpoint(
+                    eval_file, destination, batch_size=cfg.batch_size, device=cfg.device
+                )
+                retention[checked_stage] = measured
+                if checked_stage in accepted_eval:
+                    baseline = accepted_eval[checked_stage]["loss"]
+                    if measured["loss"] > baseline * (1.0 + max_regression):
+                        regression.append({
+                            "stage": checked_stage,
+                            "previous_loss": baseline,
+                            "candidate_loss": measured["loss"],
+                            "allowed_regression": max_regression,
+                        })
+
+            if regression:
+                if had_previous:
+                    shutil.copy2(previous_checkpoint, destination)
+                else:
+                    destination.unlink(missing_ok=True)
+                stages.append({
+                    "stage": stage_name,
+                    "description": description,
+                    "train_records": len(stage_rows),
+                    "training": training,
+                    "retention_evaluation": retention,
+                    "accepted": False,
+                    "regressions": regression,
+                    "skipped": False,
+                })
+                break
+
+            accepted_eval = retention
             stages.append({
                 "stage": stage_name,
                 "description": description,
                 "train_records": len(stage_rows),
                 "training": training,
-                "held_out_evaluation": evaluation,
+                "retention_evaluation": retention,
+                "accepted": True,
                 "skipped": False,
             })
-            previous_checkpoint = destination
 
-    if previous_checkpoint is None:
-        raise ValueError("no curriculum stage contained approved training records")
+    if not accepted_eval or not destination.is_file():
+        raise ValueError("no curriculum stage was accepted; no candidate was registered")
 
-    final_evaluation = next(
-        stage["held_out_evaluation"] for stage in reversed(stages) if not stage["skipped"]
-    )
+    final_evaluation = next(reversed(accepted_eval.values()))
     registered = ModelRegistry(registry_path).register(
         destination, evaluation=final_evaluation, label=label
     )
@@ -98,7 +150,8 @@ def run_curriculum_pipeline(
         "stages": stages,
         "registered_model": registered,
         "promoted": False,
-        "note": "Each stage continues the preceding checkpoint. Held-out evaluation records are never used for gradient updates.",
+        "max_regression": max_regression,
+        "note": "Each accepted stage continues the prior checkpoint. Every learned stage is re-evaluated; a stage exceeding the regression threshold is reverted. Evaluation records are never used for gradient updates.",
     }
 
 
