@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -111,6 +112,7 @@ fun NovaNativeHome() {
     val conversations = remember { mutableStateListOf<NovaApiClient.ConversationSummary>() }
     var historyBusy by remember { mutableStateOf(false) }
     var historyStatus by remember { mutableStateOf("Your previous conversations appear here.") }
+    var conversationPendingDelete by remember { mutableStateOf<NovaApiClient.ConversationSummary?>(null) }
     var viewingHistory by rememberSaveable { mutableStateOf(false) }
     var historyTitle by rememberSaveable { mutableStateOf("") }
     var memoryDraft by rememberSaveable { mutableStateOf("") }
@@ -246,6 +248,33 @@ fun NovaNativeHome() {
         }.start()
     }
 
+    fun deleteConversation(item: NovaApiClient.ConversationSummary) {
+        if (historyBusy || !authenticated) return
+        historyBusy = true
+        historyStatus = "Deleting conversation..."
+        Thread {
+            try {
+                NovaApiClient.deleteConversation(item.conversationId)
+                mainHandler.post {
+                    conversations.removeAll { it.conversationId == item.conversationId }
+                    if (conversationId == item.conversationId) {
+                        messages.clear()
+                        conversationId = UUID.randomUUID().toString()
+                        viewingHistory = false
+                        historyTitle = ""
+                    }
+                    historyBusy = false
+                    historyStatus = if (conversations.isEmpty()) "No saved conversations yet." else "Conversation permanently deleted."
+                }
+            } catch (error: Exception) {
+                mainHandler.post {
+                    historyBusy = false
+                    historyStatus = error.message ?: "Could not delete conversation."
+                }
+            }
+        }.start()
+    }
+
     fun openConversation(item: NovaApiClient.ConversationSummary) {
         if (historyBusy) return
         historyBusy = true
@@ -298,6 +327,24 @@ fun NovaNativeHome() {
                 }
             }
         }.start()
+    }
+
+    conversationPendingDelete?.let { item ->
+        AlertDialog(
+            onDismissRequest = { conversationPendingDelete = null },
+            title = { Text("Delete conversation?") },
+            text = { Text("This permanently deletes “${item.title}” and all its saved messages. This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    conversationPendingDelete = null
+                    deleteConversation(item)
+                }) { Text("Delete", color = Color(0xFFFF91A3)) }
+            },
+            dismissButton = { TextButton(onClick = { conversationPendingDelete = null }) { Text("Cancel") } },
+            containerColor = Color(0xFF171717),
+            titleContentColor = Color(0xFFEAEAEA),
+            textContentColor = Color(0xFFBDBDBD)
+        )
     }
 
     ModalNavigationDrawer(
@@ -764,7 +811,12 @@ fun NovaNativeHome() {
                                                 border = BorderStroke(1.dp, Color(0xFF3B3B3B))
                                             ) {
                                                 Column(Modifier.padding(16.dp)) {
-                                                    Text(item.title, color = Color(0xFFEAEAEA), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        Text(item.title, color = Color(0xFFEAEAEA), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.weight(1f))
+                                                        TextButton(onClick = { conversationPendingDelete = item }, enabled = !historyBusy) {
+                                                            Text("Delete", color = Color(0xFFFF91A3), fontSize = 11.sp)
+                                                        }
+                                                    }
                                                     Spacer(Modifier.height(5.dp))
                                                     Text(item.lastMessage, color = Color(0xFFAAAAAA), fontSize = 11.sp, maxLines = 2)
                                                     Spacer(Modifier.height(8.dp))
