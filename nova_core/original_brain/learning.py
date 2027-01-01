@@ -123,6 +123,8 @@ class LearningQueue:
                 raise ValueError("source and license URLs must use HTTPS")
 
         rows = self.list("approved")
+        if not rows:
+            return 0
         target = Path(destination)
         target.parent.mkdir(parents=True, exist_ok=True)
         count = 0
