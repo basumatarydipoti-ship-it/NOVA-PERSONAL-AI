@@ -247,7 +247,6 @@ fun NativeVoiceScreen(authenticated: Boolean) {
     DisposableEffect(Unit) {
         onDispose {
             recognizer?.destroy()
-            player?.release()
         }
     }
 
@@ -366,9 +365,6 @@ fun NativeVoiceScreen(authenticated: Boolean) {
                     recognizer?.destroy()
                     recognizer = null
                     speechEngine.stop()
-                    player?.stop()
-                    player?.release()
-                    player = null
                     listening = false
                     working = false
                     liveCall = false
