@@ -19,6 +19,7 @@ from .tokenizer import ByteTokenizer, BPETokenizer, tokenizer_from_dict, tokeniz
 class TrainingConfig:
     epochs: int = 1
     batch_size: int = 8
+    gradient_accumulation_steps: int = 1
     learning_rate: float = 3e-4
     weight_decay: float = 0.01
     max_grad_norm: float = 1.0
@@ -28,6 +29,8 @@ class TrainingConfig:
     def __post_init__(self) -> None:
         if self.epochs < 1 or self.batch_size < 1:
             raise ValueError("epochs and batch_size must be positive")
+        if self.gradient_accumulation_steps < 1:
+            raise ValueError("gradient_accumulation_steps must be positive")
         if self.learning_rate <= 0 or self.weight_decay < 0:
             raise ValueError("learning rate must be positive and weight decay non-negative")
         if self.max_grad_norm <= 0:
@@ -76,29 +79,53 @@ def train_model(
     )
     epoch_losses: list[float] = []
     total_steps = 0
+    total_micro_batches = 0
     total_supervised_tokens = 0
     model.train()
     for _ in range(cfg.epochs):
         epoch_loss_sum = 0.0
         epoch_token_count = 0
-        for inputs, targets in loader:
-            inputs, targets = inputs.to(device), targets.to(device)
-            supervised_tokens = int((targets != -100).sum().item())
-            if supervised_tokens == 0:
+        batches = iter(loader)
+        while True:
+            group = []
+            for _ in range(cfg.gradient_accumulation_steps):
+                try:
+                    group.append(next(batches))
+                except StopIteration:
+                    break
+            if not group:
+                break
+
+            group_token_counts = [
+                int((targets != -100).sum().item()) for _, targets in group
+            ]
+            group_tokens = sum(group_token_counts)
+            if group_tokens == 0:
                 continue
+
             optimizer.zero_grad(set_to_none=True)
-            _, loss = model(inputs, targets)
-            if loss is None or not torch.isfinite(loss):
-                raise RuntimeError("training produced a non-finite loss")
-            loss.backward()
+            for (inputs, targets), token_count in zip(group, group_token_counts):
+                if token_count == 0:
+                    continue
+                inputs, targets = inputs.to(device), targets.to(device)
+                _, loss = model(inputs, targets)
+                if loss is None or not torch.isfinite(loss):
+                    raise RuntimeError("training produced a non-finite loss")
+                # Weight each micro-batch by its share of supervised tokens so
+                # accumulated gradients match a single combined token-mean batch.
+                weighted_loss = loss * (token_count / group_tokens)
+                weighted_loss.backward()
+                epoch_loss_sum += float(loss.detach().cpu()) * token_count
+                epoch_token_count += token_count
+                total_supervised_tokens += token_count
+                total_micro_batches += 1
+
             grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.max_grad_norm)
             if not torch.isfinite(grad_norm):
                 raise RuntimeError("training produced non-finite gradients")
             optimizer.step()
-            epoch_loss_sum += float(loss.detach().cpu()) * supervised_tokens
-            epoch_token_count += supervised_tokens
-            total_supervised_tokens += supervised_tokens
             total_steps += 1
+
         if epoch_token_count == 0:
             raise RuntimeError("training epoch contained no supervised target tokens")
         epoch_losses.append(epoch_loss_sum / epoch_token_count)
@@ -110,6 +137,8 @@ def train_model(
     payload["training"] = {
         "epochs": cfg.epochs,
         "steps": total_steps,
+        "micro_batches": total_micro_batches,
+        "gradient_accumulation_steps": cfg.gradient_accumulation_steps,
         "final_loss": epoch_losses[-1],
         "epoch_losses": epoch_losses,
         "seed": cfg.seed,
