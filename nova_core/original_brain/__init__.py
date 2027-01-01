@@ -23,7 +23,8 @@ from .learning import LearningItem, LearningQueue
 from .learning_policy import LearningDecision, assess_training_candidate
 from .memory import Memory, MemoryLink, MemoryMatch, MemoryStore
 from .semantic_memory import SemanticMemoryEncoder, SemanticPair, SemanticTrainingConfig
-from .semantic_features import normalize_text, extract_features, hashed_feature_vector, feature_report
+from .semantic_features import normalize_text, extract_features, hashed_feature_vector, feature_report, fit_feature_idf, explain_feature_overlap, feature_collision_report
+from .semantic_mining import HardNegativeCandidate, mine_hard_negatives, to_unapproved_pairs
 from .semantic_dataset import SemanticDataset, build_semantic_dataset, validate_semantic_dataset, semantic_dataset_digest, load_semantic_pairs, write_semantic_pairs
 from .semantic_training import SemanticTrainingReport, train_semantic_candidate
 from .semantic_index import SemanticIndexEntry, SemanticMemoryIndex
@@ -62,6 +63,12 @@ __all__ = [
     "extract_features",
     "hashed_feature_vector",
     "feature_report",
+    "fit_feature_idf",
+    "explain_feature_overlap",
+    "feature_collision_report",
+    "HardNegativeCandidate",
+    "mine_hard_negatives",
+    "to_unapproved_pairs",
     "SemanticMemoryEncoder",
     "SemanticPair",
     "SemanticTrainingConfig",
