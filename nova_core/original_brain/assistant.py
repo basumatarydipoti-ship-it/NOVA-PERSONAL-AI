@@ -14,6 +14,7 @@ from .context import ContextMessage
 from .reflection import ReflectionResult, SelfReflection
 from .learning import LearningMatch, LearningQueue
 from .runtime import CognitiveResult, CognitiveRuntime
+from .performance import PerformanceEvaluator, PerformanceObservation
 
 
 class TextGenerator(Protocol):
@@ -96,6 +97,7 @@ class CognitiveAssistant:
         runtime: CognitiveRuntime | None = None,
         reflection: SelfReflection | None = None,
         learning_queue: LearningQueue | None = None,
+        performance_evaluator: PerformanceEvaluator | None = None,
     ) -> None:
         if not callable(getattr(generator, "generate", None)):
             raise TypeError("generator must provide generate()")
@@ -103,6 +105,28 @@ class CognitiveAssistant:
         self.runtime = runtime or CognitiveRuntime()
         self.reflection = reflection or SelfReflection()
         self.learning_queue = learning_queue
+        self.performance_evaluator = performance_evaluator
+
+    def record_outcome(
+        self,
+        *,
+        category: str,
+        rating: int,
+        verified: bool,
+        note: str = "",
+        weakness: str = "",
+    ) -> PerformanceObservation:
+        """Record a user-verified outcome; never infer success from generation."""
+        if self.performance_evaluator is None:
+            raise RuntimeError("no performance evaluator is configured")
+        observation = PerformanceObservation(
+            category=category,
+            rating=rating,
+            verified=verified,
+            note=note,
+            weakness=weakness,
+        )
+        return self.performance_evaluator.record(observation)
 
     def respond(
         self,
