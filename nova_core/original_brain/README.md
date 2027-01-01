@@ -461,3 +461,37 @@ item = inbox.add(
 inbox.review(item.material_id, approve=True, split="train", note="Source and licence checked.")
 inbox.export_approved("data/nova-curated-corpus.jsonl")
 ```
+
+
+## Allowlisted material acquisition
+
+- acquisition.py fetches only a URL explicitly supplied by the operator and only when its exact hostname is in a configured allowlist.
+- HTTPS is mandatory; redirects to another or insecure URL are rejected. Requests have a timeout and a strict response-size limit.
+- Only HTML and plain text are accepted. Script/style-like page content is excluded from extracted text.
+- The operator must supply source title, licence label and licence URL, language and curriculum stage. The fetcher never guesses a licence or declares a source educationally trustworthy.
+- Every retrieved passage enters curation as pending. Acquisition never approves, exports, trains, or promotes a model.
+- PDF, video, crawling, search-engine discovery and automatic licence verification are intentionally not implemented in this first adapter.
+
+Example:
+
+```python
+from nova_core.original_brain.acquisition import MaterialAcquirer
+from nova_core.original_brain.curation import MaterialCuration
+
+inbox = MaterialCuration("data/nova-curation.sqlite3")
+acquirer = MaterialAcquirer(
+    inbox,
+    allowed_hosts={"example.org"},  # replace with hosts you have reviewed
+)
+item = acquirer.acquire(
+    "https://example.org/open-learning-page",
+    source_title="Reviewed learning page",
+    license_name="CC0-1.0",
+    license_url="https://creativecommons.org/publicdomain/zero/1.0/",
+    language="en",
+    stage="knowledge",
+)
+assert item.status == "pending"
+```
+
+The allowlist is a network boundary, not a copyright or quality endorsement. Review the original page and its exact licence before approving the resulting record.
