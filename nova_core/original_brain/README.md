@@ -196,3 +196,36 @@ queue.export_approved(
 ```
 
 This is a reviewed-data pipeline, not autonomous learning yet. Model training still requires an explicit offline training command and a separate held-out evaluation. A future model-registry phase will compare candidate checkpoints against a baseline and require an explicit promotion decision.
+
+## Model version registry
+
+- model_registry.py records checkpoint paths, SHA-256 hashes, labels and held-out evaluation metrics.
+- Candidates are compared against the active baseline using held-out loss. A candidate with worse or equal loss cannot be promoted.
+- Promotion requires an explicit approval argument and verifies that the checkpoint has not changed since evaluation.
+- The previous active version is retained in the registry, and rollback also requires explicit approval.
+- Registry promotion changes only the local research registry. It does not deploy, restart or modify production NOVA.
+- test_model_registry.py covers evaluation comparisons, explicit approval, checkpoint integrity and rollback.
+
+Example:
+
+```python
+from nova_core.original_brain.model_registry import ModelRegistry
+
+registry = ModelRegistry("data/nova-models.json")
+baseline = registry.register(
+    "checkpoints/nova-baseline.pt",
+    evaluation={"loss": 1.4, "perplexity": 4.1, "tokens": 5000},
+    label="baseline",
+)
+registry.promote(baseline["model_id"], approved=True)
+
+candidate = registry.register(
+    "checkpoints/nova-candidate.pt",
+    evaluation={"loss": 1.2, "perplexity": 3.3, "tokens": 5000},
+    label="candidate",
+)
+print(registry.compare(candidate["model_id"]))
+registry.promote(candidate["model_id"], approved=True)
+```
+
+A lower held-out loss is a narrow language-modelling metric, not proof that the assistant is safer, more helpful or better at every task. Broader task benchmarks and human review are still required before any future serving integration.
