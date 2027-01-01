@@ -1,4 +1,4 @@
-""""Connect NOVA's cognitive runtime to her checkpoint-backed language model.
+"""Connect NOVA's cognitive runtime to her checkpoint-backed language model.
 
 This is an orchestration bridge: context and cognitive signals are prepared
 first, then supplied to the independent neural inference engine.
@@ -29,7 +29,7 @@ class AssistantResponse:
 def format_cognitive_prompt(result: CognitiveResult) -> str:
     """Render selected context and cognitive signals, keeping the request last."""
     sections = ["You are NOVA. Respond to the current request using the context below."]
-    sections.append("\\n[CONVERSATION AND RETRIEVED CONTEXT]")
+    sections.append("\n[CONVERSATION AND RETRIEVED CONTEXT]")
     current_request: list[str] = []
     for message in result.context.messages:
         if message.source == "current_request":
@@ -37,12 +37,12 @@ def format_cognitive_prompt(result: CognitiveResult) -> str:
             continue
         role = message.role.upper()
         sections.append(f"{role} ({message.source}): {message.content}")
-    sections.append(f"\\n[INTENT]\\n{result.intent.intent.value}")
-    sections.append("\\n[PROPOSED PLAN]")
+    sections.append(f"\n[INTENT]\n{result.intent.intent.value}")
+    sections.append("\n[PROPOSED PLAN]")
     sections.extend(f"{index}. {step}" for index, step in enumerate(result.plan.steps, 1))
     if result.reasoning is not None:
         sections.append(
-            "\\n[EVIDENCE STATUS]\\n"
+            "\n[EVIDENCE STATUS]\n"
             f"{result.reasoning.status}: {result.reasoning.explanation}"
         )
         if result.reasoning.suggested_next_step:
@@ -52,10 +52,10 @@ def format_cognitive_prompt(result: CognitiveResult) -> str:
             sections.append(
                 f"Evidence ({item.source}; confidence={item.confidence:.2f}): {item.content}"
             )
-    sections.append("\\n[CURRENT REQUEST]")
+    sections.append("\n[CURRENT REQUEST]")
     sections.extend(current_request)
-    sections.append("\\n[RESPONSE]\\n")
-    return "\\n".join(sections)
+    sections.append("\n[RESPONSE]\n")
+    return "\n".join(sections)
 
 
 class CognitiveAssistant:
@@ -105,4 +105,3 @@ __all__ = [
     "TextGenerator",
     "format_cognitive_prompt",
 ]
-"
