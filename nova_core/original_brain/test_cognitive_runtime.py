@@ -3,7 +3,7 @@ import unittest
 import tempfile
 from pathlib import Path
 
-from .context import ContextMessage, assemble_context
+from .context import ContextMessage, assemble_context, resolve_reference
 from .intent import Intent, classify_intent
 from .planner import create_plan
 from .runtime import CognitiveRuntime
@@ -57,6 +57,46 @@ class ContextAssemblyTests(unittest.TestCase):
         context = assemble_context("hello", max_characters=100)
         self.assertGreater(context.used_characters, len("hello"))
         self.assertLessEqual(context.used_characters, 100)
+
+    def test_what_did_i_say_resolves_to_latest_user_turn(self):
+        history = [
+            ContextMessage("user", "My preferred option is the blue design."),
+            ContextMessage("assistant", "We can compare the blue and black designs."),
+            ContextMessage("user", "I also mentioned a budget of 500."),
+        ]
+        reference = resolve_reference("What did I say earlier?", history)
+        self.assertIsNotNone(reference)
+        self.assertIn("I also mentioned a budget of 500.", reference.content)
+
+    def test_previous_version_resolves_to_latest_assistant_turn(self):
+        history = [
+            ContextMessage("assistant", "Version one used a simple memory store."),
+            ContextMessage("user", "Can we improve it?"),
+            ContextMessage("assistant", "Version two added reviewed retrieval."),
+        ]
+        reference = resolve_reference("Go back to the previous version.", history)
+        self.assertIsNotNone(reference)
+        self.assertIn("Version two added reviewed retrieval.", reference.content)
+
+    def test_reference_is_added_to_context_when_recent_turn_was_omitted(self):
+        history = [
+            ContextMessage("user", "The old project codename was BLUE COMET."),
+            ContextMessage("assistant", "I will use that codename."),
+            ContextMessage("user", "unrelated " * 30),
+        ]
+        context = assemble_context(
+            "What did I say earlier?", history=history, max_characters=220
+        )
+        refs = [item for item in context.messages if item.source == "reference_resolution"]
+        self.assertEqual(len(refs), 1)
+        self.assertIn("unrelated", " ".join(item.content for item in context.messages))
+        self.assertLessEqual(context.used_characters, 220)
+
+    def test_no_reference_is_invented_without_a_matching_cue(self):
+        self.assertIsNone(resolve_reference(
+            "Tell me about memory systems.",
+            [ContextMessage("user", "I like blue.")],
+        ))
 
 
 class IntentAndPlanningTests(unittest.TestCase):
