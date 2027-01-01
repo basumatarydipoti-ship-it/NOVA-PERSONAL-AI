@@ -158,6 +158,10 @@ class CognitiveRuntimeTests(unittest.TestCase):
             result = CognitiveRuntime(memory_store=store).process("NOVA neural brain architecture")
             self.assertTrue(any(item.memory.memory_id == related.memory_id
                                 for item in result.retrieved_memories))
+            self.assertTrue(any(
+                item.evidence.evidence_type == "memory"
+                for item in result.reasoning.evidence
+            ))
 
     def test_runtime_returns_reasoning_assessment_from_retrieved_knowledge(self):
         from .knowledge import KnowledgeStore
@@ -174,6 +178,9 @@ class CognitiveRuntimeTests(unittest.TestCase):
             self.assertEqual(result.reasoning.status, "supported")
             self.assertEqual(result.reasoning.evidence[0].evidence.source,
                              "founder-confirmed project record")
+            self.assertEqual(result.reasoning.evidence[0].evidence.evidence_type,
+                             "knowledge")
+            self.assertTrue(result.reasoning.reasoning_steps)
 
     def test_runtime_without_store_stays_isolated(self):
         result = CognitiveRuntime().process("What is NOVA?")
