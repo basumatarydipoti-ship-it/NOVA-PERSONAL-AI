@@ -58,7 +58,7 @@ class NovaWakeWordService : Service() {
         fallbackTts = TextToSpeech(this) { result ->
             ttsReady = result == TextToSpeech.SUCCESS
             if (ttsReady) {
-                fallbackTts?.language = Locale.forLanguageTag("en-IN")
+                fallbackTts?.setLanguage(Locale.forLanguageTag("en-IN"))
                 fallbackTts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
                     override fun onDone(utteranceId: String?) {
