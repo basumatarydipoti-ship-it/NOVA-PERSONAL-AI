@@ -49,8 +49,16 @@ class CognitiveRuntime:
         history: Iterable[ContextMessage] = (),
         memories: Iterable[str] = (),
     ) -> CognitiveResult:
+        history_items = list(history)
+        memory_queries = [user_message]
+        # Recent user turns add retrieval context for short follow-ups such as
+        # "what about the cost?" without replacing the current request.
+        memory_queries.extend(
+            item.content for item in reversed(history_items)
+            if item.role == "user"
+        )
         retrieved = tuple(
-            self.memory_store.retrieve(user_message, limit=self.memory_limit)
+            self.memory_store.retrieve_many(memory_queries[:4], limit=self.memory_limit)
             if self.memory_store is not None else ()
         )
         knowledge = tuple(
@@ -86,7 +94,7 @@ class CognitiveRuntime:
         reasoning = self.reasoning_engine.analyze(user_message, evidence)
         context = assemble_context(
             user_message,
-            history=history,
+            history=history_items,
             memories=memory_texts,
             max_characters=self.max_context_characters,
         )
