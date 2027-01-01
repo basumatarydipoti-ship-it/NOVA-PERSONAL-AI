@@ -80,6 +80,30 @@ python -m nova_core.original_brain.cli train --data path/to/approved-training.js
 python -m nova_core.original_brain.cli evaluate --data path/to/held-out-evaluation.jsonl --checkpoint nova_core/original_brain/checkpoints/nova-small.pt
 ```
 
+## Cognitive runtime scaffold
+
+- context.py: assembles a bounded context from the current request, supplied history and supplied memory notes; it never invents or fetches memories.
+- intent.py: transparent Hindi/English keyword routing for question, planning, creation, troubleshooting, action and general intents. This is a rule-based scaffold, not learned semantic understanding.
+- planner.py: turns a routed intent into inspectable task steps. External actions are proposed only; this layer never executes them and flags the need for user confirmation.
+- runtime.py: orchestrates context assembly, intent routing and planning into one structured result.
+- test_cognitive_runtime.py: checks context budgets, Hindi/English routing, planning and confirmation requirements.
+
+Example:
+
+```python
+from nova_core.original_brain.runtime import CognitiveRuntime
+
+result = CognitiveRuntime().process(
+    "Help me plan the next NOVA development steps",
+    history=[],
+    memories=["NOVA's first language scope is Hindi and English."],
+)
+print(result.intent)
+print(result.plan.steps)
+```
+
+This layer is deterministic scaffolding around the neural foundation. It does not yet make the untrained language model a capable reasoning assistant; learned reasoning and model-connected response generation remain future work.
+
 ## Dataset provenance
 
 Before a real corpus is used, validate its JSONL metadata:
@@ -97,7 +121,7 @@ This is an untrained starter model, not yet a useful conversational assistant. A
 ## Planned layers
 
 1. Neural foundation: improve tokenizer, model, training and evaluation.
-2. Cognitive runtime: context assembly, reasoning, planning and tool routing.
+2. Cognitive runtime: context assembly, intent routing and transparent task planning (initial scaffold now implemented); learned reasoning and tool routing remain future work.
 3. Memory: durable facts and episodic records with provenance and correction support.
 4. Learning: experience capture, feedback labels, curated datasets, offline training and evaluation.
 5. Serving: versioned independent inference API with health and model metadata.
@@ -105,4 +129,4 @@ This is an untrained starter model, not yet a useful conversational assistant. A
 
 ## Current status
 
-The trainable neural foundation, held-out evaluator and expanded smoke tests are implemented on the isolated research branch. The test suite exercises a tiny temporary training run and checkpoint reload; this is not a real language-model training run. There is still no trained, capable checkpoint, no independent inference API, and no deployment. Production NOVA remains untouched.
+The trainable neural foundation, held-out evaluator, controllable generation and deterministic cognitive scaffold are implemented on the isolated research branch. The test suite exercises a tiny temporary training run and checkpoint reload; this is not a real language-model training run. There is still no trained, capable checkpoint, no independent inference API, and no deployment. Production NOVA remains untouched.
