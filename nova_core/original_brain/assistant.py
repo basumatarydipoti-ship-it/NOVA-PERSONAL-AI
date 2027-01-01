@@ -1,8 +1,9 @@
 """Connect NOVA's cognitive runtime to her checkpoint-backed language model.
 
-The response pipeline includes an evidence-bounded reflection pass. Reflection
-reports grounding concerns; it does not silently rewrite or suppress a generated
-answer, because lexical overlap is not semantic verification.
+A bounded revision pass is attempted only when relevant evidence exists and the
+first draft needs review. Candidate drafts are compared using the same reflection
+checks; a revision is retained only when its measured grounding score improves.
+This lexical score is a heuristic, not semantic proof.
 """
 from __future__ import annotations
 
@@ -27,6 +28,8 @@ class AssistantResponse:
     response: str
     generation: dict[str, Any]
     reflection: ReflectionResult
+    initial_response: str
+    revision_count: int = 0
 
 
 def format_cognitive_prompt(result: CognitiveResult) -> str:
@@ -61,8 +64,18 @@ def format_cognitive_prompt(result: CognitiveResult) -> str:
     return "\n".join(sections)
 
 
+def _reflection_score(result: ReflectionResult) -> tuple[int, float, int]:
+    """Order candidates by status, coverage, then fewer unsupported terms."""
+    status_rank = {"grounded": 3, "needs_review": 2, "insufficient": 1, "conflicted": 0}
+    return (
+        status_rank.get(result.status, -1),
+        result.answer_coverage,
+        -len(result.unsupported_terms),
+    )
+
+
 class CognitiveAssistant:
-    """Prepare context, generate a draft, then assess its evidence grounding."""
+    """Prepare context, draft, reflect, and optionally retain an improved revision."""
 
     def __init__(
         self,
@@ -87,28 +100,69 @@ class CognitiveAssistant:
         top_k: int = 40,
         top_p: float = 0.95,
         repetition_penalty: float = 1.05,
+        max_revision_attempts: int = 1,
     ) -> AssistantResponse:
+        if (not isinstance(max_revision_attempts, int)
+                or isinstance(max_revision_attempts, bool)
+                or not 0 <= max_revision_attempts <= 2):
+            raise ValueError("max_revision_attempts must be between 0 and 2")
         cognitive = self.runtime.process(
             user_message,
             history=history,
             memories=memories,
         )
         prompt = format_cognitive_prompt(cognitive)
-        generation = self.generator.generate(
-            prompt,
-            max_new_tokens=max_new_tokens,
-            temperature=temperature,
-            top_k=top_k,
-            top_p=top_p,
-            repetition_penalty=repetition_penalty,
-        )
+        options = {
+            "max_new_tokens": max_new_tokens,
+            "temperature": temperature,
+            "top_k": top_k,
+            "top_p": top_p,
+            "repetition_penalty": repetition_penalty,
+        }
+        generation = self.generator.generate(prompt, **options)
         response = generation.get("text")
         if not isinstance(response, str) or not response.strip():
             raise ValueError("generator response must contain non-empty text")
         if cognitive.reasoning is None:
             raise RuntimeError("cognitive runtime did not produce a reasoning assessment")
+
+        initial_response = response
         reflection = self.reflection.evaluate(response, cognitive.reasoning)
-        return AssistantResponse(cognitive, prompt, response, generation, reflection)
+        revision_count = 0
+        if cognitive.reasoning.evidence and reflection.status == "needs_review":
+            for _ in range(max_revision_attempts):
+                revision_prompt = (
+                    prompt
+                    + "\n[SELF-REVIEW]\n"
+                    + reflection.recommendation
+                    + "\nUnsupported terms flagged by the lexical check: "
+                    + ", ".join(reflection.unsupported_terms)
+                    + "\nRevise the draft using only supported details. If evidence "
+                    "does not establish a detail, state the uncertainty instead. "
+                    "Do not invent sources.\n[PREVIOUS DRAFT]\n"
+                    + response
+                    + "\n[REVISED RESPONSE]\n"
+                )
+                candidate_generation = self.generator.generate(revision_prompt, **options)
+                candidate = candidate_generation.get("text")
+                revision_count += 1
+                if not isinstance(candidate, str) or not candidate.strip():
+                    continue
+                candidate_reflection = self.reflection.evaluate(candidate, cognitive.reasoning)
+                if _reflection_score(candidate_reflection) > _reflection_score(reflection):
+                    response = candidate
+                    generation = candidate_generation
+                    reflection = candidate_reflection
+
+        return AssistantResponse(
+            cognitive=cognitive,
+            prompt=prompt,
+            response=response,
+            generation=generation,
+            reflection=reflection,
+            initial_response=initial_response,
+            revision_count=revision_count,
+        )
 
 
 __all__ = [
