@@ -397,3 +397,22 @@ python -m nova_core.original_brain.cli pipeline \\
 ```
 
 The exact learned tokenizer definition is stored in the checkpoint and automatically restored for evaluation and inference. A value of `--bpe-vocab-size 0` (the default) keeps the byte tokenizer. Choose vocabulary size only after inspecting corpus scale; a larger vocabulary is not automatically better.
+
+
+## Explicit learning curriculum
+
+The curriculum layer gives approved material a human-assigned stage. It does not guess a record's purpose or silently classify untagged data. Add a `stage` field to approved JSONL records using one of these values:
+
+- `language`: Hindi and English vocabulary, grammar and sentence patterns.
+- `conversation`: dialogue, turn-taking and context continuity.
+- `knowledge`: reviewed factual and explanatory material.
+- `instructions`: constraints, formats and multi-part requests.
+- `reasoning`: worked examples and multi-step problem solving.
+
+Inspect the stage balance before training:
+
+```bash
+python -m nova_core.original_brain.cli curriculum --data path/to/reviewed-corpus.jsonl
+```
+
+The report separates train and held-out evaluation counts, shows unassigned records, and flags unknown stage labels. The ordered curriculum iterator yields approved records in the five-stage order while preserving original order inside each stage. Unassigned and invalid-stage records are excluded from that ordered view. Existing training commands remain unchanged until the curriculum has been reviewed and deliberately wired into a staged training schedule.
