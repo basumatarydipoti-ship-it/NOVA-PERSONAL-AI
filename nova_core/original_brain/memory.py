@@ -311,6 +311,87 @@ class MemoryStore:
         ranked.sort(key=lambda item: (item.score, item.memory.importance, item.memory.updated_at), reverse=True)
         return ranked[:limit]
 
+    def retrieve_related_concepts(
+        self, query: str, *, limit: int = 5, max_expansions: int = 8,
+        association_weight: float = 0.45,
+    ) -> list[MemoryMatch]:
+        """Expand a query with corpus-local co-occurring concepts.
+
+        This is lightweight distributional association, not synonym detection
+        or a pretrained semantic embedding. Expansion terms are exposed in
+        matched_terms with a related: prefix.
+        """
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("query must be non-empty")
+        if limit < 1 or max_expansions < 1:
+            raise ValueError("limit and max_expansions must be positive")
+        if not math.isfinite(association_weight) or not 0.0 <= association_weight <= 1.0:
+            raise ValueError("association_weight must be finite and between zero and one")
+
+        query_terms = _terms(query)
+        if not query_terms:
+            return []
+        memories = self.list()
+        documents = [
+            _terms(item.content + " " + item.category + " " + " ".join(item.tags))
+            for item in memories
+        ]
+        document_frequency: dict[str, int] = {}
+        for document in documents:
+            for term in document:
+                document_frequency[term] = document_frequency.get(term, 0) + 1
+
+        related_scores: dict[str, float] = {}
+        for document in documents:
+            anchors = query_terms & document
+            if not anchors:
+                continue
+            for term in document - query_terms:
+                # Reward concepts co-occurring with several query terms, but
+                # discount terms appearing in almost every stored memory.
+                support = len(anchors) / len(query_terms)
+                rarity = math.log(1.0 + len(documents) / document_frequency[term])
+                related_scores[term] = related_scores.get(term, 0.0) + support * rarity
+
+        expanded_terms = sorted(
+            related_scores,
+            key=lambda term: (related_scores[term], term),
+            reverse=True,
+        )[:max_expansions]
+        if not expanded_terms:
+            return self.retrieve(query, limit=limit)
+
+        base = {
+            item.memory.memory_id: item
+            for item in self.retrieve(query, limit=max(limit * 3, limit))
+        }
+        expanded_query = " ".join(expanded_terms)
+        related = self.retrieve(expanded_query, limit=max(limit * 3, limit))
+        combined: dict[str, MemoryMatch] = dict(base)
+        for match in related:
+            existing = combined.get(match.memory.memory_id)
+            related_terms = {
+                f"related:{term}" for term in set(match.matched_terms) & set(expanded_terms)
+            }
+            if existing is None:
+                combined[match.memory.memory_id] = MemoryMatch(
+                    match.memory,
+                    round(match.score * association_weight, 4),
+                    tuple(sorted(related_terms)),
+                )
+            else:
+                combined[match.memory.memory_id] = MemoryMatch(
+                    existing.memory,
+                    max(existing.score, match.score * association_weight),
+                    tuple(sorted(set(existing.matched_terms) | related_terms)),
+                )
+        ranked = list(combined.values())
+        ranked.sort(
+            key=lambda item: (item.score, item.memory.importance, item.memory.updated_at),
+            reverse=True,
+        )
+        return ranked[:limit]
+
     def retrieve_associated(
         self, queries: Iterable[str], *, limit: int = 8,
         association_weight: float = 0.65, max_depth: int = 2,
