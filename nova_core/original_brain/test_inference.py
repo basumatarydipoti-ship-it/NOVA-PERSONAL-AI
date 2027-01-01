@@ -58,6 +58,27 @@ class InferenceTests(unittest.TestCase):
         self.assertEqual(denied.status_code, 401)
         self.assertEqual(allowed.status_code, 200)
 
+    def test_api_cognitive_assist_endpoint_uses_runtime_before_generation(self):
+        with TestClient(create_app(self.checkpoint)) as client:
+            response = client.post(
+                "/v1/assist",
+                json={
+                    "prompt": "Help me plan the next step",
+                    "history": [{"role": "assistant", "content": "We built a tokenizer."}],
+                    "max_new_tokens": 2,
+                    "top_k": 5,
+                },
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["intent"], "plan")
+        self.assertGreater(len(response.json()["plan"]), 0)
+        self.assertIn("text", response.json())
+
+    def test_api_cognitive_assist_requires_loaded_checkpoint(self):
+        with TestClient(create_app(None)) as client:
+            response = client.post("/v1/assist", json={"prompt": "Hello"})
+        self.assertEqual(response.status_code, 503)
+
     def test_api_rejects_invalid_request(self):
         with TestClient(create_app(self.checkpoint)) as client:
             response = client.post("/v1/generate", json={"prompt": "", "max_new_tokens": 0})
