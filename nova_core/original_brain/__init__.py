@@ -4,6 +4,7 @@ This package must not be imported by the production application until its
 components have been implemented, tested, and deliberately integrated.
 """
 
+from .assistant import AssistantResponse, CognitiveAssistant, format_cognitive_prompt
 from .benchmark import load_benchmark, run_benchmark
 from .config import BrainConfig
 from .context import AssembledContext, ContextMessage, assemble_context
@@ -22,6 +23,9 @@ from .runtime import CognitiveResult, CognitiveRuntime
 
 __all__ = [
     "BrainConfig",
+    "AssistantResponse",
+    "CognitiveAssistant",
+    "format_cognitive_prompt",
     "load_benchmark",
     "run_benchmark",
     "Memory",
