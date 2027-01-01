@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -53,6 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -122,6 +124,7 @@ fun NovaNativeHome() {
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val chatListState = rememberLazyListState()
     val navItems = listOf(
         NativeNavItem("Chat", "◈"),
         NativeNavItem("Memory", "✧"),
@@ -572,7 +575,13 @@ fun NovaNativeHome() {
                                     }
                                 }
                             } else {
+                                LaunchedEffect(messages.size, busy) {
+                                    if (messages.isNotEmpty()) {
+                                        chatListState.animateScrollToItem(messages.lastIndex)
+                                    }
+                                }
                                 LazyColumn(
+                                    state = chatListState,
                                     modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
