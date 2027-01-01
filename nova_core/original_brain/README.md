@@ -529,3 +529,24 @@ approved_hosts = sources.approved_hosts()
 ```
 
 The catalogue is an organised review queue, not a pre-verified list of educational websites. A domain-level approval does not prove that every page on that domain has the same licence.
+## Read-only learning-resource discovery
+
+- discovery.py provides an OERSIDiscovery adapter for OERSI's documented public search index, using the dedicated `oer_data` index to avoid duplicate multi-index results.
+- Search returns individual resource metadata such as title, URL, description, language and any published rights/licence fields. Metadata fields are preserved for inspection.
+- The adapter uses HTTPS to the exact OERSI host, a request timeout, a response-size limit and no redirects. It does not download resource pages or content.
+- Search results are not inserted into the source catalogue or curation inbox automatically. Missing language or resource URLs are not guessed; non-HTTPS resource links are withheld.
+- A licence string appearing in a search result is an unverified metadata claim. Manually inspect the actual resource and its licence before adding/approving it in the source catalogue. Each passage still requires separate curation review.
+- OERSI is a metadata index and does not store the learning materials themselves. It is focused on higher-education OER; Hindi coverage may be limited.
+
+Example:
+
+```python
+from nova_core.original_brain.discovery import OERSIDiscovery
+
+discovery = OERSIDiscovery()
+results = discovery.search("algebra", language="en", limit=10)
+for result in results:
+    print(result.title, result.resource_url, result.license_name, result.license_url)
+```
+
+The adapter does not crawl, scrape, fetch content, approve licences, export a dataset or start training. Search is an operator-invoked research step only.
