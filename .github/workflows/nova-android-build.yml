@@ -77,4 +77,4 @@ jobs:
           retention-days: 14
 
 # Build trigger: glowing three-dot NOVA typing indicator.
-# Build trigger: NOVA custom blue-orb launcher icon.
+# Build trigger: exact supplied NOVA N launcher logo.
