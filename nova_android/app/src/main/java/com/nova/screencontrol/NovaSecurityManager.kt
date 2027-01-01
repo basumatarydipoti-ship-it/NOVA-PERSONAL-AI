@@ -61,6 +61,10 @@ object NovaSecurityManager {
         }
     }
 
+    fun recordSuspiciousAccess(detail: String) {
+        record("Suspicious access", detail)
+    }
+
     fun recordLoginSuccess() {
         prefs()?.edit()?.putInt("failed_logins", 0)?.putLong("lock_until", 0L)?.apply()
         record("Sign-in successful", "NOVA account session opened.")
