@@ -148,4 +148,5 @@ class ReasoningEngine:
             question=question.strip(), status=status, evidence=tuple(ranked),
             conflicts=tuple(conflicts), missing_terms=missing,
             explanation=explanation, suggested_next_step=next_step,
+            reasoning_steps=tuple(steps),
         )
