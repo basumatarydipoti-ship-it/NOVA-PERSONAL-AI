@@ -78,3 +78,4 @@ jobs:
 
 # Build trigger: glowing three-dot NOVA typing indicator.
 # Build trigger: verified exact supplied NOVA logo PNG.
+# Build trigger: restore the original Fish Audio voice with fast fallback.
