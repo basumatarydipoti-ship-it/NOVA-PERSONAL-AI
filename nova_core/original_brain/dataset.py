@@ -11,8 +11,10 @@ from torch.utils.data import Dataset
 from .tokenizer import ByteTokenizer
 
 
-def approved_text_records(path: str | Path) -> Iterator[str]:
-    """Yield only explicitly approved, non-empty training text records."""
+def approved_text_records(
+    path: str | Path, *, split: str | None = None
+) -> Iterator[str]:
+    """Yield explicitly approved text, optionally restricted to a data split."""
     with Path(path).open("r", encoding="utf-8") as source:
         for line_number, line in enumerate(source, start=1):
             if not line.strip():
@@ -21,7 +23,11 @@ def approved_text_records(path: str | Path) -> Iterator[str]:
                 record = json.loads(line)
             except json.JSONDecodeError as exc:
                 raise ValueError(f"invalid JSON on line {line_number}") from exc
+            if not isinstance(record, dict):
+                raise ValueError(f"record on line {line_number} must be a JSON object")
             if record.get("approved_for_training") is not True:
+                continue
+            if split is not None and record.get("split", split) != split:
                 continue
             text = record.get("text")
             if isinstance(text, str) and text.strip():
@@ -29,20 +35,26 @@ def approved_text_records(path: str | Path) -> Iterator[str]:
 
 
 class TokenWindowDataset(Dataset):
-    """Create next-token training windows from approved text only."""
+    """Create next-token windows from approved records in one split."""
 
     def __init__(
-        self, path: str | Path, tokenizer: ByteTokenizer,
-        sequence_length: int = 128, stride: int | None = None,
+        self,
+        path: str | Path,
+        tokenizer: ByteTokenizer,
+        sequence_length: int = 128,
+        stride: int | None = None,
+        split: str = "train",
     ) -> None:
         if sequence_length < 2:
             raise ValueError("sequence_length must be at least 2")
+        if split not in ("train", "eval"):
+            raise ValueError("split must be train or eval")
         self.sequence_length = sequence_length
         self.stride = stride or sequence_length
         if self.stride < 1:
             raise ValueError("stride must be positive")
         tokens: list[int] = []
-        for text in approved_text_records(path):
+        for text in approved_text_records(path, split=split):
             tokens.extend(tokenizer.encode(text))
         self.windows = [
             tokens[start:start + sequence_length + 1]
