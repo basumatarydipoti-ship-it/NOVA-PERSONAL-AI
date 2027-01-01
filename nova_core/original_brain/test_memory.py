@@ -89,7 +89,7 @@ class MemoryStoreTests(unittest.TestCase):
 
     def test_associative_recall_is_one_hop_only(self):
         first = self.store.add("NOVA neural architecture.", importance=5)
-        second = self.store.add("NOVA model training.", importance=4)
+        second = self.store.add("Model training details.", importance=4)
         third = self.store.add("Evaluation checklist and benchmark results.", importance=3)
         self.store.link(first.memory_id, second.memory_id)
         self.store.link(second.memory_id, third.memory_id)
