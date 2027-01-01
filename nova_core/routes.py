@@ -6057,9 +6057,9 @@ def chat(
     # Ordinary chat remains unchanged and does not incur provider-check latency.
     live_health_check_results = None
     requests_live_health_check = bool(re.search(
-        r"(?is)\\b(?:run|perform|execute|do|start|test|check)\\b"
-        r".{0,100}\\b(?:live\\s+)?(?:system\\s+|provider\\s+|api\\s+)?health[\\s-]?checks?\\b"
-        r"|\\bhealth[\\s-]?checks?\\b.{0,100}\\b(?:run|perform|execute|test|check)\\b",
+        r"(?is)\b(?:run|perform|execute|do|start|test|check)\b"
+        r".{0,100}\b(?:live\s+)?(?:system\s+|provider\s+|api\s+)?health[\s-]?checks?\b"
+        r"|\bhealth[\s-]?checks?\b.{0,100}\b(?:run|perform|execute|do|start|test|check)\b",
         message,
     ))
     if requests_live_health_check:
