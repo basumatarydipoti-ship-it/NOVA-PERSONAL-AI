@@ -586,4 +586,33 @@ specific training use.
 This improves the training objective; it does not make the starter model
 knowledgeable or conversation-ready without a sufficiently large, high-quality
 dataset, suitable compute, and measured evaluation.
+## Memory-efficient gradient accumulation
 
+TrainingConfig supports `gradient_accumulation_steps` so several small
+micro-batches can contribute to one optimizer update. For example, a physical
+batch size of 2 with 4 accumulation steps gives an effective batch of up to 8
+examples per update, without requiring all 8 examples to fit in memory at once.
+
+```python
+from nova_core.original_brain.training import TrainingConfig, train_model
+
+metrics = train_model(
+    "data/approved-corpus.jsonl",
+    "checkpoints/nova-candidate.pt",
+    training_config=TrainingConfig(
+        epochs=2,
+        batch_size=2,
+        gradient_accumulation_steps=4,
+        learning_rate=3e-4,
+    ),
+)
+print(metrics["steps"], metrics["micro_batches"], metrics["supervised_tokens"])
+```
+
+Accumulated gradients are weighted by each micro-batch's supervised-token
+count, so batches with different amounts of masked prompt text contribute in
+proportion to the response tokens actually being learned. The checkpoint
+metadata reports optimizer updates (`steps`) separately from processed
+micro-batches. Accumulation changes the effective batch size; it does not
+create more training data or guarantee better model quality. Compare held-out
+evaluation results when tuning it.
