@@ -1,4 +1,5 @@
 import tempfile, unittest
+import torch
 from pathlib import Path
 from .semantic_memory import SemanticMemoryEncoder, SemanticPair, SemanticTrainingConfig
 
@@ -30,6 +31,32 @@ class SemanticMemoryTests(unittest.TestCase):
         self.assertGreaterEqual(ranked[0][1],ranked[1][1])
         score=e.evaluate_recall_at_k(["solar photovoltaic"],["piano music","photovoltaic power"],[{1}],k=1)
         self.assertGreaterEqual(score,0); self.assertLessEqual(score,1)
+    def test_batch_encoding_matches_single_encoding(self):
+        e=SemanticMemoryEncoder(self.config); e.fit(self.pairs)
+        batch=e.encode_many(["solar panels","piano music"])
+        self.assertEqual(tuple(batch.shape),(2,self.config.embedding_dim))
+        self.assertTrue(torch.allclose(batch[0],e.encode("solar panels"),atol=1e-6))
+
+    def test_pair_scoring_preserves_order(self):
+        e=SemanticMemoryEncoder(self.config); e.fit(self.pairs)
+        scores=e.score_pairs([("solar panels","photovoltaic power"),("solar panels","piano music")])
+        self.assertEqual(len(scores),2)
+        self.assertGreaterEqual(scores[0],scores[1])
+
+    def test_ranking_metrics_are_bounded_and_complete(self):
+        e=SemanticMemoryEncoder(self.config); e.fit(self.pairs)
+        metrics=e.evaluate_ranking(
+            ["solar photovoltaic"],["piano music","photovoltaic power"],[{1}],k=1
+        )
+        self.assertEqual(set(metrics),{"recall_at_k","precision_at_k","mrr","ndcg_at_k"})
+        self.assertTrue(all(0.0 <= value <= 1.0 for value in metrics.values()))
+        self.assertEqual(metrics["recall_at_k"],1.0)
+
+    def test_batch_and_ranking_inputs_are_validated(self):
+        e=SemanticMemoryEncoder(self.config)
+        with self.assertRaises(ValueError): e.encode_many(["solar"," "])
+        with self.assertRaises(ValueError): e.evaluate_ranking(["solar"],["panel"],[set()],k=1)
+
     def test_checkpoint_round_trip(self):
         e=SemanticMemoryEncoder(self.config); e.fit(self.pairs)
         with tempfile.TemporaryDirectory() as d:
