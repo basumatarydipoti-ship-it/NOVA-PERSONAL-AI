@@ -70,7 +70,7 @@ print(metrics)
 Run the package tests with:
 
 ```bash
-python -m unittest nova_core.original_brain.test_neural_foundation -v
+python -m unittest nova_core.original_brain.test_neural_foundation nova_core.original_brain.test_cognitive_runtime -v
 ```
 
 Use the CLI for the same explicit workflow:
