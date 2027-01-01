@@ -58,7 +58,7 @@ class CognitiveRuntime:
             if item.role == "user"
         )
         retrieved = tuple(
-            self.memory_store.retrieve_many(memory_queries[:4], limit=self.memory_limit)
+            self.memory_store.retrieve_associated(memory_queries[:4], limit=self.memory_limit)
             if self.memory_store is not None else ()
         )
         knowledge = tuple(
