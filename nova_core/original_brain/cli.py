@@ -5,7 +5,8 @@ import argparse
 import json
 from pathlib import Path
 
-from .benchmark import run_benchmark\nfrom .evaluation import evaluate_checkpoint
+from .benchmark import run_benchmark
+from .evaluation import evaluate_checkpoint
 from .model import ModelConfig
 from .pipeline import run_training_pipeline
 from .training import TrainingConfig, train_model
