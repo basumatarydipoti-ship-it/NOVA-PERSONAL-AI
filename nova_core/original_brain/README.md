@@ -26,8 +26,8 @@ address him as Master and should not use DIPOTI as a greeting.
 - identity.py: founder provenance and required form of address.
 - tokenizer.py: byte-level tokenizer with BOS/EOS tokens; initial language scope is Hindi and English.
 - model.py: compact causal Transformer with next-token prediction and controllable generation (temperature, top-k, top-p, repetition penalty and EOS stopping).
-- dataset.py: JSONL loader and fixed-length token windows with an approval gate.
-- training.py: deterministic offline training loop and atomic checkpoint saving.
+- dataset.py: JSONL loader and fixed-length token windows with an approval gate; windows never cross unrelated source-record boundaries.
+- training.py: reproducible offline training loop, AdamW optimisation, gradient clipping, per-epoch metrics and atomic checkpoint saving.
 - evaluation.py: held-out next-token loss and perplexity for saved checkpoints.
 - test_neural_foundation.py: identity, tokenizer, dataset-gate, causal-attention, generation-control, training and checkpoint-evaluation tests.
 
@@ -159,7 +159,7 @@ This is an untrained starter model, not yet a useful conversational assistant. A
 
 ## Current status
 
-The trainable neural foundation, held-out evaluator, controllable generation, deterministic cognitive scaffold and isolated SQLite memory engine are implemented on the research branch. The test suite exercises a tiny temporary training run and checkpoint reload; this is not a real language-model training run. There is still no trained, capable checkpoint, no independent inference API, and no deployment. Production NOVA remains untouched.
+The trainable neural foundation, held-out evaluator, controllable generation, deterministic cognitive scaffold, isolated SQLite memory engine, model registry and independent inference API scaffold are implemented on the research branch. The test suite exercises tiny temporary training and inference checkpoints; this is not a real language-model training run. There is still no trained, capable checkpoint and no deployment. Production NOVA remains untouched.
 ## Self-learning intelligence
 
 - experience.py defines traceable experience records; collection alone does not grant permission to train.
@@ -265,3 +265,22 @@ curl -X POST http://127.0.0.1:8010/v1/generate \
 ```
 
 The API is an inference shell, not evidence of a capable trained assistant. With no checkpoint configured it deliberately reports not-ready. The current tiny starter model is randomly initialized until real, reviewed training data and substantial compute are supplied. This API is not connected to the production app and does not remove Gemini.
+
+## Validated training pipeline
+
+The research CLI now has a single explicit workflow that validates corpus metadata, trains only on the train split, evaluates only on the held-out eval split, and registers the resulting checkpoint without promoting it:
+
+```bash
+python -m nova_core.original_brain.cli pipeline \
+  --data path/to/reviewed-corpus.jsonl \
+  --checkpoint nova_core/original_brain/checkpoints/nova-candidate.pt \
+  --registry nova_core/original_brain/models/registry.json \
+  --label nova-first-candidate \
+  --epochs 1 \
+  --batch-size 8 \
+  --device cpu
+```
+
+The JSONL corpus must contain both train and eval records, with distinct text, explicit approval and source/license metadata. The pipeline stops before training if corpus validation reports any issue. It registers evaluation metrics and checkpoint integrity in the local model registry, but never auto-promotes, deploys or touches production. A later, separately reviewed promotion decision is still required.
+
+Training now records per-epoch losses, example count, optimizer settings and device, and uses deterministic data-loader shuffling, AdamW and gradient clipping. Dataset windows remain inside their source record so unrelated documents are not joined into a training sequence. A lower loss on a tiny or unrepresentative corpus is not evidence of general intelligence; build a broad, balanced Hindi and English corpus and evaluate on carefully held-out material before drawing conclusions.
