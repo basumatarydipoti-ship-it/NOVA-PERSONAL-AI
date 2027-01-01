@@ -13,6 +13,7 @@ from .runtime import CognitiveResult, CognitiveRuntime
 from .experience import Experience, ExperienceKind
 from .identity import founder_record, preferred_form_of_address
 from .learning_policy import LearningDecision, assess_training_candidate
+from .learning import LearningItem, LearningQueue
 
 __all__ = [
     "BrainConfig",
@@ -34,6 +35,8 @@ __all__ = [
     "ExperienceKind",
     "LearningDecision",
     "assess_training_candidate",
+    "LearningItem",
+    "LearningQueue",
     "founder_record",
     "preferred_form_of_address",
 ]
