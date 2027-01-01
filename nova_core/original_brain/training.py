@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import random
 import tempfile
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import torch
@@ -12,7 +12,7 @@ from torch.utils.data import DataLoader
 
 from .dataset import TokenWindowDataset
 from .model import ModelConfig, NovaLanguageModel
-from .tokenizer import ByteTokenizer, BPETokenizer, tokenizer_to_dict
+from .tokenizer import ByteTokenizer, BPETokenizer, tokenizer_from_dict, tokenizer_to_dict
 
 
 @dataclass(frozen=True)
