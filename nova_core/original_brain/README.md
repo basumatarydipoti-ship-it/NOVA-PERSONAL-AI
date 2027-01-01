@@ -648,3 +648,15 @@ The minimum ratio is relative to the configured base learning rate. Checkpoint
 metadata records the schedule, warmup, planned updates and final learning rate.
 A schedule is an experiment rather than a guaranteed improvement: compare
 held-out loss and response benchmarks before selecting a candidate.
+
+## Training stability and checkpoint verification
+
+Training rejects non-finite numeric settings before creating an optimizer and
+checks model parameters after every optimizer update. This catches numerical
+divergence at the update where it occurs rather than saving corrupted weights.
+Before replacing a checkpoint, the trainer reloads the temporary file and
+verifies its model configuration, tokenizer definition and state-dictionary
+presence. The previous checkpoint remains untouched if serialization or
+verification fails. The reproducibility test trains twice with the same seed
+and confirms identical CPU checkpoint weights; reproducibility on other
+hardware or accelerator kernels may still vary.
