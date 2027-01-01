@@ -17,21 +17,20 @@ class OERSIDiscoveryTests(unittest.TestCase):
             return json.dumps({
                 "hits": {"hits": [
                     {"_id": "r1", "_source": {
-                        "title": {"en": "Open algebra"},
-                        "url": "https://resource.example.org/algebra",
+                        "name": {"en": "Open algebra"},
+                        "mainEntityOfPage": {"@id": "https://resource.example.org/algebra"},
                         "description": "A reviewed candidate resource.",
-                        "language": "en",
-                        "license": "CC-BY-4.0",
-                        "license_url": "https://creativecommons.org/licenses/by/4.0/",
-                        "publisher": "Example University",
+                        "inlanguage": "en",
+                        "license": "https://creativecommons.org/licenses/by/4.0/",
+                        "sourceOrganization": {"name": "Example University"},
                     }},
                     {"_id": "r2", "_source": {
-                        "title": "Hindi grammar",
+                        "name": "Hindi grammar",
                         "url": "http://insecure.example.org/page",
-                        "language": "hi",
+                        "inlanguage": "hi",
                     }},
                     {"_id": "r3", "_source": {
-                        "title": "No language metadata",
+                        "name": "No language metadata",
                         "url": "https://resource.example.org/unknown",
                     }},
                 ]}
@@ -45,7 +44,9 @@ class OERSIDiscoveryTests(unittest.TestCase):
         item = results[0]
         self.assertEqual(item.title, "Open algebra")
         self.assertEqual(item.resource_url, "https://resource.example.org/algebra")
-        self.assertEqual(item.license_name, "CC-BY-4.0")
+        self.assertIsNone(item.license_name)
+        self.assertEqual(item.license_url, "https://creativecommons.org/licenses/by/4.0/")
+        self.assertEqual(item.provider, "Example University")
         self.assertEqual(item.record_id, "r1")
         self.assertEqual(len(self.calls), 1)
         self.assertEqual(urlparse(self.calls[0][0]).hostname, "oersi.org")
