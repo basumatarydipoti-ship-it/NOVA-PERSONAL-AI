@@ -1,4 +1,4 @@
-""""Tests for the cognitive-to-neural response orchestration bridge."""
+"""Tests for the cognitive-to-neural response orchestration bridge."""
 import unittest
 
 from .assistant import CognitiveAssistant, format_cognitive_prompt
@@ -44,7 +44,7 @@ class CognitiveAssistantTests(unittest.TestCase):
         prompt = format_cognitive_prompt(result)
         self.assertLess(prompt.index("Older context must come first."), prompt.index("[CURRENT REQUEST]"))
         self.assertTrue(
-            prompt.endswith("[CURRENT REQUEST]\\nKeep this exact request at the end\\n[RESPONSE]\\n")
+            prompt.endswith("[CURRENT REQUEST]\nKeep this exact request at the end\n[RESPONSE]\n")
         )
 
     def test_prompt_contains_evidence_status_when_available(self):
@@ -81,4 +81,3 @@ class CognitiveAssistantTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-"
