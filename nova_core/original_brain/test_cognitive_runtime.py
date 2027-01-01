@@ -1,10 +1,13 @@
 """Tests for NOVA's deterministic cognitive scaffolding."""
 import unittest
+import tempfile
+from pathlib import Path
 
 from .context import ContextMessage, assemble_context
 from .intent import Intent, classify_intent
 from .planner import create_plan
 from .runtime import CognitiveRuntime
+from .memory import MemoryStore
 
 
 class ContextAssemblyTests(unittest.TestCase):
@@ -57,6 +60,19 @@ class CognitiveRuntimeTests(unittest.TestCase):
         self.assertEqual(result.intent.intent, Intent.PLAN)
         self.assertGreater(len(result.plan.steps), 0)
         self.assertLessEqual(result.context.used_characters, 200)
+
+    def test_runtime_retrieves_persistent_memories_when_store_is_connected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = MemoryStore(Path(directory) / "memories.sqlite3")
+            saved = store.add("NOVA brain uses Hindi and English.", importance=5)
+            runtime = CognitiveRuntime(memory_store=store)
+            result = runtime.process("NOVA brain languages")
+            self.assertEqual(result.retrieved_memories[0].memory.memory_id, saved.memory_id)
+            self.assertTrue(any(item.source == "supplied_memory" for item in result.context.messages))
+
+    def test_runtime_without_store_stays_isolated(self):
+        result = CognitiveRuntime().process("What is NOVA?")
+        self.assertEqual(result.retrieved_memories, ())
 
     def test_runtime_does_not_claim_to_execute_actions(self):
         result = CognitiveRuntime().process("Delete this file")
