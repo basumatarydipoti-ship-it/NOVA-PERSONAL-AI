@@ -35,6 +35,12 @@ class TrainingConfig:
             raise ValueError("epochs and batch_size must be positive")
         if self.gradient_accumulation_steps < 1:
             raise ValueError("gradient_accumulation_steps must be positive")
+        numeric_values = (
+            self.learning_rate, self.weight_decay, self.max_grad_norm,
+            self.min_learning_rate_ratio,
+        )
+        if not all(math.isfinite(value) for value in numeric_values):
+            raise ValueError("training numeric settings must be finite")
         if self.learning_rate <= 0 or self.weight_decay < 0:
             raise ValueError("learning rate must be positive and weight decay non-negative")
         if self.lr_schedule not in {"constant", "cosine"}:
@@ -164,6 +170,11 @@ def train_model(
             if not torch.isfinite(grad_norm):
                 raise RuntimeError("training produced non-finite gradients")
             optimizer.step()
+            if any(
+                not torch.isfinite(parameter).all()
+                for parameter in model.parameters()
+            ):
+                raise RuntimeError("optimizer produced non-finite model parameters")
             scheduler.step()
             total_steps += 1
 
@@ -203,6 +214,16 @@ def train_model(
     os.close(fd)
     try:
         torch.save(payload, temporary_name)
+        # Verify the serialized checkpoint before replacing the last good file.
+        verified = torch.load(temporary_name, map_location="cpu", weights_only=True)
+        if not isinstance(verified, dict):
+            raise RuntimeError("checkpoint verification failed: payload is not a mapping")
+        if verified.get("config") != asdict(model_cfg):
+            raise RuntimeError("checkpoint verification failed: model config mismatch")
+        if verified.get("tokenizer") != tokenizer_to_dict(selected_tokenizer):
+            raise RuntimeError("checkpoint verification failed: tokenizer mismatch")
+        if not isinstance(verified.get("state_dict"), dict):
+            raise RuntimeError("checkpoint verification failed: missing model weights")
         os.replace(temporary_name, destination)
     finally:
         if os.path.exists(temporary_name):
