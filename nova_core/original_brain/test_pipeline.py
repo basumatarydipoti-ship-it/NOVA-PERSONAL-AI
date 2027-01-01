@@ -155,6 +155,44 @@ class TrainingPipelineTests(unittest.TestCase):
             self.assertEqual(result["training"]["gradient_accumulation_steps"], 2)
             self.assertGreater(result["training"]["supervised_tokens"], 0)
 
+    def test_same_seed_reproduces_identical_checkpoint_weights(self):
+        import torch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            corpus = root / "train.jsonl"
+            rows = [{
+                "text": ("NOVA learns deterministic training examples. " * 8),
+                "approved_for_training": True,
+                "source_title": "Training material",
+                "source_url": "https://example.org/train",
+                "license": "CC0-1.0",
+                "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "split": "train",
+            }]
+            corpus.write_text(
+                "".join(json.dumps(row) + "\\n" for row in rows), encoding="utf-8"
+            )
+            config = ModelConfig(
+                max_sequence_length=16, width=16, layers=1, heads=2
+            )
+            training = TrainingConfig(epochs=2, batch_size=2, seed=123)
+            first = root / "first.pt"
+            second = root / "second.pt"
+            run_training_pipeline(
+                corpus, first, root / "registry-one.json",
+                model_config=config, training_config=training,
+            )
+            run_training_pipeline(
+                corpus, second, root / "registry-two.json",
+                model_config=config, training_config=training,
+            )
+            first_state = torch.load(first, map_location="cpu", weights_only=True)["state_dict"]
+            second_state = torch.load(second, map_location="cpu", weights_only=True)["state_dict"]
+            self.assertEqual(first_state.keys(), second_state.keys())
+            for name in first_state:
+                self.assertTrue(torch.equal(first_state[name], second_state[name]), name)
+
     def test_pipeline_rejects_invalid_corpus_before_training(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
