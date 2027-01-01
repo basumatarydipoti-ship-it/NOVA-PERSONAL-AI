@@ -111,4 +111,61 @@ class SemanticMemoryTests(unittest.TestCase):
         with self.assertRaises(ValueError): e.encode(" ")
         with self.assertRaises(ValueError): e.rank("solar",["energy"],limit=0)
 
+
+    def test_training_is_transactional_and_preserves_global_rng(self):
+        encoder=SemanticMemoryEncoder(self.config)
+        encoder.fit(self.pairs)
+        before=encoder.similarity("solar panels","photovoltaic power")
+        rng_state=torch.random.get_rng_state()
+        expected=torch.rand(1)
+        torch.random.set_rng_state(rng_state)
+        encoder.fit(self.pairs)
+        actual=torch.rand(1)
+        self.assertTrue(torch.equal(expected,actual))
+        self.assertTrue(encoder.is_trained)
+        self.assertAlmostEqual(before,encoder.similarity("solar panels","photovoltaic power"),places=6)
+
+    def test_training_uses_minibatches_and_reports_completion(self):
+        config=SemanticTrainingConfig(input_dim=128,embedding_dim=16,epochs=3,batch_size=2,learning_rate=.02)
+        encoder=SemanticMemoryEncoder(config)
+        losses=encoder.fit(self.pairs)
+        self.assertEqual(len(losses),3)
+        self.assertEqual(encoder.last_training_report["training_pairs"],len(self.pairs))
+        self.assertEqual(encoder.last_training_report["batch_size"],2)
+
+    def test_early_stopping_is_bounded_and_reported(self):
+        config=SemanticTrainingConfig(input_dim=128,embedding_dim=16,epochs=20,batch_size=2,learning_rate=.02,early_stopping_patience=2,min_delta=10.0)
+        encoder=SemanticMemoryEncoder(config)
+        losses=encoder.fit(self.pairs)
+        self.assertLess(len(losses),config.epochs)
+        self.assertTrue(encoder.last_training_report["early_stopped"])
+
+    def test_invalid_training_configuration_is_rejected(self):
+        for kwargs in ({"batch_size":0},{"batch_size":True},{"weight_decay":float("nan")},{"max_grad_norm":0},{"early_stopping_patience":-1},{"seed":True}):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(ValueError):
+                    SemanticTrainingConfig(**kwargs)
+
+    def test_checkpoint_persists_training_report_and_checksum(self):
+        encoder=SemanticMemoryEncoder(self.config)
+        encoder.fit(self.pairs)
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"checked.pt"
+            encoder.save(path)
+            loaded=SemanticMemoryEncoder.load(path)
+            self.assertEqual(loaded.last_training_report,encoder.last_training_report)
+
+    def test_checkpoint_rejects_modified_weights(self):
+        encoder=SemanticMemoryEncoder(self.config)
+        encoder.fit(self.pairs)
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"checked.pt"
+            encoder.save(path)
+            payload=torch.load(path,map_location="cpu",weights_only=True)
+            first=next(iter(payload["state_dict"]))
+            payload["state_dict"][first].view(-1)[0] += 1.0
+            torch.save(payload,path)
+            with self.assertRaisesRegex(ValueError,"checksum"):
+                SemanticMemoryEncoder.load(path)
+
 if __name__=="__main__": unittest.main()
