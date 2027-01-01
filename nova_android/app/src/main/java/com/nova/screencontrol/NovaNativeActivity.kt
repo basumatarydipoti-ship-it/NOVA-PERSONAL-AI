@@ -16,16 +16,25 @@ class NovaNativeActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (NovaSecurityManager.consumeInactivityLock() && NovaApiClient.accessToken != null) {
+            NovaSecurityManager.record("Auto-lock", "Session locked after five minutes away.")
+            NovaApiClient.clearSession()
+            recreate()
+            return
+        }
         NovaApiClient.reportRuntimeEvent("foreground")
     }
 
     override fun onStop() {
+        if (NovaApiClient.accessToken != null) NovaSecurityManager.markBackground()
+        else NovaSecurityManager.clearBackgroundMarker()
         NovaApiClient.reportRuntimeEvent("background")
         super.onStop()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NovaSecurityManager.initialize(applicationContext)
         window.statusBarColor = android.graphics.Color.rgb(5, 11, 22)
         window.navigationBarColor = android.graphics.Color.rgb(5, 11, 22)
         NovaReminderScheduler.initialize(this)

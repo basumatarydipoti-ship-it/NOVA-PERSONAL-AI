@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nova.screencontrol.NovaApiClient
 import com.nova.screencontrol.NovaAccessibilityService
+import com.nova.screencontrol.NovaSecurityManager
 
 @Composable
 fun NativeSettingsScreen(authenticated: Boolean, avatarUri: String?, novaAvatarUri: String?, onAvatarChanged: (String) -> Unit, onNovaAvatarChanged: (String) -> Unit, onSignOut: () -> Unit) {
@@ -187,6 +188,21 @@ fun NativeSettingsScreen(authenticated: Boolean, avatarUri: String?, novaAvatarU
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("APP PERMISSIONS & DETAILS") }
+        }
+
+        SettingsCard {
+            Text("SECURITY & ACTIVITY", color = Color(0xFF83B9FF), fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text("Automatic lock after 5 minutes away. Five rejected password attempts pause sign-in for 60 seconds.", color = Color(0xFFB2C4DC), fontSize = 12.sp, lineHeight = 18.sp)
+            Spacer(Modifier.height(8.dp))
+            SettingsInfoRow("Recent failed attempts", NovaSecurityManager.failedLoginCount().toString())
+            Spacer(Modifier.height(6.dp))
+            NovaSecurityManager.recentEvents().take(8).forEach { entry ->
+                Text(entry, color = Color(0xFF9DB1CB), fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(vertical = 3.dp))
+            }
+            if (NovaSecurityManager.recentEvents().isEmpty()) {
+                Text("No security events recorded yet.", color = Color(0xFF9DB1CB), fontSize = 11.sp)
+            }
         }
 
         NativeReminderSettingsCard()

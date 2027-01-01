@@ -48,6 +48,7 @@ object NovaApiClient {
     }
 
     fun login(password: String): String {
+        NovaSecurityManager.ensureLoginAllowed()
         val payload = JSONObject().put("password", password).toString()
         val request = Request.Builder()
             .url("$BASE_URL/login")
@@ -57,17 +58,20 @@ object NovaApiClient {
         http.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
+                if (response.code == 401 || response.code == 403) NovaSecurityManager.recordLoginFailure(response.code)
                 throw IllegalStateException(errorDetail(body, "Login failed (" + response.code + ")."))
             }
             val token = JSONObject(body).optString("access_token")
             if (token.isBlank()) throw IllegalStateException("NOVA did not return a session token.")
             accessToken = token
+            NovaSecurityManager.recordLoginSuccess()
             reportRuntimeEvent("session_start")
             return "Authenticated with NOVA."
         }
     }
 
     fun clearSession() {
+        if (accessToken != null) NovaSecurityManager.record("Session ended", "NOVA session was signed out or locked.")
         reportRuntimeEvent("sign_out")
         accessToken = null
     }
