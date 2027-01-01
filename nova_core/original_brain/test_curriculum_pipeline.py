@@ -38,10 +38,21 @@ class CurriculumPipelineTests(unittest.TestCase):
                     "split": "train",
                 },
                 {
-                    "text": ("Held out examples measure next token prediction quality. " * 4),
+                    "text": ("Held out language examples measure next token prediction. " * 4),
+                    "stage": "language",
                     "approved_for_training": True,
-                    "source_title": "Held out source",
-                    "source_url": "https://example.org/evaluation",
+                    "source_title": "Language evaluation source",
+                    "source_url": "https://example.org/language-evaluation",
+                    "license": "CC0-1.0",
+                    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                    "split": "eval",
+                },
+                {
+                    "text": ("Held out instruction examples measure careful responses. " * 4),
+                    "stage": "instructions",
+                    "approved_for_training": True,
+                    "source_title": "Instruction evaluation source",
+                    "source_url": "https://example.org/instruction-evaluation",
                     "license": "CC0-1.0",
                     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
                     "split": "eval",
@@ -62,7 +73,10 @@ class CurriculumPipelineTests(unittest.TestCase):
             self.assertEqual([stage["stage"] for stage in trained], ["language", "instructions"])
             self.assertGreater(trained[0]["training"]["steps"], 0)
             self.assertGreater(trained[1]["training"]["steps"], 0)
-            self.assertGreater(trained[1]["held_out_evaluation"]["tokens"], 0)
+            self.assertTrue(trained[0]["accepted"])
+            self.assertTrue(trained[1]["accepted"])
+            self.assertIn("language", trained[1]["retention_evaluation"])
+            self.assertIn("instructions", trained[1]["retention_evaluation"])
             self.assertFalse(result["promoted"])
             self.assertTrue((root / "candidate.pt").is_file())
 
