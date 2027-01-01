@@ -370,11 +370,11 @@ fun NovaNativeHome() {
                     }
                 }
                 Spacer(Modifier.height(22.dp))
-                Text("WORKSPACE", color = Color(0xFF9A9A9A), fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, bottom = 8.dp))
+                Text("YOUR WORKSPACE", color = Color(0xFF9A9A9A), fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, bottom = 8.dp))
                 navItems.forEach { item ->
                     if (item.title == "Voice") {
                         Spacer(Modifier.height(14.dp))
-                        Text("NATIVE FEATURES", color = Color(0xFF9A9A9A), fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, bottom = 8.dp))
+                        Text("MORE FEATURES", color = Color(0xFF9A9A9A), fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, bottom = 8.dp))
                     }
                     NavigationDrawerItem(
                         label = { Text(item.title, fontWeight = if (selectedTab == item.title) FontWeight.SemiBold else FontWeight.Normal) },
@@ -386,7 +386,7 @@ fun NovaNativeHome() {
                             if (item.title == "History") refreshHistory()
                             scope.launch { drawerState.close() }
                         },
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp).height(76.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp).height(58.dp),
                         colors = androidx.compose.material3.NavigationDrawerItemDefaults.colors(
                             selectedContainerColor = Color(0xFF252525),
                             unselectedContainerColor = Color.Transparent,
@@ -416,7 +416,7 @@ fun NovaNativeHome() {
             containerColor = Color(0xFF050505),
             topBar = { if (authenticated || selectedTab != "Chat") {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).background(Color(0xFF090909), RoundedCornerShape(30.dp)).padding(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).background(Color(0xFF111111), RoundedCornerShape(30.dp)).padding(horizontal = 12.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
@@ -470,7 +470,7 @@ fun NovaNativeHome() {
         ) { insets ->
             Column(
                 modifier = Modifier.fillMaxSize().padding(insets).imePadding()
-                    .background(Brush.verticalGradient(listOf(Color(0xFF080808), Color(0xFF050505), Color(0xFF030303))))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF101010), Color(0xFF080808), Color(0xFF050505))))
                     .padding(horizontal = 16.dp)
             ) {
                 when (selectedTab) {
@@ -679,9 +679,9 @@ fun NovaNativeHome() {
                                 }
                             }
                             Surface(
-                                color = Color(0xFF111111),
-                                shape = RoundedCornerShape(18.dp),
-                                border = BorderStroke(1.dp, Color(0xFF555555)),
+                                color = Color(0xFF151515),
+                                shape = RoundedCornerShape(24.dp),
+                                border = BorderStroke(1.dp, Color(0xFF484848)),
                                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp)
                             ) {
                                 Row(Modifier.padding(start = 8.dp, end = 7.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {

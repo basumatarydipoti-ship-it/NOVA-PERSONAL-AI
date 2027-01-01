@@ -35,8 +35,8 @@ class NovaNativeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NovaSecurityManager.initialize(applicationContext)
-        window.statusBarColor = android.graphics.Color.rgb(5, 11, 22)
-        window.navigationBarColor = android.graphics.Color.rgb(5, 11, 22)
+        window.statusBarColor = android.graphics.Color.rgb(5, 5, 5)
+        window.navigationBarColor = android.graphics.Color.rgb(5, 5, 5)
         NovaReminderScheduler.initialize(this)
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
