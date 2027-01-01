@@ -79,5 +79,50 @@ class SupervisedConversationDatasetTests(unittest.TestCase):
         supervised = targets[targets != -100].tolist()
         self.assertEqual(tokenizer.decode(supervised), "Answer")
 
+    def test_multiturn_conversation_uses_prior_turns_as_context(self):
+        from .dataset import approved_text_records
+        from .tokenizer import BPETokenizer
+
+        row = {
+            "messages": [
+                {"role": "user", "content": "I like blue."},
+                {"role": "assistant", "content": "I'll remember the colour."},
+                {"role": "user", "content": "What colour did I say?"},
+                {"role": "assistant", "content": "You said blue."},
+            ],
+            "approved_for_training": True,
+            "split": "train",
+        }
+        path = self._write([row])
+        tokenizer = ByteTokenizer()
+        dataset = TokenWindowDataset(path, tokenizer, sequence_length=160)
+        self.assertEqual(len(dataset), 1)
+        inputs, targets = dataset[0]
+        prefix = tokenizer.decode(inputs.tolist())
+        supervised = tokenizer.decode(targets[targets != -100].tolist())
+        self.assertIn("<user>\nI like blue.", prefix)
+        self.assertIn("<assistant>\nI'll remember the colour.", prefix)
+        self.assertIn("<user>\nWhat colour did I say?", prefix)
+        self.assertEqual(supervised, "You said blue.")
+
+    def test_multiturn_bpe_keeps_final_response_boundary(self):
+        from .tokenizer import BPETokenizer
+
+        conversation = "<user>\nHi\n<assistant>\nHello\n<user>\nHow are you?\n<assistant>\nDoing well."
+        tokenizer = BPETokenizer.train([conversation] * 3, vocab_size=320)
+        path = self._write([{
+            "messages": [
+                {"role": "user", "content": "Hi"},
+                {"role": "assistant", "content": "Hello"},
+                {"role": "user", "content": "How are you?"},
+                {"role": "assistant", "content": "Doing well."},
+            ],
+            "approved_for_training": True,
+            "split": "train",
+        }])
+        dataset = TokenWindowDataset(path, tokenizer, sequence_length=128)
+        _, targets = dataset[0]
+        self.assertEqual(tokenizer.decode(targets[targets != -100].tolist()), "Doing well.")
+
 if __name__ == "__main__":
     unittest.main()
