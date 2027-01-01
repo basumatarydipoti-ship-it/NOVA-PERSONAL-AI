@@ -18,7 +18,7 @@ address him as Master and should not use DIPOTI as a greeting.
 - Experiences are not automatically treated as training data.
 - Dataset records must explicitly set approved_for_training: true; private conversations are excluded by default.
 - Training is an explicit offline action. Nothing starts automatically.
-- Held-out evaluation is separate from training data; evaluate checkpoints before considering promotion.
+- Held-out evaluation is separate from training data; the trainer reads only the train split and the evaluator reads only the eval split.
 - Model versions must be evaluated before promotion; the current production brain remains untouched.
 
 ## Neural foundation
