@@ -27,13 +27,13 @@ class AssistantResponse:
 
 
 def format_cognitive_prompt(result: CognitiveResult) -> str:
-    """Render selected context and cognitive signals, keeping the request last."""
+    """Render context and cognitive signals while preserving the latest request."""
     sections = ["You are NOVA. Respond to the current request using the context below."]
     sections.append("\n[CONVERSATION AND RETRIEVED CONTEXT]")
-    current_request: list[str] = []
+    current_request = ""
     for message in result.context.messages:
         if message.source == "current_request":
-            current_request.append(message.content)
+            current_request = message.content
             continue
         role = message.role.upper()
         sections.append(f"{role} ({message.source}): {message.content}")
@@ -53,7 +53,7 @@ def format_cognitive_prompt(result: CognitiveResult) -> str:
                 f"Evidence ({item.source}; confidence={item.confidence:.2f}): {item.content}"
             )
     sections.append("\n[CURRENT REQUEST]")
-    sections.extend(current_request)
+    sections.append(current_request)
     sections.append("\n[RESPONSE]\n")
     return "\n".join(sections)
 
