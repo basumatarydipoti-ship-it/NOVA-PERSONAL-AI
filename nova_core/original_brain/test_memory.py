@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from .memory import MemoryStore
+from .semantic_memory import SemanticMemoryEncoder, SemanticPair, SemanticTrainingConfig
 
 
 class MemoryStoreTests(unittest.TestCase):
@@ -202,6 +203,50 @@ class MemoryStoreTests(unittest.TestCase):
     def test_associative_recall_validates_weight(self):
         with self.assertRaises(ValueError):
             self.store.retrieve_associated(["NOVA"], association_weight=1.5)
+
+    def _trained_semantic_encoder(self):
+        config = SemanticTrainingConfig(input_dim=256, embedding_dim=32, epochs=8, learning_rate=.02, seed=7)
+        pairs = [
+            SemanticPair("solar photovoltaic panels", "sunlight converted into electricity", True, True, "reviewed-link"),
+            SemanticPair("renewable energy farm", "photovoltaic power generation", True, True, "reviewed-link"),
+            SemanticPair("classical piano composition", "orchestral music performance", True, True, "reviewed-link"),
+            SemanticPair("solar photovoltaic panels", "classical piano composition", False, True, "reviewed-negative"),
+            SemanticPair("renewable energy farm", "orchestral music performance", False, True, "reviewed-negative"),
+        ]
+        encoder = SemanticMemoryEncoder(config)
+        encoder.fit(pairs)
+        return encoder
+
+    def test_semantic_retrieval_requires_trained_encoder(self):
+        self.store.add("Photovoltaic panels convert sunlight into electricity.")
+        encoder = SemanticMemoryEncoder(SemanticTrainingConfig(input_dim=64, embedding_dim=8, epochs=1))
+        with self.assertRaisesRegex(ValueError, "trained"):
+            self.store.retrieve_semantic("solar power", encoder)
+
+    def test_semantic_retrieval_ranks_memories_and_applies_threshold(self):
+        target = self.store.add("Photovoltaic power generation from sunlight.", importance=5)
+        self.store.add("Classical piano and orchestral music.", importance=3)
+        encoder = self._trained_semantic_encoder()
+        matches = self.store.retrieve_semantic("solar photovoltaic", encoder, limit=2)
+        self.assertEqual(matches[0].memory.memory_id, target.memory_id)
+        self.assertIn("semantic:encoder", matches[0].matched_terms)
+        filtered = self.store.retrieve_semantic("solar photovoltaic", encoder, minimum_score=1.0)
+        self.assertEqual(filtered, [])
+
+    def test_hybrid_retrieval_combines_lexical_and_semantic_provenance(self):
+        target = self.store.add("Photovoltaic power generation from sunlight.", importance=5)
+        self.store.add("Classical piano and orchestral music.", importance=3)
+        encoder = self._trained_semantic_encoder()
+        matches = self.store.retrieve_hybrid("solar photovoltaic", encoder, limit=2)
+        self.assertEqual(matches[0].memory.memory_id, target.memory_id)
+        self.assertIn("semantic:encoder", matches[0].matched_terms)
+
+    def test_hybrid_retrieval_validates_weights(self):
+        encoder = self._trained_semantic_encoder()
+        with self.assertRaises(ValueError):
+            self.store.retrieve_hybrid("solar", encoder, lexical_weight=float("nan"))
+        with self.assertRaises(ValueError):
+            self.store.retrieve_hybrid("solar", encoder, lexical_weight=0, semantic_weight=0)
 
     def test_invalid_inputs_are_rejected(self):
         with self.assertRaises(ValueError):
