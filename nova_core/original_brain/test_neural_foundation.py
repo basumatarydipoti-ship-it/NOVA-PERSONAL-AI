@@ -26,11 +26,13 @@ class IdentityTests(unittest.TestCase):
 class TokenizerTests(unittest.TestCase):
     def test_round_trip_unicode(self):
         tokenizer = ByteTokenizer()
-        source = "NOVA — नमस्ते 🌌"
-        encoded = tokenizer.encode(source)
-        self.assertEqual(encoded[0], BOS_ID)
-        self.assertEqual(encoded[-1], EOS_ID)
-        self.assertEqual(tokenizer.decode(encoded), source)
+        samples = ["NOVA speaks English clearly.", "नमस्ते NOVA, आप कैसी हैं?", "Hindi and English — दोनों।"]
+        for source in samples:
+            with self.subTest(source=source):
+                encoded = tokenizer.encode(source)
+                self.assertEqual(encoded[0], BOS_ID)
+                self.assertEqual(encoded[-1], EOS_ID)
+                self.assertEqual(tokenizer.decode(encoded), source)
 
     def test_invalid_token_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -189,7 +191,7 @@ class CorpusProvenanceTests(unittest.TestCase):
                 {"text": "TRAIN " * 20, "approved_for_training": True, "split": "train"},
                 {"text": "EVALUATION " * 20, "approved_for_training": True, "split": "eval"},
             ]
-            path.write_text("".join(json.dumps(row) + "\\n" for row in rows), encoding="utf-8")
+            path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
             train = TokenWindowDataset(path, ByteTokenizer(), sequence_length=16, split="train")
             evaluation = TokenWindowDataset(path, ByteTokenizer(), sequence_length=16, split="eval")
             self.assertGreater(len(train), 0)
