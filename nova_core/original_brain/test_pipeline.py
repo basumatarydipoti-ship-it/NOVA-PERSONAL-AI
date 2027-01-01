@@ -171,7 +171,7 @@ class TrainingPipelineTests(unittest.TestCase):
                 "split": "train",
             }]
             corpus.write_text(
-                "".join(json.dumps(row) + "\\n" for row in rows), encoding="utf-8"
+                "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
             )
             config = ModelConfig(
                 max_sequence_length=16, width=16, layers=1, heads=2
