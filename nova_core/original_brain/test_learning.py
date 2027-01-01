@@ -77,6 +77,34 @@ class LearningQueueTests(unittest.TestCase):
         self.assertTrue(rows[0]["approved_for_training"])
         self.assertEqual(rows[0]["split"], "train")
 
+    def test_recall_returns_only_approved_relevant_experiences(self):
+        approved = self.queue.capture(self.experience(
+            summary="NOVA should answer in Hindi and English."
+        ))
+        pending = self.queue.capture(self.experience(
+            summary="NOVA should use a concise Hindi response."
+        ))
+        rejected = self.queue.capture(self.experience(
+            summary="NOVA should answer in Hindi and English."
+        ))
+        self.queue.review(approved.experience.experience_id, approve=True)
+        self.queue.review(rejected.experience.experience_id, approve=False)
+
+        matches = self.queue.retrieve_approved("NOVA Hindi English language")
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0].item.experience.experience_id,
+                         approved.experience.experience_id)
+        self.assertEqual(matches[0].matched_terms, ("english", "hindi", "nova"))
+        self.assertGreater(matches[0].score, 0)
+
+    def test_recall_limit_and_query_validation(self):
+        with self.assertRaises(ValueError):
+            self.queue.retrieve_approved("")
+        with self.assertRaises(ValueError):
+            self.queue.retrieve_approved("NOVA", limit=0)
+        with self.assertRaises(ValueError):
+            self.queue.retrieve_approved("NOVA", limit=True)
+
     def test_export_rejects_incomplete_provenance(self):
         with self.assertRaises(ValueError):
             self.queue.export_approved(
