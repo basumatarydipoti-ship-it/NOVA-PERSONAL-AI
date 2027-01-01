@@ -842,6 +842,11 @@ fun NovaNativeHome() {
                         NativeSettingsScreen(
                             authenticated = authenticated,
                             avatarUri = masterAvatarUri,
+                            novaAvatarUri = avatarUri,
+                            onNovaAvatarChanged = { selected ->
+                                avatarUri = selected
+                                appContext.getSharedPreferences("nova_profile", android.content.Context.MODE_PRIVATE).edit().putString("avatar_uri", selected).apply()
+                            },
                             onAvatarChanged = { selected ->
                                 masterAvatarUri = selected
                                 appContext.getSharedPreferences("nova_profile", android.content.Context.MODE_PRIVATE).edit().putString("master_avatar_uri", selected).apply()
