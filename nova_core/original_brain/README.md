@@ -697,8 +697,25 @@ explicit-link retrieval remain the transparent fallback.
 ### Semantic retrieval and dataset preparation
 
 The experimental encoder can batch-encode texts, score aligned text pairs,
-rank candidates, and report Recall@k, Precision@k, MRR and nDCG@k. Ranking
-requires a trained encoder; a randomly initialized projection is never treated
+rank candidates, and report Recall@k, Precision@k, MRR, nDCG@k, MAP@k and the
+number of evaluated queries. Ranking ties retain candidate input order, and
+the evaluation API validates relevance-label types and indices. Threshold
+calibration requires both positive and negative approved examples.
+
+Training uses deterministic mini-batches and class-balanced positive/negative
+loss contributions, so a larger class cannot dominate simply by having more
+pairs. An optional, separately supplied validation set can guide best-checkpoint
+selection and validation-based early stopping. Training and validation text
+must be disjoint; the final evaluation partition must remain separate from
+validation and threshold calibration. Training reports include class counts,
+validation-loss history and the metric used for checkpoint selection.
+
+validate_semantic_dataset checks approval, both labels, text separation,
+conflicting pair labels and the dataset SHA-256 before candidate training.
+This also protects the training path from manually constructed or tampered
+dataset objects.
+
+Ranking requires a trained encoder; a randomly initialized projection is never treated
 as a valid semantic retriever.
 
 `MemoryStore.retrieve_semantic` can rank active memories using an explicitly
