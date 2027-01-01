@@ -112,7 +112,7 @@ class SemanticMemoryEncoder:
         """Compute Recall@k, Precision@k, MRR and nDCG@k on labelled queries."""
         if not queries or not candidates or len(queries) != len(relevant):
             raise ValueError("queries, candidates and relevance labels must align")
-        if k < 1 or any(i < 0 or i >= len(candidates) for group in relevant for i in group):
+        if not isinstance(k, int) or isinstance(k, bool) or k < 1 or any(i < 0 or i >= len(candidates) for group in relevant for i in group):
             raise ValueError("invalid k or relevant candidate index")
         recalls, precisions, reciprocal_ranks, ndcgs = [], [], [], []
         import math as _math
@@ -123,7 +123,7 @@ class SemanticMemoryEncoder:
             indices = [index for index, _ in ranked]
             hits = len(set(indices) & truth)
             recalls.append(hits / len(truth))
-            precisions.append(hits / k)
+            precisions.append(hits / min(k, len(candidates)))
             first_rank = next((position for position, index in enumerate(indices, 1) if index in truth), None)
             reciprocal_ranks.append(0.0 if first_rank is None else 1.0 / first_rank)
             dcg = sum(1.0 / _math.log2(position + 1) for position, index in enumerate(indices, 1) if index in truth)
