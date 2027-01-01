@@ -56,7 +56,7 @@ class BenchmarkTests(unittest.TestCase):
     def test_runner_returns_summary_and_per_case_review_data(self):
         report = run_benchmark(self.checkpoint, self.write_cases([self.valid_case()]), max_new_tokens=2)
         self.assertEqual(report["summary"]["cases"], 1)
-        self.assertIn("exact_match_rate", report["summary"])
+        self.assertIn("exact_match_rate", report["summary"])\n        self.assertIn("en", report["by_language"])
         self.assertEqual(len(report["results"]), 1)
         self.assertIn("Human review is required", report["interpretation"])
 
