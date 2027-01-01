@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import math
 import re
 import sqlite3
 from pathlib import Path
@@ -24,8 +25,17 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _term_counts(value: str) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for raw in _WORDS.findall(value):
+        word = raw.casefold()
+        if len(word) > 1 and word not in _STOP:
+            counts[word] = counts.get(word, 0) + 1
+    return counts
+
+
 def _terms(value: str) -> set[str]:
-    return {word.casefold() for word in _WORDS.findall(value) if len(word) > 1 and word.casefold() not in _STOP}
+    return set(_term_counts(value))
 
 
 @dataclass(frozen=True)
@@ -200,24 +210,60 @@ class MemoryStore:
                 raise KeyError(memory_id)
 
     def retrieve(self, query: str, *, limit: int = 5) -> list[MemoryMatch]:
-        if not query.strip():
+        """Rank active memories with BM25, importance and light access signals."""
+        if not isinstance(query, str) or not query.strip():
             raise ValueError("query must be non-empty")
         if limit < 1:
             raise ValueError("limit must be positive")
-        query_terms = _terms(query)
+        query_terms = _term_counts(query)
         if not query_terms:
             return []
+
         candidates = self.list()
+        if not candidates:
+            return []
+        documents = [
+            _term_counts(memory.content + " " + memory.category + " " + " ".join(memory.tags))
+            for memory in candidates
+        ]
+        document_frequency: dict[str, int] = {}
+        for document in documents:
+            for term in document:
+                document_frequency[term] = document_frequency.get(term, 0) + 1
+        average_length = max(
+            sum(sum(document.values()) for document in documents) / len(documents),
+            1.0,
+        )
+        total_documents = len(documents)
+        k1, b = 1.5, 0.75
         ranked: list[MemoryMatch] = []
-        for memory in candidates:
-            memory_terms = _terms(memory.content + " " + memory.category + " " + " ".join(memory.tags))
-            matched = query_terms & memory_terms
+        for memory, document in zip(candidates, documents):
+            matched = set(query_terms) & set(document)
             if not matched:
                 continue
-            score = (len(matched) / len(query_terms)) * 0.7 + (memory.importance / 5) * 0.2
-            score += min(memory.access_count, 10) * 0.01
-            ranked.append(MemoryMatch(memory, round(score, 4), tuple(sorted(matched))))
-        ranked.sort(key=lambda item: (item.score, item.memory.updated_at), reverse=True)
+            length = sum(document.values())
+            score = 0.0
+            for term in matched:
+                frequency = document[term]
+                df = document_frequency[term]
+                inverse_frequency = math.log(
+                    1.0 + (total_documents - df + 0.5) / (df + 0.5)
+                )
+                denominator = frequency + k1 * (
+                    1.0 - b + b * length / average_length
+                )
+                score += inverse_frequency * (
+                    frequency * (k1 + 1.0) / denominator
+                )
+            score += (memory.importance / 5) * 0.05
+            score += min(memory.access_count, 10) * 0.005
+            ranked.append(
+                MemoryMatch(memory, round(score, 4), tuple(sorted(matched)))
+            )
+        ranked.sort(
+            key=lambda item: (item.score, item.memory.importance, item.memory.updated_at),
+            reverse=True,
+        )
         selected = ranked[:limit]
         if selected:
             with self._connect() as db:
