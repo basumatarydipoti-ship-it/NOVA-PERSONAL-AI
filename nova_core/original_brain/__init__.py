@@ -25,6 +25,7 @@ from .memory import Memory, MemoryLink, MemoryMatch, MemoryStore
 from .semantic_memory import SemanticMemoryEncoder, SemanticPair, SemanticTrainingConfig
 from .semantic_dataset import SemanticDataset, build_semantic_dataset, load_semantic_pairs, write_semantic_pairs
 from .semantic_training import SemanticTrainingReport, train_semantic_candidate
+from .semantic_index import SemanticIndexEntry, SemanticMemoryIndex
 from .model_registry import ModelRegistry
 from .pipeline import run_training_pipeline
 from .planner import CognitivePlan, create_plan
@@ -65,6 +66,8 @@ __all__ = [
     "write_semantic_pairs",
     "SemanticTrainingReport",
     "train_semantic_candidate",
+    "SemanticIndexEntry",
+    "SemanticMemoryIndex",
     "KnowledgeFact",
     "KnowledgeMatch",
     "KnowledgePath",
