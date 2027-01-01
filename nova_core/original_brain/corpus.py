@@ -33,7 +33,7 @@ def validate_corpus(path: str | Path) -> dict[str, int | list[str]]:
                 continue
             missing = [key for key in REQUIRED_FIELDS if not row.get(key)]
             if missing:
-                errors.append(f"line {line_no}: missing {", ".join(missing)}")
+                errors.append("line " + str(line_no) + ": missing " + ", ".join(missing))
                 continue
             if row.get("approved_for_training") is not True:
                 errors.append(f"line {line_no}: approval flag must be true")
