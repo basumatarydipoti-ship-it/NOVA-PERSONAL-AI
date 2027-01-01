@@ -341,3 +341,24 @@ print(result.retrieved_knowledge)
 ```
 
 The graph does not independently verify sources or infer truth from confidence scores. Approval is a review decision, not proof. Retrieval is lexical for now; embedding-based semantic retrieval and contradiction detection remain future improvements.
+
+
+## Transparent reasoning engine
+
+- reasoning.py ranks supplied evidence by lexical relevance and retains each evidence source.
+- It detects conflicting structured claims when the same subject and predicate have different values.
+- It returns a clear status: supported, conflicting or insufficient, plus missing terms and a suggested next step.
+- runtime.py combines retrieved memory and approved knowledge into evidence for the reasoning engine and exposes the assessment in CognitiveResult.
+- This is an explainable evidence-organising scaffold, not proof of truth or a trained general reasoning model. Relevance and confidence scores are not probabilities; sources still need independent verification.
+- test_reasoning.py covers evidence ranking, provenance, conflicts, insufficient evidence and invalid inputs.
+
+Example:
+
+```python
+from nova_core.original_brain.runtime import CognitiveRuntime
+
+result = CognitiveRuntime().process("What do we know about NOVA?")
+print(result.reasoning.status)
+print(result.reasoning.explanation)
+print(result.reasoning.suggested_next_step)
+```
