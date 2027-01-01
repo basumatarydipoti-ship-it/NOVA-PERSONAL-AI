@@ -21,7 +21,7 @@ class OERSIDiscoveryTests(unittest.TestCase):
                         "mainEntityOfPage": {"@id": "https://resource.example.org/algebra"},
                         "description": "A reviewed candidate resource.",
                         "inlanguage": "en",
-                        "license": "https://creativecommons.org/licenses/by/4.0/",
+                        "license": {"name": "CC BY 4.0", "@id": "https://creativecommons.org/licenses/by/4.0/"},
                         "sourceOrganization": {"name": "Example University"},
                     }},
                     {"_id": "r2", "_source": {
@@ -44,7 +44,7 @@ class OERSIDiscoveryTests(unittest.TestCase):
         item = results[0]
         self.assertEqual(item.title, "Open algebra")
         self.assertEqual(item.resource_url, "https://resource.example.org/algebra")
-        self.assertIsNone(item.license_name)
+        self.assertEqual(item.license_name, "CC BY 4.0")
         self.assertEqual(item.license_url, "https://creativecommons.org/licenses/by/4.0/")
         self.assertEqual(item.provider, "Example University")
         self.assertEqual(item.record_id, "r1")
