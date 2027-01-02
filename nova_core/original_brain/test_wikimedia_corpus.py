@@ -31,6 +31,7 @@ class WikimediaCorpusTests(unittest.TestCase):
             self.assertEqual(len(items), 1)
             self.assertEqual(items[0].status, "pending")
             self.assertEqual(items[0].license_name, "CC-BY-SA-4.0")
+            self.assertEqual(items[0].stage, "knowledge")
             self.assertIn("oldid=12345", items[0].source_url)
 
 
@@ -70,6 +71,14 @@ class WikimediaCorpusTests(unittest.TestCase):
             _license_details(result),
             ("CC-BY-SA-4.0", "https://creativecommons.org/licenses/by-sa/4.0/deed.en"),
         )
+
+    def test_collection_rejects_invalid_curriculum_stage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                collect_candidates(
+                    Path(directory) / "inbox.sqlite3", language="en",
+                    queries=["science"], stage="reasoning",
+                )
 
     def test_unknown_licence_is_skipped(self):
         page_text = "This is a reviewed-looking encyclopaedia extract. " * 20
