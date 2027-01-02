@@ -1005,3 +1005,31 @@ depends on explicitly registered handlers. It does not autonomously grant
 itself new tools, train model weights, promote checkpoints, or deploy itself.
 V0.7 remains isolated on `nova-original-brain`; production Gemini, the live
 backend, and the existing UI remain unchanged.
+
+## V0.8 capability validation milestone
+
+V0.8 adds a repeatable, isolated capability-validation suite in
+`capability_validation.py`. It runs synthetic end-to-end probes against a
+fresh temporary `IntegratedBrain` and removes the temporary stores afterwards.
+The suite checks:
+
+- Persistent memory recall after reconstructing the integrated brain.
+- Knowledge remaining unavailable while pending and becoming retrievable only
+  after explicit approval.
+- Detection of conflicting approved structured facts.
+- Conversation reference continuity using the actual earlier message text.
+- Goal-directed agent replanning after each tool observation.
+- Confirmation gates preventing protected tool execution without approval.
+- Execution of an explicitly confirmed step.
+- Visible tool-failure reporting and stop-on-error behaviour.
+
+The report includes per-check outcomes, a stable suite fingerprint, pass rate,
+scope, and explicit limitations. A fully passing report is only eligible for
+human review; it is not production approval. The probes use synthetic fixtures
+and a generator contract stub, so they do not measure neural generation
+quality, open-ended reasoning, real-world factual accuracy, or human-level
+intelligence. The suite runs in temporary storage and does not read or mutate
+production data, train weights, register checkpoints, promote models, or deploy.
+
+V0.8 is a software capability-validation milestone, not proof that the original
+brain is ready to replace Gemini. Production remains unchanged.
