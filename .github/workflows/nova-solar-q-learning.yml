@@ -61,7 +61,14 @@ jobs:
               difficulty=2,
               output="candidate/solar-q-learning-report.json",
           )
-          from nova_core.original_brain.virtual_world_q_learning import TabularSolarQLearner\n          import json as _json\n          policy = TabularSolarQLearner.from_dict(_json.loads(Path(\"candidate/solar_q_table.json\").read_text()))\n          sweep = evaluate_difficulty_sweep(policy, seeds=list(range(20278800, 20279800)))\n          Path(\"candidate/solar-difficulty-sweep.json\").write_text(_json.dumps(sweep, indent=2) + \"\\n\", encoding=\"utf-8\")\n          print(json.dumps(result, indent=2))\n          print(\"DIFFICULTY_SWEEP\")\n          print(json.dumps(sweep, indent=2))
+          from nova_core.original_brain.virtual_world_q_learning import TabularSolarQLearner
+          import json as _json
+          policy = TabularSolarQLearner.from_dict(_json.loads(Path("candidate/solar_q_table.json").read_text()))
+          sweep = evaluate_difficulty_sweep(policy, seeds=list(range(20278800, 20279800)))
+          Path("candidate/solar-difficulty-sweep.json").write_text(_json.dumps(sweep, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(result, indent=2))
+          print("DIFFICULTY_SWEEP")
+          print(json.dumps(sweep, indent=2))
           PY
       - name: Upload isolated policy and evaluation evidence
         uses: actions/upload-artifact@v4
