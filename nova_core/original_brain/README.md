@@ -973,3 +973,35 @@ V0.6 adds `IntegratedBrain`, a persistent composition root that wires the checkp
 The integration keeps the existing subsystems as the source of truth rather than duplicating their databases or algorithms. Memory and knowledge use separate local SQLite stores; knowledge remains pending until approved. Experience capture never grants training permission: consent and explicit review are still required before an experience can be recalled as an approved learning example. Performance reports use only verified user feedback. No training, checkpoint promotion, deployment, production API wiring, Gemini changes or UI changes occur during a conversation.
 
 The integrated-brain tests exercise the full response path, evidence propagation, pending/approved boundaries, consent enforcement, feedback reporting, persistence across restart, and truthful health reporting. This milestone demonstrates software integration, not human-level intelligence or a trained replacement model.
+
+
+## V0.7 independent intelligence milestone
+
+V0.7 introduces a bounded goal-directed agent loop in `agent.py`. A planner
+receives the goal and the complete observation history, proposes the next step,
+and is called again after each tool result. Replanning after every observation
+lets the next decision adapt to what actually happened instead of blindly
+executing a stale multi-step plan.
+
+Capabilities and boundaries:
+
+- An explicit tool registry is the agent's capability allowlist. No ambient
+  file, network, credential, or operating-system access is granted.
+- Every run has a validated iteration budget; repeated step IDs cannot execute
+  twice, and unknown tools fail closed.
+- Steps that declare `requires_confirmation` pause with
+  `awaiting_confirmation` unless their exact step ID is explicitly approved.
+- Tool exceptions become recorded failure observations; the loop stops rather
+  than hiding the error or continuing blindly.
+- Plans must retain the original goal and use unique step IDs. The planner can
+  explicitly declare completion; otherwise the runner reports a blocked or
+  iteration-limit state rather than claiming success.
+- `IntegratedBrain.create_agent` exposes the loop through the V0.6 composition
+  root without adding ambient permissions or changing normal chat behaviour.
+
+The agent loop is an orchestration capability, not proof of general
+intelligence. Planning quality depends on the injected planner; tool quality
+depends on explicitly registered handlers. It does not autonomously grant
+itself new tools, train model weights, promote checkpoints, or deploy itself.
+V0.7 remains isolated on `nova-original-brain`; production Gemini, the live
+backend, and the existing UI remain unchanged.
