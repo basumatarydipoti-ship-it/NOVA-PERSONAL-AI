@@ -9,6 +9,7 @@ checkpoints, or accesses production.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import os
@@ -64,6 +65,15 @@ def run_supervisor(
     approved.mkdir(parents=True, exist_ok=True)
     reports.mkdir(parents=True, exist_ok=True)
     loop = ContinuousLearningLoop(database)
+    with loop._connect() as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS supervisor_teacher_runs (
+                file_name TEXT PRIMARY KEY,
+                source_sha256 TEXT NOT NULL,
+                checkpoint_sha256 TEXT NOT NULL,
+                completed_at TEXT NOT NULL
+            )
+        """)
     cycle = 0
     last_state: dict = {}
 
@@ -82,16 +92,37 @@ def run_supervisor(
         tutor_result = {"status": "skipped", "reason": "Gemini teacher is opt-in"}
         if teacher is not None:
             tutor_records = []
+            checkpoint_path = Path(checkpoint)
+            if not checkpoint_path.is_file():
+                raise FileNotFoundError(checkpoint_path)
+            checkpoint_hash = hashlib.sha256(checkpoint_path.read_bytes()).hexdigest()
             for source in sorted(approved.glob("*.jsonl")):
                 if _STOP:
                     break
                 try:
+                    source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+                    with loop._connect() as db:
+                        previous = db.execute(
+                            "SELECT source_sha256,checkpoint_sha256 FROM supervisor_teacher_runs WHERE file_name=?",
+                            (source.name,),
+                        ).fetchone()
+                    if previous and previous["source_sha256"] == source_hash and previous["checkpoint_sha256"] == checkpoint_hash:
+                        tutor_records.append({"file": source.name, "status": "skipped_unchanged"})
+                        continue
                     result = run_cycle(
                         checkpoint=checkpoint, materials_path=source,
                         output_path=reports / f"teacher-cycle-{cycle + 1}-{source.stem}.json",
                         teacher=teacher, max_materials=max_materials_per_cycle,
                     )
-                    tutor_records.append({"file": source.name, **result})
+                    with loop._connect() as db:
+                        db.execute(
+                            "INSERT INTO supervisor_teacher_runs(file_name,source_sha256,checkpoint_sha256,completed_at) "
+                            "VALUES(?,?,?,?) ON CONFLICT(file_name) DO UPDATE SET "
+                            "source_sha256=excluded.source_sha256,checkpoint_sha256=excluded.checkpoint_sha256,"
+                            "completed_at=excluded.completed_at",
+                            (source.name, source_hash, checkpoint_hash, _now()),
+                        )
+                    tutor_records.append({"file": source.name, "status": "completed", **result})
                 except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
                     LOG.exception("Teacher/student cycle failed for %s", source.name)
                     tutor_records.append({"file": source.name, "error": str(exc)})
