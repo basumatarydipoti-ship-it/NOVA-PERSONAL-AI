@@ -1,0 +1,27 @@
+[Unit]
+Description=NOVA Original Brain Isolated Study Supervisor
+After=network.target
+
+[Service]
+Type=simple
+User=nova
+Group=nova
+WorkingDirectory=/opt/nova/original-brain
+ExecStart=/usr/bin/python3 -m nova_core.original_brain.study_supervisor --database /var/lib/nova/study.sqlite3 --approved-dir /var/lib/nova/approved --report-dir /var/lib/nova/reports --interval 300
+Restart=always
+RestartSec=10
+TimeoutStopSec=30
+KillSignal=SIGTERM
+
+# The default service performs local study preparation only.
+# Gemini teacher calls require an explicit CLI opt-in and are not enabled here.
+CPUQuota=50%
+MemoryMax=1G
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/nova
+
+[Install]
+WantedBy=multi-user.target
