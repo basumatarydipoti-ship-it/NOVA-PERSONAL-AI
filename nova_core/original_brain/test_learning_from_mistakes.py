@@ -69,6 +69,8 @@ class LearningFromMistakesTests(unittest.TestCase):
         obs = inspected["observation"]
         result = world.step("repair_inverter")
         self.assertIn("Recurring inverter fault returned after repair", result["feedback"])
+        self.assertLessEqual(result["reward"], -0.06)
+        self.assertEqual(world.report()["cumulative_reward"], inspected["reward"] + result["reward"])
         memory = MistakeMemory()
         self.assertEqual(memory.record(obs, "repair_inverter", result["feedback"]),
                          "recurring_inverter_fault")
