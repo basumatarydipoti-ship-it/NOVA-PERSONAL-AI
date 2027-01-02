@@ -6,10 +6,10 @@ import re
 from typing import Iterable
 
 
-_WORDS = re.compile(r"[\\w']+", re.UNICODE)
+_WORDS = re.compile(r"[\w']+", re.UNICODE)
 _REFERENCE_CUES = re.compile(
-    r"\\b(that one|that|it|this one|this|previous version|earlier|before|"
-    r"what did i say|what you said|what did you say|what about|same|continue|go on)\\b|"
+    r"\b(that one|that|it|this one|this|previous version|earlier|before|"
+    r"what did i say|what you said|what did you say|what about|same|continue|go on)\b|"
     r"(वो वाला|वह वाला|उसके बारे में|पहले क्या कहा|मैंने क्या कहा|इसके बारे में|और बताओ)",
     re.IGNORECASE,
 )
@@ -83,9 +83,9 @@ def resolve_reference(
         return None
 
     query = user_message.casefold()
-    if re.search(r"\\bwhat did i say\\b|मैंने क्या कहा", query):
+    if re.search(r"\bwhat did i say\b|मैंने क्या कहा", query):
         preferred = "user"
-    elif re.search(r"\\bwhat (?:you|did you) say\\b|\\bprevious version\\b", query):
+    elif re.search(r"\bwhat (?:you|did you) say\b|\bprevious version\b", query):
         preferred = "assistant"
     else:
         preferred = None
