@@ -18,8 +18,8 @@ def _exercise(score: int, title: str, passage: str, previous_question: str) -> t
     if score < 60:
         level = "remedial"
         question = (
-            f"REMEDIAL PRACTICE — {title}\\n"
-            f"Source passage: {excerpt}\\n"
+            f"REMEDIAL PRACTICE — {title}\n"
+            f"Source passage: {excerpt}\n"
             "In 3–5 simple sentences, explain the central idea. Define the most "
             "important term, then give one example that is directly supported by "
             "the passage. Do not add facts that the passage does not establish."
@@ -27,9 +27,9 @@ def _exercise(score: int, title: str, passage: str, previous_question: str) -> t
     elif score < 80:
         level = "application"
         question = (
-            f"APPLICATION PRACTICE — {title}\\n"
-            f"Source passage: {excerpt}\\n"
-            f"Earlier exercise: {previous_question[:600]}\\n"
+            f"APPLICATION PRACTICE — {title}\n"
+            f"Source passage: {excerpt}\n"
+            f"Earlier exercise: {previous_question[:600]}\n"
             "Apply the passage's main principle to a new, clearly labelled "
             "hypothetical example. Show the reasoning step by step, identify "
             "which parts are supported by the source, and state one uncertainty."
@@ -37,9 +37,9 @@ def _exercise(score: int, title: str, passage: str, previous_question: str) -> t
     else:
         level = "transfer"
         question = (
-            f"TRANSFER / CHALLENGE PRACTICE — {title}\\n"
-            f"Source passage: {excerpt}\\n"
-            f"Earlier exercise: {previous_question[:600]}\\n"
+            f"TRANSFER / CHALLENGE PRACTICE — {title}\n"
+            f"Source passage: {excerpt}\n"
+            f"Earlier exercise: {previous_question[:600]}\n"
             "Build a counterexample or boundary case that tests the principle. "
             "Explain whether the source supports your conclusion, identify an "
             "assumption, and state what additional evidence would be needed. "
@@ -130,7 +130,7 @@ def main() -> int:
     args = parser.parse_args()
     result = generate_adaptive_exercises(database=args.database, limit=args.limit)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\\n",
+    args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
                            encoding="utf-8")
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
