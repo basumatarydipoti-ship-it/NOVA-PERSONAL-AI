@@ -14,6 +14,7 @@ import torch
 from torch.utils.data import DataLoader, Dataset
 
 from .dataset import conversation_pairs
+from .corpus import validate_corpus
 from .model_v2 import NovaLanguageModelV2, NovaV2Config
 from .tokenizer import BPETokenizer, ByteTokenizer, tokenizer_to_dict
 
@@ -146,6 +147,9 @@ def train_v2_supervised(
 ) -> dict:
     """Fine-tune a V2 checkpoint on approved conversation or instruction turns."""
     cfg = training_config or SupervisedTrainingConfig()
+    validation = validate_corpus(dataset_path)
+    if validation["errors"]:
+        raise ValueError("corpus validation failed: " + "; ".join(validation["errors"][:8]))
     if model_config.vocab_size != tokenizer.vocab_size:
         raise ValueError("model vocabulary size must match tokenizer vocabulary size")
     if cfg.device.startswith("cuda") and not torch.cuda.is_available():
