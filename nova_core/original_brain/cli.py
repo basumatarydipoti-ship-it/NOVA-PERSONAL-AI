@@ -63,6 +63,8 @@ def build_parser() -> argparse.ArgumentParser:
     curriculum_train.add_argument("--layers", type=int, default=4)
     curriculum_train.add_argument("--heads", type=int, default=4)
     curriculum_train.add_argument("--bpe-vocab-size", type=int, default=0)
+    curriculum_train.add_argument("--replay-ratio", type=float, default=0.25)
+    curriculum_train.add_argument("--replay-seed", type=int, default=17)
 
     evaluate = commands.add_parser("evaluate", help="evaluate a checkpoint on held-out approved data")
     evaluate.add_argument("--data", type=Path, required=True)
@@ -135,7 +137,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "curriculum-train":
             metrics = run_curriculum_pipeline(
                 args.data, args.checkpoint, args.registry,
-                model_config=config, training_config=training, tokenizer=tokenizer, label=args.label,
+                model_config=config, training_config=training, tokenizer=tokenizer,
+                label=args.label, replay_ratio=args.replay_ratio, replay_seed=args.replay_seed,
             )
         elif args.command == "train":
             metrics = train_model(
