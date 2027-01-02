@@ -124,7 +124,7 @@ def collect_candidates(
             "action": "query", "pageids": "|".join(pageids),
             "prop": "extracts|info|revisions", "explaintext": 1,
             "exsectionformat": "plain", "inprop": "url",
-            "rvprop": "ids", "rvlimit": 1,
+            "rvprop": "ids",
         })
         for page in details.get("query", {}).get("pages", []):
             pageid = page.get("pageid")
