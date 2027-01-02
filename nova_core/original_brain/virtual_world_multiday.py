@@ -146,6 +146,13 @@ class MultiDaySolarWorld:
             s.grid_available = False
         elif self._rng.random() < 0.035:
             s.grid_available = not s.grid_available
+        # In the deterministic repeated-fault stress scenario, expose the failed
+        # repair outcome as explicit feedback so the learner can stop repeating it.
+        if self.stress_profile in {"repeated_inverter_faults", "compound_stress"} and action == "repair_inverter":
+            feedback = (
+                "Recurring inverter fault returned after repair; another repair is not "
+                "resolving the persistent fault in this scenario."
+            )
         s.day += 1
         if s.day > self.horizon_days:
             s.ended = True
