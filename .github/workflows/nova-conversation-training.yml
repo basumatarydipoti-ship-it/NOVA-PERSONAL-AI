@@ -9,6 +9,7 @@ on:
       - ".github/workflows/nova-conversation-training.yml"
       - "nova_core/original_brain/supervised_v2.py"
       - "nova_core/original_brain/model_v2.py"
+      - "nova_core/original_brain/generation_v2.py"
   workflow_dispatch:
 
 permissions:
@@ -74,6 +75,27 @@ jobs:
               encoding="utf-8",
           )
           print(json.dumps(metrics, indent=2, ensure_ascii=False))
+          PY
+      - name: Smoke-test the trained V2 checkpoint with real prompts
+        run: |
+          python - <<'PY'
+          import json
+          from nova_core.original_brain.generation_v2 import V2CheckpointGenerator
+
+          generator = V2CheckpointGenerator(
+              "candidate/nova-v2-hindi-english-conversation.pt"
+          )
+          prompts = [
+              "Master: Hello, NOVA. Introduce yourself briefly.",
+              "Master: Mujhe project plan karne mein help karo.",
+          ]
+          results = [
+              {"prompt": prompt, "response": generator.generate(prompt, max_new_tokens=48)}
+              for prompt in prompts
+          ]
+          print(json.dumps(results, ensure_ascii=False, indent=2))
+          with open("candidate/generation-smoke.json", "w", encoding="utf-8") as stream:
+              json.dump(results, stream, ensure_ascii=False, indent=2)
           PY
       - name: Upload isolated candidate checkpoint and metrics
         uses: actions/upload-artifact@v4
