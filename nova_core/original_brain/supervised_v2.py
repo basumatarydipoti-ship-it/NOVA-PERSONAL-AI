@@ -27,8 +27,8 @@ class SupervisedTurnDataset(Dataset):
     ) -> None:
         if sequence_length < 2:
             raise ValueError("sequence_length must be at least 2")
-        if split not in {"train", "eval"}:
-            raise ValueError("split must be train or eval")
+        if split not in {"train", "validation", "eval"}:
+            raise ValueError("split must be train, validation, or eval")
         if stage not in {"conversation", "instruction"}:
             raise ValueError("stage must be conversation or instruction")
         self.sequence_length = sequence_length
@@ -167,13 +167,18 @@ def train_v2_supervised(
         dataset_path, tokenizer, sequence_length=model_config.max_sequence_length,
         split="train", stage=stage,
     )
-    eval_data = SupervisedTurnDataset(
+    validation_data = SupervisedTurnDataset(
+        dataset_path, tokenizer, sequence_length=model_config.max_sequence_length,
+        split="validation", stage=stage,
+    )
+    heldout_data = SupervisedTurnDataset(
         dataset_path, tokenizer, sequence_length=model_config.max_sequence_length,
         split="eval", stage=stage,
     )
     generator = torch.Generator().manual_seed(cfg.seed)
     train_loader = DataLoader(train_data, batch_size=cfg.batch_size, shuffle=True, generator=generator)
-    eval_loader = DataLoader(eval_data, batch_size=cfg.batch_size, shuffle=False)
+    validation_loader = DataLoader(validation_data, batch_size=cfg.batch_size, shuffle=False)
+    heldout_loader = DataLoader(heldout_data, batch_size=cfg.batch_size, shuffle=False)
     model = NovaLanguageModelV2(model_config).to(device)
     if initial_checkpoint_path is not None:
         previous = torch.load(initial_checkpoint_path, map_location=device, weights_only=True)
@@ -220,8 +225,8 @@ def train_v2_supervised(
         if not count:
             raise RuntimeError("supervised epoch contained no response targets")
         epoch_losses.append(total / count)
-        validation = _evaluate(model, eval_loader, device)
-        validation_loss = validation["response_loss"]
+        validation_metrics = _evaluate(model, validation_loader, device)
+        validation_loss = validation_metrics["response_loss"]
         epoch_eval_losses.append(validation_loss)
         if validation_loss < best_eval_loss - cfg.min_delta:
             best_eval_loss = validation_loss
@@ -236,7 +241,7 @@ def train_v2_supervised(
     if best_state is None:
         raise RuntimeError("training did not produce a valid checkpoint")
     model.load_state_dict(best_state, strict=True)
-    heldout = _evaluate(model, eval_loader, device)
+    heldout = _evaluate(model, heldout_loader, device)
     payload = model.checkpoint_payload()
     payload["tokenizer"] = tokenizer_to_dict(tokenizer)
     payload["training"] = {
@@ -245,17 +250,21 @@ def train_v2_supervised(
         "epochs": cfg.epochs,
         "steps": steps,
         "epoch_response_losses": epoch_losses,
-        "epoch_eval_response_losses": epoch_eval_losses,
+        "epoch_validation_response_losses": epoch_eval_losses,
         "best_epoch": best_epoch,
         "stopped_early": stopped_early,
         "early_stopping_patience": cfg.early_stopping_patience,
         "train_turns": train_data.turn_count,
         "train_response_tokens": train_data.supervised_tokens,
         "train_windows": len(train_data),
-        "eval_turns": eval_data.turn_count,
-        "eval_response_tokens": eval_data.supervised_tokens,
-        "eval_windows": len(eval_data),
+        "validation_turns": validation_data.turn_count,
+        "validation_response_tokens": validation_data.supervised_tokens,
+        "validation_windows": len(validation_data),
+        "eval_turns": heldout_data.turn_count,
+        "eval_response_tokens": heldout_data.supervised_tokens,
+        "eval_windows": len(heldout_data),
         "heldout": heldout,
+        "heldout_used_for_early_stopping": False,
         "corpus_sha256": hashlib.sha256(Path(dataset_path).read_bytes()).hexdigest(),
         "response_only_loss": True,
         "production_changed": False,
