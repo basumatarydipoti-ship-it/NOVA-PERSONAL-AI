@@ -51,8 +51,13 @@ def validate_files(paths: list[str | Path]) -> dict:
             else:
                 languages[language] = languages.get(language, 0) + 1
                 text = " ".join(str(row.get(k, "")) for k in ("title", "concept_explanation", "worked_example", "practice_prompt", "reference_answer"))
-                if language == "hi" and not has_devanagari(text):
-                    errors.append(f"{where}: Hindi record contains no Devanagari script")
+                if language == "hi":
+                    # Check each required lesson field independently: Hindi in
+                    # one field must not mask an English-only field elsewhere.
+                    for field in ("concept_explanation", "worked_example", "practice_prompt", "reference_answer"):
+                        value = row.get(field, "")
+                        if isinstance(value, str) and value.strip() and not has_devanagari(value):
+                            errors.append(f"{where}: Hindi field {field} contains no Devanagari script")
                 if language == "en" and has_devanagari(text):
                     errors.append(f"{where}: English record unexpectedly contains Devanagari script")
             domains[row.get("domain", "unknown")] = domains.get(row.get("domain", "unknown"), 0) + 1
