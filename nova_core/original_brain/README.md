@@ -964,3 +964,12 @@ The curriculum trainer now uses deterministic, stage-balanced rehearsal replay t
 The original-brain CI suite passed **406 tests** on the V0.5 implementation commit. Rehearsal replay is a training-data strategy, not proof that catastrophic forgetting has been eliminated; actual retention still depends on corpus quality, model capacity, training settings and held-out measurements.
 
 V0.5 remains isolated from production. It does not alter the live Gemini-backed assistant, production UI, backend, or deploy any candidate checkpoint.
+
+
+## V0.6 integrated brain milestone
+
+V0.6 adds `IntegratedBrain`, a persistent composition root that wires the checkpoint-backed generator to contextual retrieval, reviewed memory, approved knowledge, reasoning, planning, response reflection, approved experience recall and verified performance measurement. It provides explicit methods for remembering information, adding and reviewing knowledge, capturing and reviewing experiences, recording verified outcomes, and inspecting a content-free health snapshot.
+
+The integration keeps the existing subsystems as the source of truth rather than duplicating their databases or algorithms. Memory and knowledge use separate local SQLite stores; knowledge remains pending until approved. Experience capture never grants training permission: consent and explicit review are still required before an experience can be recalled as an approved learning example. Performance reports use only verified user feedback. No training, checkpoint promotion, deployment, production API wiring, Gemini changes or UI changes occur during a conversation.
+
+The integrated-brain tests exercise the full response path, evidence propagation, pending/approved boundaries, consent enforcement, feedback reporting, persistence across restart, and truthful health reporting. This milestone demonstrates software integration, not human-level intelligence or a trained replacement model.
