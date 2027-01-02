@@ -39,7 +39,7 @@ def _prompt_group_keys(row: dict) -> set[str]:
         value = message.get("content")
         if not isinstance(value, str) or not value.strip():
             continue
-        fingerprint = re.sub(r"[^\\w\\s]", " ", value.casefold(), flags=re.UNICODE)
+        fingerprint = re.sub(r"[^\w\s]", " ", value.casefold(), flags=re.UNICODE)
         fingerprint = " ".join(fingerprint.split())
         if fingerprint:
             fingerprints.add(fingerprint)
