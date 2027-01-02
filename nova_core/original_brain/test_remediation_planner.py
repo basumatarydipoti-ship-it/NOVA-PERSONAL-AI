@@ -19,7 +19,7 @@ class RemediationPlannerTests(unittest.TestCase):
         actions = {item["task_id"]: item for item in plan["recommended_actions"]}
         self.assertEqual(actions["m1"]["priority"], "high")
         self.assertEqual(actions["s1"]["priority"], "review")
-        self.assertIn("not failure", actions["s1"]["recommended_next_step"])
+        self.assertIn("not failures", actions["s1"]["recommended_next_step"])
         self.assertNotIn("c1", actions)
         self.assertFalse(plan["training_started"])
         self.assertFalse(plan["evaluation_data_modified"])
