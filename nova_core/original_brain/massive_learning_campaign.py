@@ -2,6 +2,7 @@
 from __future__ import annotations
 import hashlib
 import json
+import re
 from collections import Counter
 from urllib.parse import urlsplit, urlunsplit
 from pathlib import Path
@@ -14,9 +15,16 @@ from .supervised_v2 import SupervisedTrainingConfig, train_v2_supervised
 from .tokenizer import BPETokenizer
 
 def _source_group_key(source_url: str) -> str:
-    """Group records from the same source page, ignoring record-level fragments."""
+    """Group page anchors together, but preserve explicit per-record identifiers."""
     parsed = urlsplit(source_url.strip())
-    return urlunsplit((parsed.scheme.lower(), parsed.netloc.lower(), parsed.path, parsed.query, ""))
+    fragment = parsed.fragment
+    # The checked-in seed corpus uses #record-NNN identifiers for distinct
+    # synthetic records stored in one JSONL file; those are not page anchors.
+    if re.fullmatch(r"record-[A-Za-z0-9_-]+", fragment):
+        return urlunsplit((parsed.scheme.lower(), parsed.netloc.lower(), parsed.path,
+                           parsed.query, fragment))
+    return urlunsplit((parsed.scheme.lower(), parsed.netloc.lower(), parsed.path,
+                       parsed.query, ""))
 
 
 def prepare_training_records(records: list[dict], *, validation_fraction: float = 0.1) -> list[dict]:
