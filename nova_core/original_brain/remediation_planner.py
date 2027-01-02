@@ -51,7 +51,7 @@ def build_remediation_plan(results: list[dict[str, Any]], *, max_items: int = 50
                 "observed_issue": "not_mechanically_scored",
                 "recommended_next_step": (
                     "Review the answer with a trusted rubric and reference evidence; "
-                    "do not treat an absent score as failure."
+                    "ungraded tasks are not failures, and an absent score must not be treated as one."
                 ),
                 "owner_review_required": True,
             })
