@@ -87,11 +87,14 @@ class ContinuousLearningLoop:
                 if not str(row["source_url"]).startswith("https://") or row["language"] not in {"en", "hi", "mixed"}:
                     rejected += 1
                     continue
-                db.execute(
+                if row["license"] not in {"Public Domain", "CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0"}:
+                    rejected += 1
+                    continue
+                cursor = db.execute(
                     "INSERT OR IGNORE INTO study_material VALUES(?,?,?,?,?,?)",
                     tuple(str(row[k]) for k in required),
                 )
-                imported += db.total_changes > 0
+                imported += max(0, cursor.rowcount)
         return {"imported": int(imported), "rejected_or_unapproved": rejected}
 
     def build_practice(self, *, per_material: int = 2) -> dict:
