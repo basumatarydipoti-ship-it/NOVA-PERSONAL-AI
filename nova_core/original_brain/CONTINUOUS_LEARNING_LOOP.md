@@ -33,6 +33,18 @@ python -m nova_core.original_brain.adaptive_exercises \
   --output artifacts/adaptive-exercises.json
 ```
 
+
+## Evidence alignment and independent references
+
+Each isolated practice answer now receives two separate reports:
+
+1. `evidence_verifier.py` checks sentence-level lexical overlap with the approved source used for the exercise and stores the evidence excerpts.
+2. `independent_reference_check.py` checks whether each answer sentence also has lexical overlap in at least two distinct HTTPS domains already present in the approved study-material library. Multiple URLs on the same hostname count only once.
+
+These reports are deliberately conservative and are not semantic fact-checking. Distinct domains may repeat the same underlying material; copied content can look corroborated; paraphrases and valid reasoning can be missed; contradictions are not detected. A claim with no match is unverified, not automatically false. Neither report can approve a source, mark an answer correct, approve training data, or promote a model.
+
+No new web retrieval or external API call is performed by these checks. They only inspect the locally stored, previously approved study material.
+
 ## Important limits
 
 - Keyword coverage is not semantic understanding and must not be represented as a model-quality benchmark.
