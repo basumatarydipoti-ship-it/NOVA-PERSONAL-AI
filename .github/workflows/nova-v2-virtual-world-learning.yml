@@ -2,6 +2,14 @@ name: NOVA virtual world learning cycle
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - nova-original-brain
+    paths:
+      - "nova_core/original_brain/virtual_world.py"
+      - "nova_core/original_brain/virtual_world_training.py"
+      - "nova_core/original_brain/virtual_world_evaluation.py"
+      - ".github/workflows/nova-v2-virtual-world-learning.yml"
 
 permissions:
   actions: read
