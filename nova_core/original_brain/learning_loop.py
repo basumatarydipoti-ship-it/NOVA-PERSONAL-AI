@@ -112,8 +112,10 @@ class ContinuousLearningLoop:
                     terms = sorted(_terms(sentence))
                     objective = f"source:{material['material_id']}:{index}"
                     question = (
-                        f"Read '{material['title']}'. Explain the key idea in your own words, "
-                        "then give one example and identify one limitation."
+                        f"Study source: {material['title']}\\n"
+                        f"Passage: {sentence}\\n"
+                        "Explain the key idea in your own words, then give one example "
+                        "and identify one limitation."
                     )
                     task_id = f"{material['material_id']}:{index}"
                     cursor = db.execute(
