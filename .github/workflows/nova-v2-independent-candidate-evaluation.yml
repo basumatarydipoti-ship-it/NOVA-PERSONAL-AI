@@ -1,6 +1,17 @@
 name: NOVA V2 independent candidate evaluation
 
 on:
+  push:
+    branches:
+      - nova-original-brain
+    paths:
+      - .github/workflows/nova-v2-independent-candidate-evaluation.yml
+  workflow_dispatch:
+    inputs:
+      training_run_id:
+        description: Successful instruction-training workflow run ID (optional; latest successful run is used when blank)
+        required: false
+        type: string
   workflow_run:
     workflows:
       - NOVA V2 owner-approved curriculum instruction training
@@ -13,7 +24,7 @@ permissions:
 
 jobs:
   evaluate-isolated-candidate:
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'nova-original-brain' }}
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'nova-original-brain') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -21,6 +32,29 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: nova-original-brain
+
+      - name: Resolve successful training run
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
+          INPUT_RUN_ID: ${{ inputs.training_run_id }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            RUN_ID="$WORKFLOW_RUN_ID"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_RUN_ID" ]; then
+            RUN_ID="$INPUT_RUN_ID"
+          else
+            RUN_ID="$(gh api "repos/$REPOSITORY/actions/workflows/nova-v2-curriculum-instruction-training.yml/runs?branch=nova-original-brain&status=success&per_page=20" --jq '.workflow_runs | sort_by(.created_at) | last | .id')"
+          fi
+          case "$RUN_ID" in
+            ''|*[!0-9]*) echo "No valid successful training run ID found" >&2; exit 1 ;;
+          esac
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "Evaluating training run $RUN_ID"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -36,7 +70,7 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ steps.resolve.outputs.run_id }}
           name: nova-v2-curriculum-instruction-candidate
           path: candidate
 
@@ -50,9 +84,12 @@ jobs:
           path: baseline
 
       - name: Run independent arithmetic and reasoning probes
+        env:
+          TRAINING_RUN_ID: ${{ steps.resolve.outputs.run_id }}
         run: |
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
           from nova_core.original_brain.checkpoint_objective_eval import evaluate_checkpoints as evaluate_arithmetic
           from nova_core.original_brain.checkpoint_reasoning_eval import evaluate_checkpoints as evaluate_reasoning
@@ -66,7 +103,7 @@ jobs:
               baseline, candidate, "candidate/independent-reasoning-report.json"
           )
           summary = {
-              "training_run_id": ${{ github.event.workflow_run.id }},
+              "training_run_id": int(os.environ["TRAINING_RUN_ID"]),
               "arithmetic": arithmetic["summary"],
               "reasoning": reasoning["summary"],
               "training_data_used": False,
@@ -75,7 +112,7 @@ jobs:
               "interpretation": "Objective probes are narrow measurements, not proof of general intelligence. Inspect per-task outputs and failures."
           }
           Path("candidate/independent-evaluation-summary.json").write_text(
-              json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+              json.dumps(summary, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
           )
           print(json.dumps(summary, ensure_ascii=False, indent=2))
           PY
