@@ -13,7 +13,9 @@ class SemanticTripletTrainingReport:
     dataset_sha256: str
     training_losses: tuple[float, ...]
     evaluation_metrics: dict[str, float | int]
+    validation_metrics: dict[str, float | int] | None
     train_triplets: int
+    validation_triplets: int
     evaluation_triplets: int
 
 def train_semantic_triplet_candidate(
@@ -30,13 +32,14 @@ def train_semantic_triplet_candidate(
     if target.exists():
         raise FileExistsError(f"refusing to overwrite semantic checkpoint: {target}")
     encoder = SemanticMemoryEncoder(config)
-    losses = encoder.fit_triplets(dataset.train)
+    losses = encoder.fit_triplets(dataset.train, validation_triplets=dataset.validation or None)
+    validation_metrics = encoder.evaluate_triplets(dataset.validation) if dataset.validation else None
     metrics = encoder.evaluate_triplets(dataset.evaluation)
     encoder.save(target)
     digest = hashlib.sha256(target.read_bytes()).hexdigest()
     return SemanticTripletTrainingReport(
         str(target), digest, dataset.dataset_sha256, tuple(losses), metrics,
-        len(dataset.train), len(dataset.evaluation),
+        validation_metrics, len(dataset.train), len(dataset.validation), len(dataset.evaluation),
     )
 
 __all__ = ["SemanticTripletTrainingReport", "train_semantic_triplet_candidate"]
