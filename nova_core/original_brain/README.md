@@ -865,3 +865,19 @@ default remains associative retrieval, so existing callers behave as before.
 This makes semantic retrieval available to the isolated research cognitive
 runtime for controlled experiments. It does not connect the research branch
 to production NOVA or change production memory behaviour.
+
+
+## Auditable semantic retrieval quality
+
+`semantic_quality.py` adds an offline decision layer for controlled semantic-memory experiments:
+
+- Weighted semantic/lexical score fusion with explicit, validated weights.
+- Inactive-record exclusion and normalized-text duplicate suppression, retaining the strongest record deterministically.
+- Stable ranking and tie-breaking by memory ID.
+- Optional per-group result caps and maximal-marginal-relevance-style lexical diversification.
+- Minimum-score and top-rank-margin abstention rather than forcing a weak or ambiguous answer.
+- A decision trace that records counts, weights, score, margin and return size.
+- Brier score, expected calibration error and reliability-bin summaries for externally supplied probability estimates.
+- Deterministic percentile-bootstrap confidence intervals for sample means.
+
+The calibration report evaluates probabilities supplied by the caller; it does not transform cosine similarities into calibrated probabilities. Retrieval thresholds and diversity settings must be selected on a separate reviewed validation set, not tuned on the final test benchmark. These utilities are research-only and do not change production NOVA or the default cognitive retrieval path.
