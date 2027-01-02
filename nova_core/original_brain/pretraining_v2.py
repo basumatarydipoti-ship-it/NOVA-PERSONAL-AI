@@ -70,9 +70,7 @@ class PackedPretrainingDataset(Dataset):
         tokens = self.examples[index]
         inputs = tokens[:-1]
         targets = tokens[1:]
-        if len(inputs) < max(len(item) - 1 for item in self.examples):
-            # Batch collation below pads dynamically; return variable-length tensors.
-            pass
+        # Batch collation below pads dynamically; keep each document window intact.
         return torch.tensor(inputs, dtype=torch.long), torch.tensor(targets, dtype=torch.long)
 
 
