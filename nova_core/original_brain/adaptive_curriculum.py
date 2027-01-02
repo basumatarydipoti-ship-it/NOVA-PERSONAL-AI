@@ -1,8 +1,4 @@
-"""Evidence-led curriculum planning from owner-reviewed practice scores.
-
-Plans objectives and study priorities only. It does not generate source content,
-grade answers, fetch materials, train weights, or change model checkpoints.
-"""
+"""Evidence-led curriculum planning from owner-reviewed practice scores."""
 from __future__ import annotations
 
 import argparse
@@ -24,7 +20,13 @@ def build_adaptive_plan(*, database: str | Path, limit: int = 20) -> dict:
                     WHERE a.task_id=t.task_id) AS attempts
             FROM study_tasks t
             JOIN study_material m USING(material_id)
-            LEFT JOIN (\n                SELECT task_id, 'approved' AS review_status, MAX(reviewer_score) AS reviewer_score\n                FROM generated_practice_review WHERE status='approved'\n                GROUP BY task_id\n            ) r ON r.task_id=t.task_id
+            LEFT JOIN (
+                SELECT task_id, 'approved' AS review_status,
+                       MAX(reviewer_score) AS reviewer_score
+                FROM generated_practice_review
+                WHERE status='approved'
+                GROUP BY task_id
+            ) r ON r.task_id=t.task_id
             ORDER BY
               CASE WHEN r.review_status='approved' AND r.reviewer_score IS NOT NULL
                    THEN r.reviewer_score ELSE -1 END ASC,
