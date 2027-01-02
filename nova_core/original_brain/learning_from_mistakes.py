@@ -28,6 +28,7 @@ def mistake_reason(feedback: str) -> str | None:
         ("inverter_blocks_export", "inverter condition prevents export"),
         ("unnecessary_cleaning", "cleaning had little value"),
         ("unnecessary_repair", "preventive repair was unnecessary"),
+        ("recurring_inverter_fault", "recurring inverter fault returned after repair"),
     )
     for reason, phrase in rules:
         if phrase in text:
