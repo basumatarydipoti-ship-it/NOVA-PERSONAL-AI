@@ -92,7 +92,11 @@ def _license_details(payload: dict) -> tuple[str, str] | None:
         items = candidate if isinstance(candidate, list) else [candidate]
         for item in items:
             if isinstance(item, dict):
-                # Attribution API versions may expose the human-readable licence\n                # as name, title, or identifier. Accept only an explicit HTTPS deed URL.\n                name = (item.get("name") or item.get("title") or item.get("license_name")\n                        or item.get("identifier") or item.get("id"))\n                url = item.get("url") or item.get("href") or item.get("license_url")
+                # Attribution API versions may expose the human-readable licence
+                # as name, title, or identifier. Accept only an explicit HTTPS deed URL.
+                name = (item.get("name") or item.get("title") or item.get("license_name")
+                        or item.get("identifier") or item.get("id"))
+                url = item.get("url") or item.get("href") or item.get("license_url")
             elif isinstance(item, str):
                 name, url = item, None
             else:
