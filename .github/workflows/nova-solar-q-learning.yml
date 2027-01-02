@@ -35,6 +35,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install CPU-only PyTorch for package imports
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu -r nova_core/original_brain/requirements-neural.txt
       - name: Verify simulator and learner
         run: |
           python -m py_compile nova_core/original_brain/virtual_world_environment.py nova_core/original_brain/virtual_world_q_learning.py nova_core/original_brain/virtual_world_agent.py
