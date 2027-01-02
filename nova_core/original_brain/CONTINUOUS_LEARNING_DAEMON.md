@@ -371,3 +371,26 @@ review-export candidate only. The dataset builder separately requires all
 three splits and a second explicit export confirmation. Check split independence
 before export. Neither action starts training.
 
+
+## Adaptive curriculum from owner-reviewed results
+
+When approving a generated attempt, the owner may add `--score 0..100`.
+Only scores attached to a review whose database status is `approved` influence
+the adaptive planner. Teacher scores on pending reviews are ignored. The
+planner prioritises low-scoring concepts for reinforcement, medium scores for
+practice with a new example, and high scores for harder transfer questions.
+Unreviewed attempts remain unreviewed; they are not automatically treated as
+failures.
+
+Generate a plan:
+
+```bash
+python -m nova_core.original_brain.adaptive_curriculum \\
+  --database /var/lib/nova/study.sqlite3 \\
+  --output /var/lib/nova/reports/adaptive-curriculum.json
+```
+
+This produces study priorities only. It does not fetch resources, generate
+questions, grade answers, train weights or promote a checkpoint. Review
+scores are useful human signals, not a complete measure of intelligence.
+
