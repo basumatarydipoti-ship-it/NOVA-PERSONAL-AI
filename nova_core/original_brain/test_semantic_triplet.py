@@ -71,5 +71,54 @@ class SemanticTripletTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unapproved"):
             build_semantic_triplet_dataset(self.rows + [SemanticTriplet("a", "b", "c", False, "pending")])
 
+
+    def test_triplet_evaluation_reports_ranking_metrics(self):
+        encoder = SemanticMemoryEncoder(SemanticTrainingConfig(input_dim=128, embedding_dim=16, epochs=3))
+        encoder.fit_triplets(self.rows[:2])
+        metrics = encoder.evaluate_triplets(self.rows[2:])
+        self.assertEqual(metrics["count"], 2)
+        self.assertGreaterEqual(metrics["accuracy"], 0.0)
+        self.assertLessEqual(metrics["accuracy"], 1.0)
+        self.assertIn("margin_violation_rate", metrics)
+
+    def test_triplet_evaluation_rejects_unapproved_records(self):
+        encoder = SemanticMemoryEncoder(SemanticTrainingConfig(input_dim=128, embedding_dim=16, epochs=2))
+        encoder.fit_triplets(self.rows[:2])
+        pending = SemanticTriplet("new anchor", "new positive", "new negative", False, "pending")
+        with self.assertRaisesRegex(ValueError, "approved"):
+            encoder.evaluate_triplets([pending])
+
+    def test_triplet_evaluation_requires_trained_encoder(self):
+        with self.assertRaisesRegex(ValueError, "trained"):
+            SemanticMemoryEncoder().evaluate_triplets(self.rows[:1])
+
+    def test_triplet_candidate_training_requires_approval_and_saves_evaluation(self):
+        import tempfile
+        from pathlib import Path
+        from .semantic_triplet_training import train_semantic_triplet_candidate
+        dataset = build_semantic_triplet_dataset(self.rows, seed=4)
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "triplet.pt"
+            with self.assertRaises(PermissionError):
+                train_semantic_triplet_candidate(dataset, target)
+            report = train_semantic_triplet_candidate(
+                dataset, target, approved=True,
+                config=SemanticTrainingConfig(input_dim=128, embedding_dim=16, epochs=2, batch_size=2),
+            )
+            self.assertTrue(target.exists())
+            self.assertEqual(report.train_triplets, len(dataset.train))
+            self.assertEqual(report.evaluation_metrics["count"], len(dataset.evaluation))
+
+    def test_triplet_candidate_training_refuses_overwrite(self):
+        import tempfile
+        from pathlib import Path
+        from .semantic_triplet_training import train_semantic_triplet_candidate
+        dataset = build_semantic_triplet_dataset(self.rows, seed=4)
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "triplet.pt"
+            target.write_text("existing")
+            with self.assertRaises(FileExistsError):
+                train_semantic_triplet_candidate(dataset, target, approved=True)
+
 if __name__ == "__main__":
     unittest.main()
