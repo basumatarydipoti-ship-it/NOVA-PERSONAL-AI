@@ -68,6 +68,7 @@ class LearningFromMistakesTests(unittest.TestCase):
             episodes=30, seed=23, stress_profiles=("repeated_inverter_faults",)
         )
         self.assertGreater(report["mistake_reasons"].get("recurring_inverter_fault", 0), 0)
+        self.assertEqual(report["training_profile_counts"]["repeated_inverter_faults"], 30)
 
 
 if __name__ == "__main__":
