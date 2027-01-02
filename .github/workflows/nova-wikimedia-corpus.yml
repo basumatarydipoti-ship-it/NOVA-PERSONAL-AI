@@ -1,3 +1,4 @@
+# Triggered on branch pushes that update this workflow or its collector.
 name: NOVA Hindi-English Corpus Candidates
 
 on:
