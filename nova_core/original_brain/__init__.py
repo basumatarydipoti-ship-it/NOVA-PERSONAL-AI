@@ -52,6 +52,7 @@ from .pretraining_v2 import PackedPretrainingDataset, PretrainingConfig, train_v
 from .supervised_v2 import SupervisedTurnDataset, SupervisedTrainingConfig, train_v2_supervised
 from .dataset_engineering import prepare_training_dataset, build_dataset_manifest, verify_dataset_manifest, write_dataset_manifest
 from .checkpoint_lineage import build_checkpoint_manifest, write_checkpoint_manifest, validate_checkpoint_manifest, verify_checkpoint_manifest
+from .cached_inference_v2 import V2KVCache, cached_forward, V2CachedGenerator
 
 __all__ = [
     "NovaLanguageModelV2",
@@ -70,6 +71,9 @@ __all__ = [
     "write_checkpoint_manifest",
     "validate_checkpoint_manifest",
     "verify_checkpoint_manifest",
+    "V2KVCache",
+    "cached_forward",
+    "V2CachedGenerator",
     "run_training_preflight",
     "REQUIRED_EVIDENCE",
     "ReleaseEvidence",
