@@ -28,19 +28,15 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-
       - name: Install CPU-only PyTorch
         run: python -m pip install --index-url https://download.pytorch.org/whl/cpu -r nova_core/original_brain/requirements-neural.txt
-
       - name: Install inference API dependencies
         run: python -m pip install -r nova_core/original_brain/requirements-api.txt
-
       - name: Run original brain tests
         run: python -m unittest nova_core.original_brain.test_supervised_dataset nova_core.original_brain.test_neural_foundation nova_core.original_brain.test_tokenizer nova_core.original_brain.test_corpus_quality nova_core.original_brain.test_curriculum nova_core.original_brain.test_curriculum_pipeline nova_core.original_brain.test_replay nova_core.original_brain.test_curation nova_core.original_brain.test_acquisition nova_core.original_brain.test_source_catalogue nova_core.original_brain.test_discovery nova_core.original_brain.test_contextual nova_core.original_brain.test_cognitive_runtime nova_core.original_brain.test_memory nova_core.original_brain.test_learning nova_core.original_brain.test_model_registry nova_core.original_brain.test_inference nova_core.original_brain.test_pipeline nova_core.original_brain.test_dataset_boundaries nova_core.original_brain.test_benchmark nova_core.original_brain.test_assistant nova_core.original_brain.test_knowledge nova_core.original_brain.test_reasoning nova_core.original_brain.test_performance nova_core.original_brain.test_curriculum_advisor nova_core.original_brain.test_curriculum_plan nova_core.original_brain.test_experiment_tracker nova_core.original_brain.test_improvement_controller nova_core.original_brain.test_controlled_experiment nova_core.original_brain.test_candidate_validation nova_core.original_brain.test_semantic_memory nova_core.original_brain.test_semantic_dataset nova_core.original_brain.test_semantic_training nova_core.original_brain.test_semantic_index nova_core.original_brain.test_semantic_mining nova_core.original_brain.test_semantic_benchmark nova_core.original_brain.test_semantic_triplet nova_core.original_brain.test_semantic_triplet_io nova_core.original_brain.test_semantic_quality nova_core.original_brain.test_semantic_multiview nova_core.original_brain.test_semantic_interaction nova_core.original_brain.test_brain nova_core.original_brain.test_agent nova_core.original_brain.test_capability_validation nova_core.original_brain.test_conversation_store nova_core.original_brain.test_candidate_runtime nova_core.original_brain.test_candidate_api nova_core.original_brain.test_release_readiness nova_core.original_brain.test_preflight nova_core.original_brain.test_model_v2 nova_core.original_brain.test_pretraining_v2 nova_core.original_brain.test_supervised_v2 nova_core.original_brain.test_v16_v20 nova_core.original_brain.test_training_infrastructure nova_core.original_brain.test_dataset_engineering nova_core.original_brain.test_checkpoint_lineage nova_core.original_brain.test_cached_inference_v2 nova_core.original_brain.test_milestone_acceptance nova_core.original_brain.test_v4_release_gate nova_core.original_brain.test_architecture_freeze nova_core.original_brain.test_v32_v35_integration nova_core.original_brain.test_v36_v39_integration nova_core.original_brain.test_wikimedia_corpus -v
 
@@ -51,26 +47,24 @@ jobs:
     steps:
       - name: Check out isolated brain branch
         uses: actions/checkout@v4
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
+      - name: Install CPU-only PyTorch for package imports
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu -r nova_core/original_brain/requirements-neural.txt
       - name: Collect English candidates
         run: |
           python -m nova_core.original_brain.wikimedia_corpus \
             --database /tmp/nova-corpus/inbox.sqlite3 --language en \
             --query "mathematics" --query "computer science" --query "physics" \
             --query "Indian history" --query "biology" --per-query 5
-
       - name: Collect Hindi candidates
         run: |
           python -m nova_core.original_brain.wikimedia_corpus \
             --database /tmp/nova-corpus/inbox.sqlite3 --language hi \
             --query "गणित" --query "कंप्यूटर विज्ञान" --query "भौतिक विज्ञान" \
             --query "भारत का इतिहास" --query "जीव विज्ञान" --per-query 5
-
       - name: Export pending review package
         run: |
           python - <<'PY'
@@ -86,10 +80,7 @@ jobs:
                   f.write(json.dumps(dict(row), ensure_ascii=False) + "\n")
           summary = {
               "pending_candidates": len(rows),
-              "by_language": {
-                  lang: sum(1 for row in rows if row["language"] == lang)
-                  for lang in ("en", "hi")
-              },
+              "by_language": {lang: sum(1 for row in rows if row["language"] == lang) for lang in ("en", "hi")},
               "training_started": False,
               "approval_required": True,
               "note": "Candidates are unapproved. Review source content, revision, imported material notices, and licence before any training use."
@@ -97,7 +88,6 @@ jobs:
           (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
           print(json.dumps(summary, indent=2))
           PY
-
       - name: Upload review package
         uses: actions/upload-artifact@v4
         with:
