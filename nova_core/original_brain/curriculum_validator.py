@@ -8,7 +8,7 @@ REQUIRED = ("lesson_id", "batch", "domain", "language", "concept_explanation", "
 DOMAINS = {"math", "reasoning", "coding", "science", "solar_engineering", "conversation", "language", "business"}
 
 def has_devanagari(value: str) -> bool:
-    return any("\\u0900" <= char <= "\\u097F" for char in value)
+    return any(0x0900 <= ord(char) <= 0x097F for char in value)
 
 def validate_files(paths: list[str | Path]) -> dict:
     errors: list[str] = []
