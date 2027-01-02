@@ -1,5 +1,5 @@
 name: NOVA isolated solar virtual-world Q-learning
-run-name: Solar policy training and difficulty sweep
+run-name: Solar policy training, multi-day campaign and difficulty sweep
 
 on:
   workflow_dispatch:
