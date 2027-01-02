@@ -94,3 +94,29 @@ This is a first mechanical challenge harness, not a semantic benchmark. Exact ma
 ### Held-out leakage audit
 
 Pass all training and validation dataset paths through `comparison_dataset_paths` when calling `run_heldout_challenge`. The runner then fails closed if the challenge file has the same SHA-256 or if any normalized prompt/instruction appears in another dataset. If no comparison paths are supplied, the report marks the isolation audit as not performed. This detects exact prompt reuse only; it cannot detect paraphrase leakage or prove statistical independence.
+ 
+## Bilingual challenge curriculum coverage gate
+
+`challenge_curriculum.py` validates owner-curated held-out challenge packs across
+seven domains: mathematics, reasoning, coding, science, solar engineering,
+conversation, and language. Every requested domain must have at least one English
+(`en`) and one Hindi (`hi`) evaluation task by default. Each record must also
+declare `task_type` as `objective` or `short_answer`, and still pass the
+existing owner-approval and `split: "eval"` checks.
+
+This module checks coverage and metadata only. It does not create questions or
+answer keys, certify their correctness, or approve data. A complete initial pack
+therefore needs at least 14 separately curated tasks (one per domain/language
+pair); more tasks are needed for meaningful evaluation.
+
+Run:
+
+```python
+from nova_core.original_brain.challenge_curriculum import validate_challenge_curriculum
+report = validate_challenge_curriculum("heldout-challenge.jsonl")
+print(report)
+```
+
+The report includes domain, language, and task-type counts plus missing coverage.
+All challenge records remain evaluation-only and must never enter training or
+validation datasets.
