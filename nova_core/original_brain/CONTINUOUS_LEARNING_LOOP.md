@@ -89,3 +89,8 @@ report = run_heldout_challenge(
 ```
 
 This is a first mechanical challenge harness, not a semantic benchmark. Exact match is strict; required-term recall can reward an answer that mentions terms without explaining them correctly. Do not reuse challenge records in training or validation. The runner does not train, modify checkpoints, promote, or deploy anything.
+
+
+### Held-out leakage audit
+
+Pass all training and validation dataset paths through `comparison_dataset_paths` when calling `run_heldout_challenge`. The runner then fails closed if the challenge file has the same SHA-256 or if any normalized prompt/instruction appears in another dataset. If no comparison paths are supplied, the report marks the isolation audit as not performed. This detects exact prompt reuse only; it cannot detect paraphrase leakage or prove statistical independence.
