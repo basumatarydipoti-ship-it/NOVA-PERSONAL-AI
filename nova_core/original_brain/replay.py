@@ -39,6 +39,7 @@ def build_rehearsal_batch(
 
     materialised = list(records)
     current = []
+    future_records_excluded = 0
     earlier: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     stage_index = stage_order.index(current_stage)
     allowed_earlier = set(stage_order[:stage_index])
@@ -56,7 +57,9 @@ def build_rehearsal_batch(
         elif stage in allowed_earlier:
             earlier[stage].append(row)
         else:
-            raise ValueError("records from future curriculum stages are not allowed")
+            # Future-stage records belong to later curriculum rounds and must
+            # not leak into the current stage's training file.
+            future_records_excluded += 1
 
     if not current:
         raise ValueError("current stage has no approved training records")
@@ -90,6 +93,7 @@ def build_rehearsal_batch(
         "replay_records": len(selected),
         "replay_by_stage": {stage: count for stage, count in counts.items() if count},
         "replay_ratio": replay_ratio,
+        "future_records_excluded": future_records_excluded,
         "seed": seed,
     }
 
