@@ -30,10 +30,12 @@ def semantic_triplet_digest(rows: Iterable[SemanticTriplet]) -> str:
 def validate_semantic_triplet_dataset(dataset: SemanticTripletDataset) -> None:
     if not isinstance(dataset, SemanticTripletDataset):
         raise TypeError("dataset must be a SemanticTripletDataset")
+    if not isinstance(dataset.train, tuple) or not isinstance(dataset.evaluation, tuple) or not isinstance(dataset.validation, tuple):
+        raise TypeError("train, validation and evaluation partitions must be tuples")
     if not dataset.train or not dataset.evaluation:
         raise ValueError("training and evaluation triplet partitions must be non-empty")
-    if not isinstance(dataset.validation, tuple):
-        raise TypeError("validation partition must be a tuple")
+    if not isinstance(dataset.dataset_sha256, str) or len(dataset.dataset_sha256) != 64 or any(ch not in "0123456789abcdef" for ch in dataset.dataset_sha256):
+        raise ValueError("dataset_sha256 must be a lowercase SHA-256 hex digest")
     rows = dataset.train + dataset.validation + dataset.evaluation
     if any(not isinstance(row, SemanticTriplet) or not row.approved for row in rows):
         raise ValueError("all triplets must be approved SemanticTriplet records")
