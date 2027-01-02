@@ -45,8 +45,13 @@ from .planner import CognitivePlan, create_plan
 from .reasoning import ReasoningAssessment, ReasoningEngine, ReasoningEvidence, RankedEvidence
 from .reflection import ReflectionResult, SelfReflection
 from .runtime import CognitiveResult, CognitiveRuntime
+from .release_readiness import REQUIRED_EVIDENCE, ReleaseEvidence, ReleaseReadinessReport, evaluate_release_readiness
 
 __all__ = [
+    "REQUIRED_EVIDENCE",
+    "ReleaseEvidence",
+    "ReleaseReadinessReport",
+    "evaluate_release_readiness",
     "AgentObservation",
     "AgentPlan",
     "AgentRun",
