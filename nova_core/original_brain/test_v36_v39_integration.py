@@ -91,7 +91,7 @@ class V36V39AcceptanceTests(unittest.TestCase):
                 heads=2, batch_size=1, device="cpu", precision="fp32",
             )
         )
-        self.assertEqual(plan["device"], "cpu")
+        self.assertEqual(plan["selected_device"], "cpu")
         self.assertEqual(plan["precision"], "fp32")
         self.assertGreater(plan["estimated_parameters"], 0)
         self.assertFalse(plan["training_started"])
