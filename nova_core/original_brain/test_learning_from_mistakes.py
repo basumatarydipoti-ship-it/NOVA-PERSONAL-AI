@@ -59,7 +59,10 @@ class LearningFromMistakesTests(unittest.TestCase):
         memory = MistakeMemory()
         self.assertEqual(memory.record(obs, "repair_inverter", result["feedback"]),
                          "recurring_inverter_fault")
-        later = result["observation"]
+        # Reuse the same public condition on a later day: the memory is designed
+        # to transfer across days when the visible context and action match.
+        later = dict(obs)
+        later["day"] = 4
         self.assertGreater(memory.penalty(later, "repair_inverter"), 0.0)
 
     def test_training_can_learn_from_repeated_fault_scenario(self):
