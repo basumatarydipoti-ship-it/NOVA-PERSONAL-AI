@@ -9,11 +9,11 @@ that NOVA has been trained or is ready to replace Gemini.
 | Version / item | Status | What is actually finished |
 | --- | --- | --- |
 | V3.0 | 🟢 GREEN | Software milestone acceptance suite passed (run 53230353527). This validates integration tests, not trained-model readiness. |
-| V3.1 | 🟡 IMPLEMENTED; CI PENDING | Architecture/config/tokenizer/data contracts and checkpoint compatibility freeze are implemented with deterministic fingerprints and tests. Mark GREEN only after the full CI run passes. |
-| V3.2 | ⚪ NOT COMPLETE | A real, reviewed Hindi-English training corpus and its provenance/licence/leakage audit are still required. |
-| V3.3 | ⚪ NOT COMPLETE | No real independent base-model training run is evidenced yet. |
-| V3.4 | ⚪ NOT COMPLETE | Real conversation/instruction fine-tuning and quality evaluation remain. |
-| V3.5 | ⚪ NOT COMPLETE | Neural-memory integration and real recall/conflict benchmarks remain. |
+| V3.1 | 🟢 GREEN | Architecture/config/tokenizer/data-contract freeze tests passed in CI run 53231118946. The frozen profile is a research reference, not final trained scale. |
+| V3.2 | 🟡 SOFTWARE ACCEPTANCE ADDED; CI PENDING | Existing provenance-aware dataset preparation and manifest audit are now exercised in the connected V3.2–V3.5 integration test. A real owner-reviewed corpus and rights review remain outstanding. |
+| V3.3 | 🟡 SOFTWARE ACCEPTANCE ADDED; CI PENDING | Integration test performs a tiny V2 base-model training run and held-out evaluation from a synthetic fixture. A real approved corpus and meaningful training run remain outstanding. |
+| V3.4 | 🟡 SOFTWARE ACCEPTANCE ADDED; CI PENDING | Integration test warm-starts conversation then instruction fine-tuning and checks held-out response-token evaluation. Real data and human response-quality evaluation remain outstanding. |
+| V3.5 | 🟡 SOFTWARE ACCEPTANCE ADDED; CI PENDING | Integration test trains a semantic encoder, runs a retrieval benchmark, builds/loads an index and checks stale-index rejection. Real approved memory labels and representative recall/conflict benchmarks remain outstanding. |
 | V3.6 | ⚪ NOT COMPLETE | End-to-end reasoning/tool-use integration and task benchmarks remain. |
 | V3.7 | ⚪ NOT COMPLETE | Real adversarial, privacy, security and recovery reviews remain. |
 | V3.8 | ⚪ NOT COMPLETE | Deployment-hardware and realistic-load latency optimization remain. |
@@ -23,25 +23,46 @@ that NOVA has been trained or is ready to replace Gemini.
 
 ## V3.1 implementation
 
-`architecture_freeze.py` now defines the V2 decoder architecture identifier,
+`architecture_freeze.py` defines the V2 decoder architecture identifier,
 reproducible model configuration, byte/BPE tokenizer definition and policy,
 Hindi-English language scope, and approved-corpus contract. It generates
 canonical SHA-256 fingerprints, validates tamper/schema/compatibility rules,
 atomically persists a freeze manifest without overwriting by default, and
-verifies checkpoint architecture/config/tokenizer compatibility. Tests cover
-these contracts. This is an architecture/configuration freeze for the current
-research reference profile; it is not a claim that model dimensions are the
-final trained scale or that a trained checkpoint exists.
+verifies checkpoint architecture/config/tokenizer compatibility. CI run
+53231118946 passed. This freezes the current research reference profile; it
+does not claim final model dimensions or a trained production checkpoint.
 
-## Milestones and required evidence
+## V3.2–V3.5 connected software acceptance
+
+`test_v32_v35_integration.py` connects the existing modules without
+reimplementing their responsibilities:
+
+- V3.2: validates an approved-only Hindi/English corpus fixture and exact-byte
+  dataset manifest, including source-group split isolation.
+- V3.3: trains a small V2 model from scratch on that fixture, verifies the
+  checkpoint handoff, and evaluates held-out documents.
+- V3.4: fine-tunes the base checkpoint on conversation examples, then
+  warm-starts instruction fine-tuning from the conversation checkpoint; both
+  stages evaluate only assistant response tokens on held-out examples.
+- V3.5: trains a separate semantic memory encoder, evaluates labelled
+  retrieval, builds and reloads a semantic index, and verifies stale-index
+  rejection after memory changes.
+
+These are software integration tests using synthetic fixtures. They prove
+that the code paths and checkpoint hand-offs work; they do not certify source
+licences, corpus quality, real-language competence, useful model quality, or
+replacement readiness. The CI status for this batch remains pending until the
+new full workflow completes successfully.
+
+## Milestones and required real-world evidence
 
 | Version | Required work | Completion evidence |
 | --- | --- | --- |
 | V3.1 | Freeze model architecture, tokenizer and data contracts | Reproducible configs and checkpoint lineage |
-| V3.2 | Build a lawful, reviewed Hindi-English training corpus | Provenance, licence review, deduplication and leakage audit |
+| V3.2 | Build a lawful, reviewed Hindi-English training corpus | Real provenance, licence/rights review, deduplication and leakage audit |
 | V3.3 | Train the independent base model | Real training run, checkpoint hash, loss curves and reproducibility record |
-| V3.4 | Conversation and instruction fine-tuning | Separate train/validation/test sets and response-quality evaluations |
-| V3.5 | Memory and retrieval integration | Recall, precision, conflict and stale-memory benchmarks |
+| V3.4 | Conversation and instruction fine-tuning | Separate real train/validation/test sets and human response-quality evaluations |
+| V3.5 | Memory and retrieval integration | Representative real recall, precision, conflict and stale-memory benchmarks |
 | V3.6 | Reasoning and tool-use integration | Multi-step task, tool-selection, observation and authorization tests |
 | V3.7 | Reliability and adversarial hardening | Hindi/English red-team, privacy, prompt-injection and recovery reports |
 | V3.8 | Hardware and latency optimization | Benchmarks on the intended deployment hardware under realistic load |
@@ -64,11 +85,12 @@ by the gate because approval must be a separate explicit decision.
 
 ## What CI can and cannot prove
 
-CI run 53230662570 completed successfully on the original-brain branch. It
-proves the release-gate tests pass. Synthetic test fixtures do not constitute
-a trained model, a real corpus, real benchmark results, human evaluation, or
-a security review. Those evidence items must be produced by actual work and
-must not be fabricated to turn the status green.
+CI run 53230662570 passed the V4 release-gate tests, and CI run 53231118946
+passed the V3.1 architecture-freeze tests. Synthetic fixtures in the V3.2–V3.5
+integration test do not constitute a real reviewed corpus, a meaningful
+trained model, real benchmark results, human evaluation, or a security
+review. Those evidence items must be produced by actual work and must not be
+fabricated to turn the release status green.
 
 ## Production rule
 
