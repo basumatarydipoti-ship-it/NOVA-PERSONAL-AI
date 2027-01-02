@@ -27,7 +27,7 @@ class SemanticTripletIOTests(unittest.TestCase):
     def test_loader_reports_bad_json_line_number(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "bad.jsonl"
-            path.write_text('{"anchor":"a","positive":"b","negative":"c","approved":true,"source":"fixture"}\\nnot-json\\n', encoding="utf-8")
+            path.write_text('{"anchor":"a","positive":"b","negative":"c","approved":true,"source":"fixture"}\nnot-json\n', encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "line 2"):
                 load_semantic_triplets(path)
 
