@@ -22,6 +22,8 @@ on:
       - "nova_core/original_brain/test_virtual_world_multiday.py"
       - "nova_core/original_brain/virtual_world_campaign_learning.py"
       - "nova_core/original_brain/test_virtual_world_campaign_learning.py"
+      - "nova_core/original_brain/learning_from_mistakes.py"
+      - "nova_core/original_brain/test_learning_from_mistakes.py"
       - ".github/workflows/nova-solar-q-learning.yml"
 
 permissions:
@@ -110,6 +112,17 @@ jobs:
           )
           print("MULTIDAY_STRESS_SWEEP")
           print(json.dumps(stress, indent=2))
+          from nova_core.original_brain.learning_from_mistakes import train_reflective_and_compare
+          reflective = train_reflective_and_compare(
+              episodes=50000,
+              train_seed=20270111,
+              eval_seed=20279910,
+              eval_episodes=1000,
+              difficulty=2,
+              output="candidate/solar-reflective-report.json",
+          )
+          print("LEARNING_FROM_MISTAKES")
+          print(json.dumps(reflective, indent=2))
           PY
       - name: Upload isolated policy and evaluation evidence
         uses: actions/upload-artifact@v4
@@ -123,5 +136,7 @@ jobs:
             candidate/solar-multiday-difficulty-sweep.json
             candidate/solar-multiday-stress-sweep.json
             candidate/solar_multiday_q_table.json
+            candidate/solar-reflective-report.json
+            candidate/solar_reflective_q_table.json
           if-no-files-found: error
           retention-days: 30
