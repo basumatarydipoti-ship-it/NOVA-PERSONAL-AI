@@ -155,12 +155,23 @@ class MemoryStore:
     ) -> Memory:
         if not isinstance(content, str) or not content.strip():
             raise ValueError("memory content must be non-empty")
-        if not 1 <= importance <= 5:
-            raise ValueError("importance must be between 1 and 5")
-        if not category.strip() or not source.strip():
-            raise ValueError("category and source must be non-empty")
+        if (isinstance(importance, bool) or not isinstance(importance, int)
+                or not 1 <= importance <= 5):
+            raise ValueError("importance must be an integer between 1 and 5")
+        if not isinstance(category, str) or not category.strip():
+            raise ValueError("category must be non-empty text")
+        if not isinstance(source, str) or not source.strip():
+            raise ValueError("source must be non-empty text")
+        if isinstance(tags, (str, bytes)):
+            raise ValueError("tags must be an iterable of non-empty text values, not a string")
+        try:
+            tag_values = tuple(tags)
+        except TypeError as exc:
+            raise ValueError("tags must be an iterable of non-empty text values") from exc
+        if any(not isinstance(tag, str) for tag in tag_values):
+            raise ValueError("every tag must be text")
         memory_id, now = str(uuid4()), _now()
-        clean_tags = sorted({tag.strip().casefold() for tag in tags if tag.strip()})
+        clean_tags = sorted({tag.strip().casefold() for tag in tag_values if tag.strip()})
         with self._connect() as db:
             db.execute(
                 "INSERT INTO memories VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'active')",
