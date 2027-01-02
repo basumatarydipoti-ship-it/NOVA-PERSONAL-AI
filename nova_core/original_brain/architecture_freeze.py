@@ -150,9 +150,13 @@ def validate_architecture_freeze(freeze: Mapping[str, Any]) -> dict:
     if freeze["language_scope"] != list(SUPPORTED_LANGUAGES):
         raise ValueError("language scope differs from the frozen Hindi-English contract")
     policy = freeze["tokenizer_policy"]
+    if not isinstance(policy, Mapping):
+        raise ValueError("tokenizer policy must be a mapping")
     if policy.get("evaluation_text_used_for_tokenizer_training") is not False:
         raise ValueError("evaluation data cannot train the tokenizer")
     contract = freeze["data_contract"]
+    if not isinstance(contract, Mapping):
+        raise ValueError("data contract must be a mapping")
     if contract.get("approval_required") is not True:
         raise ValueError("explicit corpus approval is required")
     if contract.get("private_conversations_approved_by_default") is not False:
