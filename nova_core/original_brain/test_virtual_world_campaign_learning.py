@@ -64,6 +64,19 @@ class MultiDaySolarLearningTests(unittest.TestCase):
             self.assertEqual(policy.to_dict(), restored.to_dict())
 
 
+    def test_evaluator_counts_export_attempts_during_grid_outage(self):
+        policy = MultiDaySolarQLearner(seed=22)
+        policy.choose = lambda obs: "export_energy"
+        result = evaluate_campaign(
+            policy,
+            seeds=[9301],
+            stress_profile="prolonged_grid_outage",
+        )
+        self.assertEqual(result["mean_exported_kwh"], 0.0)
+        self.assertEqual(result["export_attempts_during_grid_outage"], 7)
+        self.assertEqual(result["export_attempts_before_inspection"], 7)
+        self.assertEqual(result["success_rate"], 0.0)
+
     def test_stress_profile_sweep_keeps_policy_frozen(self):
         policy = MultiDaySolarQLearner(seed=19)
         policy.train(episodes=40, seed=19)
