@@ -41,7 +41,9 @@ class AdaptiveExerciseTests(unittest.TestCase):
             result = generate_adaptive_exercises(database=db)
             self.assertEqual(result["new_exercises"], 1)
             self.assertEqual(result["exercises"][0]["level"], "remedial")
-            self.assertEqual(len(loop.next_tasks(limit=10)), 2)
+            task_ids = {item["task_id"] for item in loop.next_tasks(limit=10)}
+            self.assertTrue(any(item.startswith("adaptive:") for item in task_ids))
+            self.assertIn(task["task_id"], task_ids)
 
     def test_middle_score_generates_application_exercise(self):
         with tempfile.TemporaryDirectory() as tmp:
