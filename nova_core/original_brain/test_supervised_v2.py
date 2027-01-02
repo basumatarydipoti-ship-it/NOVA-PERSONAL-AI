@@ -29,19 +29,19 @@ class V2SupervisedTests(unittest.TestCase):
             conversation = _base(split, "conversation-" + suffix)
             conversation.update({
                 "training_stage": "conversation",
-                "text": f"नमस्ते, आज हमें भाषा सीखनी है। बिल्कुल, चलिए अभ्यास करते हैं। What is a helpful next step? Start with one clear example. Split {suffix}.",
+                "text": f"नमस्ते, आज हमें भाषा सीखनी है {suffix}। बिल्कुल, चलिए अभ्यास करते हैं। What is a helpful next step {suffix}? Start with one clear example. Split {suffix}.",
                 "messages": [
-                    {"role": "user", "content": "नमस्ते, आज हमें भाषा सीखनी है।"},
+                    {"role": "user", "content": f"नमस्ते, आज हमें भाषा सीखनी है {suffix}।"},
                     {"role": "assistant", "content": "बिल्कुल, चलिए अभ्यास करते हैं।"},
-                    {"role": "user", "content": "What is a helpful next step?"},
+                    {"role": "user", "content": f"What is a helpful next step {suffix}?"},
                     {"role": "assistant", "content": "Start with one clear example."},
                 ],
             })
             instruction = _base(split, "instruction-" + suffix)
             instruction.update({
                 "training_stage": "instruction",
-                "text": f"Follow the instruction and answer briefly: explain a simple idea. A simple idea can be explained with a clear example. Split {suffix}.",
-                "prompt": "Follow the instruction and answer briefly: explain a simple idea.",
+                "text": f"Follow the instruction and answer briefly: explain a simple idea for split {suffix}. A simple idea can be explained with a clear example. Split {suffix}.",
+                "prompt": f"Follow the instruction and answer briefly: explain a simple idea for split {suffix}.",
                 "response": "A simple idea can be explained with a clear example.",
             })
             rows.extend((conversation, instruction))
