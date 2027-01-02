@@ -257,3 +257,48 @@ Without that flag, local V2 practice remains ungraded and makes no external
 calls. Teacher judgements can be wrong, so their scores are review signals,
 not ground truth. No Gemini requests were made while implementing this code.
 
+
+## Correction-to-training dataset export
+
+`review_dataset_builder.py` is the manual bridge from reviewed practice to
+candidate training data. It accepts JSONL records only when each record has
+`owner_approved: true`, `review_status: "approved"`, a corrected answer,
+HTTPS source provenance, an allowlisted licence, a valid student checkpoint
+fingerprint, and an explicit split label. The export requires train,
+validation, and eval records; it never invents missing examples or splits.
+The CLI also requires `--owner-approved`, a separate explicit confirmation
+for creating the export and its SHA-256-bound training manifest.
+
+Example review row fields:
+
+```json
+{
+  "attempt_id": "unique-attempt-id",
+  "task_id": "solar-topic-1",
+  "prompt": "Explain photovoltaic conversion.",
+  "corrected_answer": "Owner-reviewed corrected answer grounded in the source.",
+  "source_url": "https://example.org/source",
+  "license": "CC-BY-4.0",
+  "checkpoint_sha256": "64-character-checkpoint-sha256",
+  "split": "train",
+  "review_status": "approved",
+  "owner_approved": true
+}
+```
+
+Run the exporter:
+
+```bash
+python -m nova_core.original_brain.review_dataset_builder \\
+  --reviews /var/lib/nova/review/owner-reviewed.jsonl \\
+  --output /var/lib/nova/reviewed/candidate-training.jsonl \\
+  --manifest /var/lib/nova/reviewed/approval.json \\
+  --owner-approved
+```
+
+Inspect every exported row, verify that the three splits are genuinely
+independent (not merely labelled differently), and recheck source rights before
+using the manifest with `approved_training_runner.py`. The exporter does not
+train, and the manifest does not authorize promotion or deployment. A review
+score alone can never generate an approved training row.
+
