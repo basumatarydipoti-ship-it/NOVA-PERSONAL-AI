@@ -42,7 +42,7 @@ def analyze_curriculum(path: str | Path) -> dict:
         split = row.get("split", "train")
         if split not in VALID_SPLITS:
             continue
-        stage = row.get("stage")
+        stage = row.get("stage") or row.get("training_stage")
         if stage is None or stage == "":
             unassigned[split] += 1
         elif stage not in STAGE_ORDER:
