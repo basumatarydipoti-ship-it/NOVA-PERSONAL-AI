@@ -60,7 +60,7 @@ jobs:
           out.mkdir(exist_ok=True)
           with (out / "pending-candidates.jsonl").open("w", encoding="utf-8") as f:
               for row in rows:
-                  f.write(json.dumps(dict(row), ensure_ascii=False) + "\\n")
+              f.write(json.dumps(dict(row), ensure_ascii=False) + "\n")
           summary = {
               "pending_candidates": len(rows),
               "by_language": {
@@ -72,6 +72,13 @@ jobs:
               "note": "Candidates are unapproved. Review source content, revision, imported material notices, and licence before any training use."
           }
           (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+          # Validate the review package before uploading it.
+          with (out / "pending-candidates.jsonl").open(encoding="utf-8") as f:
+              parsed = [json.loads(line) for line in f if line.strip()]
+          assert len(parsed) == len(rows), "JSONL record count mismatch"
+          assert all(row.get("status") == "pending" for row in parsed), "candidate unexpectedly approved"
+          assert all(row.get("language") in ("en", "hi") for row in parsed), "unexpected language"
+          assert all(row.get("license_name") and row.get("license_url", "").startswith("https://") for row in parsed), "missing licence evidence"
           print(json.dumps(summary, indent=2))
           PY
 
