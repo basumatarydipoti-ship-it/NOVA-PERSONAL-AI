@@ -48,7 +48,7 @@ jobs:
           python - <<'PY'
           import json, os
           from pathlib import Path
-          from nova_core.original_brain.virtual_world_q_learning import train_and_compare
+          from nova_core.original_brain.virtual_world_q_learning import evaluate_difficulty_sweep, train_and_compare
           episodes = int(os.environ["EPISODES"])
           if not 1 <= episodes <= 200000:
               raise SystemExit("episodes must be between 1 and 200000")
@@ -61,7 +61,7 @@ jobs:
               difficulty=2,
               output="candidate/solar-q-learning-report.json",
           )
-          print(json.dumps(result, indent=2))
+          from nova_core.original_brain.virtual_world_q_learning import TabularSolarQLearner\n          import json as _json\n          policy = TabularSolarQLearner.from_dict(_json.loads(Path(\"candidate/solar_q_table.json\").read_text()))\n          sweep = evaluate_difficulty_sweep(policy, seeds=list(range(20278800, 20279800)))\n          Path(\"candidate/solar-difficulty-sweep.json\").write_text(_json.dumps(sweep, indent=2) + \"\\n\", encoding=\"utf-8\")\n          print(json.dumps(result, indent=2))\n          print(\"DIFFICULTY_SWEEP\")\n          print(json.dumps(sweep, indent=2))
           PY
       - name: Upload isolated policy and evaluation evidence
         uses: actions/upload-artifact@v4
@@ -69,5 +69,5 @@ jobs:
           name: nova-solar-q-learning-candidate
           path: |
             candidate/solar-q-learning-report.json
-            candidate/solar_q_table.json
+            candidate/solar_q_table.json\n            candidate/solar-difficulty-sweep.json
           retention-days: 30
