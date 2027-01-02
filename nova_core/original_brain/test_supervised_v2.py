@@ -29,7 +29,7 @@ class V2SupervisedTests(unittest.TestCase):
             conversation = _base(split, "conversation-" + suffix)
             conversation.update({
                 "training_stage": "conversation",
-                "text": "नमस्ते, आज हमें भाषा सीखनी है। बिल्कुल, चलिए अभ्यास करते हैं। What is a helpful next step? Start with one clear example.",
+                "text": f"नमस्ते, आज हमें भाषा सीखनी है। बिल्कुल, चलिए अभ्यास करते हैं। What is a helpful next step? Start with one clear example. Split {suffix}.",
                 "messages": [
                     {"role": "user", "content": "नमस्ते, आज हमें भाषा सीखनी है।"},
                     {"role": "assistant", "content": "बिल्कुल, चलिए अभ्यास करते हैं।"},
@@ -40,7 +40,7 @@ class V2SupervisedTests(unittest.TestCase):
             instruction = _base(split, "instruction-" + suffix)
             instruction.update({
                 "training_stage": "instruction",
-                "text": "Follow the instruction and answer briefly: explain a simple idea. A simple idea can be explained with a clear example.",
+                "text": f"Follow the instruction and answer briefly: explain a simple idea. A simple idea can be explained with a clear example. Split {suffix}.",
                 "prompt": "Follow the instruction and answer briefly: explain a simple idea.",
                 "response": "A simple idea can be explained with a clear example.",
             })

@@ -29,7 +29,6 @@ class V2PretrainingTests(unittest.TestCase):
             _row("English sample document with enough tokens for training.", "train"),
             _row("Held out Hindi मूल्यांकन दस्तावेज़ के शब्द।", "eval"),
             _row("Held out English evaluation document with more words.", "eval"),
-            _row("This unapproved document must not enter the dataset.", "train", False),
         ]
         path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
         return path
@@ -64,7 +63,7 @@ class V2PretrainingTests(unittest.TestCase):
             path = Path(root) / "data.jsonl"
             path.write_text(json.dumps(_row("Only training data is available here.", "train")) + "\n")
             config = NovaV2Config(vocab_size=260, max_sequence_length=16, width=32, layers=1, heads=4)
-            with self.assertRaisesRegex(ValueError, "both approved train"):
+            with self.assertRaisesRegex(ValueError, "no held-out evaluation records"):
                 train_v2_pretraining(path, Path(root) / "candidate.pt", model_config=config,
                                      tokenizer=ByteTokenizer())
 

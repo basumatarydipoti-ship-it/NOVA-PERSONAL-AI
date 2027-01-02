@@ -47,7 +47,7 @@ class NovaV2ModelTests(unittest.TestCase):
 
     def test_invalid_rotary_head_dimension_rejected(self):
         with self.assertRaisesRegex(ValueError, "even head dimension"):
-            NovaV2Config(width=30, heads=5)
+            NovaV2Config(width=30, heads=6)
 
     def test_rmsnorm_output_is_finite(self):
         output = RMSNorm(32)(torch.randn(3, 5, 32))
