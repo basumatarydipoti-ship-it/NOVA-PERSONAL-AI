@@ -13,9 +13,12 @@ from .dataset import approved_text_records
 from .discovery import OERSIDiscovery
 from .evaluation import evaluate_checkpoint
 from .model import ModelConfig
+from .model_v2 import NovaV2Config
+from .pretraining_v2 import PretrainingConfig, train_v2_pretraining
+from .supervised_v2 import SupervisedTrainingConfig, train_v2_supervised
 from .pipeline import run_training_pipeline
 from .preflight import run_training_preflight
-from .tokenizer import BPETokenizer
+from .tokenizer import BPETokenizer, tokenizer_from_dict
 from .training import TrainingConfig, train_model
 
 
@@ -45,6 +48,35 @@ def build_parser() -> argparse.ArgumentParser:
     train.add_argument("--layers", type=int, default=4)
     train.add_argument("--heads", type=int, default=4)
     train.add_argument("--bpe-vocab-size", type=int, default=0, help="learn BPE from approved train records; 0 keeps byte tokenizer")
+
+    v2_pretrain = commands.add_parser(
+        "v2-pretrain", help="pretrain the isolated NOVA V2 model from approved text"
+    )
+    v2_pretrain.add_argument("--data", type=Path, required=True)
+    v2_pretrain.add_argument("--checkpoint", type=Path, required=True)
+    v2_pretrain.add_argument("--epochs", type=int, default=1)
+    v2_pretrain.add_argument("--batch-size", type=int, default=4)
+    v2_pretrain.add_argument("--learning-rate", type=float, default=3e-4)
+    v2_pretrain.add_argument("--seed", type=int, default=17)
+    v2_pretrain.add_argument("--device", default="cpu")
+    v2_pretrain.add_argument("--context-length", type=int, default=512)
+    v2_pretrain.add_argument("--width", type=int, default=256)
+    v2_pretrain.add_argument("--layers", type=int, default=6)
+    v2_pretrain.add_argument("--heads", type=int, default=8)
+    v2_pretrain.add_argument("--bpe-vocab-size", type=int, default=0)
+
+    v2_supervised = commands.add_parser(
+        "v2-supervised", help="fine-tune a NOVA V2 checkpoint on conversation or instruction turns"
+    )
+    v2_supervised.add_argument("--data", type=Path, required=True)
+    v2_supervised.add_argument("--initial-checkpoint", type=Path, required=True)
+    v2_supervised.add_argument("--checkpoint", type=Path, required=True)
+    v2_supervised.add_argument("--stage", choices=("conversation", "instruction"), required=True)
+    v2_supervised.add_argument("--epochs", type=int, default=1)
+    v2_supervised.add_argument("--batch-size", type=int, default=4)
+    v2_supervised.add_argument("--learning-rate", type=float, default=1e-4)
+    v2_supervised.add_argument("--seed", type=int, default=23)
+    v2_supervised.add_argument("--device", default="cpu")
 
     curriculum = commands.add_parser("curriculum", help="inspect approved records by learning stage")
     curriculum.add_argument("--data", type=Path, required=True)
@@ -132,6 +164,50 @@ def main(argv: list[str] | None = None) -> int:
         )
         metrics = run_training_preflight(
             args.data, model_config=config, tokenizer=tokenizer, device=args.device
+        )
+    elif args.command == "v2-pretrain":
+        tokenizer = None
+        vocab_size = 260
+        if args.bpe_vocab_size:
+            if args.bpe_vocab_size < 260:
+                raise SystemExit("--bpe-vocab-size must be 0 or at least 260")
+            tokenizer = BPETokenizer.train(
+                approved_text_records(args.data, split="train"),
+                vocab_size=args.bpe_vocab_size,
+            )
+            vocab_size = tokenizer.vocab_size
+        if tokenizer is None:
+            from .tokenizer import ByteTokenizer
+            tokenizer = ByteTokenizer()
+        config = NovaV2Config(
+            vocab_size=vocab_size,
+            max_sequence_length=args.context_length,
+            width=args.width, layers=args.layers, heads=args.heads,
+        )
+        metrics = train_v2_pretraining(
+            args.data, args.checkpoint, model_config=config, tokenizer=tokenizer,
+            training_config=PretrainingConfig(
+                epochs=args.epochs, batch_size=args.batch_size,
+                learning_rate=args.learning_rate, seed=args.seed, device=args.device,
+            ),
+        )
+    elif args.command == "v2-supervised":
+        if not args.initial_checkpoint.is_file():
+            raise SystemExit(f"initial checkpoint file does not exist: {args.initial_checkpoint}")
+        import torch
+        from .tokenizer import ByteTokenizer
+        payload = torch.load(args.initial_checkpoint, map_location="cpu", weights_only=True)
+        if not isinstance(payload, dict) or payload.get("architecture") != "nova_v2_rope_rmsnorm_swiglu":
+            raise SystemExit("initial checkpoint is not a NOVA V2 checkpoint")
+        config = NovaV2Config(**payload["config"])
+        tokenizer = tokenizer_from_dict(payload.get("tokenizer"))
+        metrics = train_v2_supervised(
+            args.data, args.checkpoint, model_config=config, tokenizer=tokenizer,
+            stage=args.stage, initial_checkpoint_path=args.initial_checkpoint,
+            training_config=SupervisedTrainingConfig(
+                epochs=args.epochs, batch_size=args.batch_size,
+                learning_rate=args.learning_rate, seed=args.seed, device=args.device,
+            ),
         )
     elif args.command == "curriculum":
         metrics = analyze_curriculum(args.data)
