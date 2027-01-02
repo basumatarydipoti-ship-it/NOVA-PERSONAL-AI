@@ -37,7 +37,7 @@ def validate_corpus(path: str | Path) -> dict[str, int | list[str]]:
     errors: list[str] = []
     seen: dict[str, tuple[int, str]] = {}
     source_splits: dict[str, set[str]] = {}
-    counts = {"train": 0, "eval": 0}
+    counts = {"train": 0, "validation": 0, "eval": 0}
     with Path(path).open("r", encoding="utf-8") as stream:
         for line_no, line in enumerate(stream, 1):
             if not line.strip():
@@ -64,7 +64,7 @@ def validate_corpus(path: str | Path) -> dict[str, int | list[str]]:
                     errors.append(f"line {line_no}: {field} must be an HTTPS URL")
             split = row["split"]
             if split not in counts:
-                errors.append(f"line {line_no}: split must be train or eval")
+                errors.append(f"line {line_no}: split must be train, validation, or eval")
             else:
                 counts[split] += 1
                 source_splits.setdefault(str(row["source_url"]), set()).add(split)
@@ -82,7 +82,7 @@ def validate_corpus(path: str | Path) -> dict[str, int | list[str]]:
                 seen[fingerprint] = (line_no, str(split))
     for source_url, splits in source_splits.items():
         if len(splits) > 1:
-            errors.append(f"source URL appears in both train and eval: {source_url}")
+            errors.append(f"source URL appears across multiple data splits: {source_url}")
     # Keep identical user prompts out of both sides of the split.
     prompt_splits: dict[str, set[str]] = {}
     with Path(path).open("r", encoding="utf-8") as stream:
@@ -109,7 +109,7 @@ def validate_corpus(path: str | Path) -> dict[str, int | list[str]]:
                     prompt_splits.setdefault(fingerprint, set()).add(split)
     leaked_prompts = sum(1 for splits in prompt_splits.values() if len(splits) > 1)
     if leaked_prompts:
-        errors.append(f"{leaked_prompts} normalized user prompt(s) appear in both train and eval")
+        errors.append(f"{leaked_prompts} normalized user prompt(s) appear across multiple data splits")
     if counts["train"] == 0:
         errors.append("corpus has no training records")
     if counts["eval"] == 0:
@@ -167,7 +167,7 @@ def analyze_corpus(path: str | Path) -> dict:
         },
         "split_script_profiles": {
             split: {key: split_scripts[split][key] for key in ("devanagari", "latin", "mixed", "other")}
-            for split in ("train", "eval")
+            for split in ("train", "validation", "eval")
         },
         "note": "Script heuristics only; they do not verify language, quality, factuality or licensing.",
     }
