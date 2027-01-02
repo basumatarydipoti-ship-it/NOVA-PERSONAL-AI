@@ -7,6 +7,8 @@ components have been implemented, tested, and deliberately integrated.
 from .assistant import AssistantResponse, CognitiveAssistant, format_cognitive_prompt
 from .agent import AgentObservation, AgentPlan, AgentRun, AgentStep, AgentTool, AgentToolRegistry, GoalDirectedAgent
 from .brain import BrainHealth, IntegratedBrain
+from .candidate_runtime import CandidateChatResult, PersistentCandidateRuntime
+from .conversation_store import ConversationStore
 from .benchmark import load_benchmark, run_benchmark
 from .config import BrainConfig
 from .controlled_experiment import run_controlled_experiment
@@ -55,6 +57,9 @@ __all__ = [
     "BrainConfig",
     "BrainHealth",
     "IntegratedBrain",
+    "CandidateChatResult",
+    "PersistentCandidateRuntime",
+    "ConversationStore",
     "run_controlled_experiment",
     "BenchmarkResult",
     "CandidateValidation",
