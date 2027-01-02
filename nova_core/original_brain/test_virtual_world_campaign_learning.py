@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .virtual_world_campaign_learning import (
     MultiDaySolarQLearner, campaign_state_key, evaluate_campaign,
-    evaluate_campaign_difficulty_sweep,
+    evaluate_campaign_difficulty_sweep, evaluate_campaign_stress_profiles,
 )
 from .virtual_world_multiday import MultiDaySolarWorld
 
@@ -62,6 +62,23 @@ class MultiDaySolarLearningTests(unittest.TestCase):
             policy.save(path)
             restored = MultiDaySolarQLearner.from_dict(json.loads(path.read_text()))
             self.assertEqual(policy.to_dict(), restored.to_dict())
+
+
+    def test_stress_profile_sweep_keeps_policy_frozen(self):
+        policy = MultiDaySolarQLearner(seed=19)
+        policy.train(episodes=40, seed=19)
+        result = evaluate_campaign_stress_profiles(policy, seeds=[9201, 9202, 9203])
+        self.assertTrue(result["policy_frozen_across_profiles"])
+        self.assertFalse(result["training_per_profile"])
+        self.assertEqual(result["heldout_seed_count_per_profile"], 3)
+        self.assertEqual(
+            set(result["profiles"]),
+            {"severe_weather", "prolonged_grid_outage", "repeated_inverter_faults", "compound_stress"},
+        )
+        for item in result["profiles"].values():
+            self.assertEqual(item["learned_policy"]["episodes"], 3)
+            self.assertEqual(item["random_baseline"]["episodes"], 3)
+            self.assertFalse(item["learned_policy"]["real_world_controller"])
 
 
 if __name__ == "__main__":
