@@ -66,8 +66,8 @@ def make_task(domain: str, *, seed: int, index: int, language: str = "en",
         else:
             answer, symbol = a * b, "×"
         prompt = _render(language,
-            f"Solve and show the steps: {a} {symbol} {b} = ?",
-            f"हल कीजिए और चरण दिखाइए: {a} {symbol} {b} = ?")
+            f"Problem {index + 1}: solve and show the steps: {a} {symbol} {b} = ?",
+            f"प्रश्न {index + 1}: हल कीजिए और चरण दिखाइए: {a} {symbol} {b} = ?")
         explanation = f"{a} {symbol} {b} = {answer}. Verify the arithmetic independently."
     elif domain == "solar_engineering":
         kw = rng.randint(10, 100 * level)
@@ -76,8 +76,8 @@ def make_task(domain: str, *, seed: int, index: int, language: str = "en",
         # Simplified ideal energy exercise; explicitly excludes real-world losses.
         answer = kw * hours * days
         prompt = _render(language,
-            f"A {kw} kW solar system produces at an assumed full-power equivalent of {hours} hours/day for {days} days. Calculate ideal energy in kWh. Ignore losses for this exercise.",
-            f"{kw} kW का सौर सिस्टम इस अभ्यास में प्रतिदिन {hours} घंटे के बराबर पूरी शक्ति पर {days} दिन चलता है। आदर्श ऊर्जा kWh में निकालें। इस अभ्यास में हानियाँ न मानें।")
+            f"Scenario {index + 1}: a {kw} kW solar system produces at an assumed full-power equivalent of {hours} hours/day for {days} days. Calculate ideal energy in kWh. Ignore losses for this exercise.",
+            f"परिदृश्य {index + 1}: {kw} kW का सौर सिस्टम इस अभ्यास में प्रतिदिन {hours} घंटे के बराबर पूरी शक्ति पर {days} दिन चलता है। आदर्श ऊर्जा kWh में निकालें। इस अभ्यास में हानियाँ न मानें।")
         explanation = (f"Ideal energy = power × equivalent full-power hours/day × days "
                        f"= {kw} × {hours} × {days} = {answer} kWh. "
                        "This is a simplified exercise, not a real production forecast.")
