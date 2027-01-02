@@ -22,7 +22,7 @@ class VirtualWorldAgentTests(unittest.TestCase):
         policy = TabularSolarQLearner(seed=3)
         policy.train(TrainingConfig(episodes=300, seed=3))
         result = run_solar_world_episode(policy, seed=90001, difficulty=2)
-        self.assertIn(result.status, {"completed", "iteration_limit"})
+        self.assertEqual(result.status, "completed")
         self.assertLessEqual(len(result.actions), 5)
         self.assertTrue(set(result.actions).issubset(set(ACTIONS)))
         self.assertTrue(result.report["complete"])
