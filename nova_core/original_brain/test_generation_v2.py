@@ -34,6 +34,16 @@ class V2CheckpointGenerationTests(unittest.TestCase):
             result = generator.generate("Master: Hello", max_new_tokens=4)
             self.assertIsInstance(result, str)
 
+    def test_full_context_prompt_returns_without_overflow(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "candidate.pt"
+            self._checkpoint(path)
+            generator = V2CheckpointGenerator(path)
+            # A long prompt is truncated to the context window; BOS occupies
+            # one position, so there is no room left for generated tokens.
+            result = generator.generate("x" * 100, max_new_tokens=8)
+            self.assertEqual(result, "")
+
     def test_rejects_empty_prompt(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "candidate.pt"
