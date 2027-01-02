@@ -243,6 +243,30 @@ class SemanticMemoryEncoder:
         }
         return history
 
+    def evaluate_triplets(self, triplets: Sequence[SemanticTriplet]) -> dict[str, float | int]:
+        """Measure whether the positive is closer to the anchor than the negative."""
+        if not self.is_trained:
+            raise ValueError("semantic encoder must be trained before triplet evaluation")
+        if not isinstance(triplets, Sequence) or isinstance(triplets, (str, bytes)) or not triplets:
+            raise ValueError("evaluation requires a non-empty sequence of triplets")
+        if any(not isinstance(row, SemanticTriplet) or not row.approved for row in triplets):
+            raise ValueError("evaluation requires approved SemanticTriplet records")
+        anchors = self.encode_many([row.anchor for row in triplets])
+        positives = self.encode_many([row.positive for row in triplets])
+        negatives = self.encode_many([row.negative for row in triplets])
+        positive_scores = F.cosine_similarity(anchors, positives, dim=-1)
+        negative_scores = F.cosine_similarity(anchors, negatives, dim=-1)
+        margins = positive_scores - negative_scores
+        return {
+            "count": len(triplets),
+            "accuracy": float((margins > 0).float().mean()),
+            "tie_rate": float((margins == 0).float().mean()),
+            "mean_positive_similarity": float(positive_scores.mean()),
+            "mean_negative_similarity": float(negative_scores.mean()),
+            "mean_margin": float(margins.mean()),
+            "margin_violation_rate": float((margins < self.config.triplet_margin).float().mean()),
+        }
+
     def encode_many(self, texts: Sequence[str]) -> torch.Tensor:
         """Encode a batch in one forward pass; output rows are L2-normalized."""
         if isinstance(texts, (str, bytes)) or not isinstance(texts, Sequence):
