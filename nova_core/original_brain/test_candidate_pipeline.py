@@ -25,7 +25,7 @@ class CandidatePipelineTests(unittest.TestCase):
             records = []
             for split, suffix in (("train", "train"), ("validation", "validation"), ("eval", "heldout")):
                 records.append({
-                    "source_title": "fixture", "source_url": "https://example.org/fixture",
+                    "source_title": "fixture", "source_url": "https://example.org/fixture-" + suffix,
                     "license": "CC-BY-4.0", "license_url": "https://example.org/license",
                     "split": split, "approved_for_training": True, "training_stage": "instruction",
                     "prompt": "Explain a solar cell.", "response": "It converts light into electricity.",
