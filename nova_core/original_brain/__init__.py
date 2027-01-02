@@ -5,6 +5,7 @@ components have been implemented, tested, and deliberately integrated.
 """
 
 from .assistant import AssistantResponse, CognitiveAssistant, format_cognitive_prompt
+from .brain import BrainHealth, IntegratedBrain
 from .benchmark import load_benchmark, run_benchmark
 from .config import BrainConfig
 from .controlled_experiment import run_controlled_experiment
@@ -43,6 +44,8 @@ from .runtime import CognitiveResult, CognitiveRuntime
 
 __all__ = [
     "BrainConfig",
+    "BrainHealth",
+    "IntegratedBrain",
     "run_controlled_experiment",
     "BenchmarkResult",
     "CandidateValidation",
