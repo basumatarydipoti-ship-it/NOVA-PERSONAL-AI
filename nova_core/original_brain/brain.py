@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from .assistant import AssistantResponse, CognitiveAssistant
+from .agent import AgentToolRegistry, GoalDirectedAgent
 from .context import ContextMessage
 from .experience import Experience
 from .knowledge import KnowledgeFact, KnowledgeStore
@@ -85,6 +86,10 @@ class IntegratedBrain:
             learning_queue=self.learning,
             performance_evaluator=self.performance,
         )
+
+    def create_agent(self, tools: AgentToolRegistry) -> GoalDirectedAgent:
+        """Create a bounded goal-directed agent using only explicitly supplied tools."""
+        return GoalDirectedAgent(tools)
 
     def respond(
         self,
