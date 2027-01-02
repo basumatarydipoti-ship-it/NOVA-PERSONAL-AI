@@ -144,6 +144,35 @@ def evaluate_campaign(policy: MultiDaySolarQLearner, *, seeds: list[int],
     }
 
 
+def evaluate_campaign_difficulty_sweep(policy: MultiDaySolarQLearner, *, seeds: list[int]) -> dict[str, Any]:
+    if not seeds:
+        raise ValueError("at least one held-out seed is required")
+    difficulties: dict[str, Any] = {}
+    for difficulty in range(1, 6):
+        learned = evaluate_campaign(policy, seeds=seeds, difficulty=difficulty)
+        baseline = evaluate_campaign(
+            MultiDaySolarQLearner(seed=seeds[0] + difficulty),
+            seeds=seeds,
+            difficulty=difficulty,
+            random_policy=True,
+        )
+        difficulties[str(difficulty)] = {
+            "learned_policy": learned,
+            "random_baseline": baseline,
+            "success_rate_delta": round(learned["success_rate"] - baseline["success_rate"], 5),
+            "mean_export_delta_kwh": round(
+                learned["mean_exported_kwh"] - baseline["mean_exported_kwh"], 3
+            ),
+        }
+    return {
+        "policy_frozen_across_difficulties": True,
+        "training_per_difficulty": False,
+        "heldout_seed_count_per_difficulty": len(seeds),
+        "difficulties": difficulties,
+        "scope": "seven-day educational simulator only",
+    }
+
+
 def train_campaign_and_compare(*, episodes: int = 10000, train_seed: int = 20270110,
                                eval_seed: int = 20279900, eval_episodes: int = 1000,
                                difficulty: int = 2, output: str | Path | None = None) -> dict[str, Any]:
@@ -170,4 +199,4 @@ def train_campaign_and_compare(*, episodes: int = 10000, train_seed: int = 20270
     return result
 
 
-__all__ = ["campaign_state_key", "MultiDaySolarQLearner", "evaluate_campaign", "train_campaign_and_compare"]
+__all__ = ["campaign_state_key", "MultiDaySolarQLearner", "evaluate_campaign", "evaluate_campaign_difficulty_sweep", "train_campaign_and_compare"]
