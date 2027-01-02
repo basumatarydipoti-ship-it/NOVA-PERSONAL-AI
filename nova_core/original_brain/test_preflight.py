@@ -14,7 +14,7 @@ def _record(text: str, split: str, language: str) -> dict:
     return {
         "text": text,
         "source_title": "Test corpus fixture",
-        "source_url": "https://example.org/corpus",
+        "source_url": f"https://example.org/corpus/{split}-{language}",
         "license": "CC-BY-4.0",
         "license_url": "https://example.org/license",
         "split": split,
