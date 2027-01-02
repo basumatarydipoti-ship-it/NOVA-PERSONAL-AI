@@ -881,3 +881,19 @@ to production NOVA or change production memory behaviour.
 - Deterministic percentile-bootstrap confidence intervals for sample means.
 
 The calibration report evaluates probabilities supplied by the caller; it does not transform cosine similarities into calibrated probabilities. Retrieval thresholds and diversity settings must be selected on a separate reviewed validation set, not tuned on the final test benchmark. These utilities are research-only and do not change production NOVA or the default cognitive retrieval path.
+
+
+## Multi-view semantic encoder experiment
+
+`semantic_multiview.py` introduces an isolated three-view encoder:
+
+- **Lexical view:** word unigrams, ordered bigrams/trigrams, Hindi/English negation, contrast and question markers.
+- **Character view:** boundary-aware character n-grams and within-token subword n-grams, useful for spelling variation and inflectional surface forms.
+- **Structural view:** script mix, sentence/length buckets, punctuation, numbers, URLs, email-like strings, negation/contrast/question presence and token-position features.
+- Each view is independently hashed and projected through its own trainable network. A learned softmax gate combines normalized view embeddings.
+- Pair training uses class-balanced cosine embedding loss, deterministic minibatch order, finite-loss/parameter checks, gradient clipping and validation-selected checkpoint restoration.
+- Training is transactional: the existing encoder is not replaced unless the complete candidate fit succeeds.
+- The report exposes learned view weights, train/validation losses and early-stopping status. Pair evaluation reports confusion counts and precision/recall/F1.
+- A deterministic weight fingerprint supports experiment identity checks.
+
+The feature extractor is deliberately transparent and heuristic. It does not perform full Hindi morphology, translation, deep syntactic parsing or human-level semantic understanding. Hashed features can collide, and learned view weights are not evidence that one language or feature family is intrinsically more important. Train and validate only on reviewed, provenance-tracked examples; keep the final benchmark held out. This encoder is not wired into production retrieval.
