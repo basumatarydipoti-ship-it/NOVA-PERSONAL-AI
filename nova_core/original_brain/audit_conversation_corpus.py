@@ -53,7 +53,7 @@ def main() -> None:
             counts[domain] += 1
             language_domain[row.get("language", "unknown")][domain] += 1
             split_domain[row.get("split", "unknown")][domain] += 1
-        duplicate_text[re.sub(r"\\s+", " ", (prompt + " " + answer).casefold()).strip()] += 1
+        duplicate_text[re.sub(r"\s+", " ", (prompt + " " + answer).casefold()).strip()] += 1
         short_answers += len(answer.split()) < 12
         long_answers += len(answer.split()) > 180
     report = {
@@ -70,7 +70,7 @@ def main() -> None:
         "important_note": "Heuristic labels are approximate diagnostics, not verified semantic labels or training approvals.",
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    OUT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
 if __name__ == "__main__":
