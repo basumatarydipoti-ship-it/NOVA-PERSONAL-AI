@@ -22,7 +22,6 @@ on:
       - "nova_core/original_brain/test_virtual_world_multiday.py"
       - "nova_core/original_brain/virtual_world_campaign_learning.py"
       - "nova_core/original_brain/test_virtual_world_campaign_learning.py"
-      - "nova_core/original_brain/test_virtual_world_multiday.py"
       - ".github/workflows/nova-solar-q-learning.yml"
 
 permissions:
@@ -106,7 +105,7 @@ jobs:
               difficulty=2,
           )
           Path("candidate/solar-multiday-stress-sweep.json").write_text(
-              json.dumps(stress, indent=2, sort_keys=True) + "\\n",
+              json.dumps(stress, indent=2, sort_keys=True) + "\n",
               encoding="utf-8",
           )
           print("MULTIDAY_STRESS_SWEEP")
