@@ -1288,3 +1288,36 @@ Hindi/English corpus has been acquired, that a capable model has been trained,
 or that Gemini has been replaced. GPU availability is detected, not provisioned;
 large-scale training still requires an external compute environment and
 sufficient licensed data. All candidate work remains isolated from production.
+
+
+## V2.2 — reproducible dataset engineering
+
+V2.2 adds `dataset_engineering.py` around the existing provenance-aware
+curation, corpus validation and data-audit modules. It does not replace them.
+
+- Builds a deterministic prepared corpus from explicitly approved records only;
+  pending and rejected material is excluded and counted.
+- Validates source and licence URLs, accepted licence labels, language metadata,
+  curriculum stage, minimum text length and duplicate-normalised text.
+- Splits at the source-URL group level, so records from one source cannot be
+  distributed across train and evaluation. The seed makes the result repeatable.
+- Writes canonical JSONL atomically and refuses to overwrite existing output
+  unless the caller explicitly opts in.
+- Generates a dataset manifest with exact SHA-256, byte/record counts, split
+  sizes, language/stage distributions, source-group leakage checks and optional
+  tokenizer token counts/fingerprint.
+- Verifies a prepared dataset against a previously generated manifest.
+- Does not grant approval, verify the truth of a licence, fetch material,
+  certify factual correctness, train a model, or touch production.
+
+Examples:
+
+```bash
+python -m nova_core.original_brain.dataset_engineering prepare --source reviewed-inbox-export.jsonl --output prepared-corpus.jsonl --eval-fraction 0.1 --seed 42
+python -m nova_core.original_brain.dataset_engineering manifest --dataset prepared-corpus.jsonl
+python -m unittest nova_core.original_brain.test_dataset_engineering -v
+```
+
+V2.2 is dataset-engineering software. A real reviewed corpus still needs to be
+assembled and licensed, and its quality and language balance must be inspected
+before any large-scale training run.

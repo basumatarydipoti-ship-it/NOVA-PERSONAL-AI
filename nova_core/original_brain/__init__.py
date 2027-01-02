@@ -50,6 +50,7 @@ from .preflight import run_training_preflight
 from .model_v2 import NovaLanguageModelV2, NovaV2Config
 from .pretraining_v2 import PackedPretrainingDataset, PretrainingConfig, train_v2_pretraining
 from .supervised_v2 import SupervisedTurnDataset, SupervisedTrainingConfig, train_v2_supervised
+from .dataset_engineering import prepare_training_dataset, build_dataset_manifest, verify_dataset_manifest, write_dataset_manifest
 
 __all__ = [
     "NovaLanguageModelV2",
@@ -60,6 +61,10 @@ __all__ = [
     "SupervisedTurnDataset",
     "SupervisedTrainingConfig",
     "train_v2_supervised",
+    "prepare_training_dataset",
+    "build_dataset_manifest",
+    "verify_dataset_manifest",
+    "write_dataset_manifest",
     "run_training_preflight",
     "REQUIRED_EVIDENCE",
     "ReleaseEvidence",
