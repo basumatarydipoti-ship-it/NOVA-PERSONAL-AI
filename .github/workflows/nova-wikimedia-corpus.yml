@@ -38,15 +38,25 @@ jobs:
         run: |
           python -m nova_core.original_brain.wikimedia_corpus \
             --database /tmp/nova-corpus/inbox.sqlite3 --language en \
-            --query "mathematics" --query "computer science" --query "physics" \
-            --query "Indian history" --query "biology" --per-query 5
+            --query "mathematics" --query "statistics" --query "logic" \
+            --query "computer science" --query "machine learning" --query "physics" \
+            --query "electrical engineering" --query "electric power system" \
+            --query "solar energy" --query "photovoltaics" \
+            --query "electricity distribution" --query "battery energy storage" \
+            --query "project finance" --query "contract law" --query "Indian land law" \
+            --query "Indian history" --query "biology" --per-query 8
 
       - name: Collect Hindi candidates
         run: |
           python -m nova_core.original_brain.wikimedia_corpus \
             --database /tmp/nova-corpus/inbox.sqlite3 --language hi \
-            --query "गणित" --query "कंप्यूटर विज्ञान" --query "भौतिक विज्ञान" \
-            --query "भारत का इतिहास" --query "जीव विज्ञान" --per-query 5
+            --query "गणित" --query "सांख्यिकी" --query "तर्कशास्त्र" \
+            --query "कंप्यूटर विज्ञान" --query "मशीन लर्निंग" --query "भौतिक विज्ञान" \
+            --query "विद्युत अभियंत्रण" --query "विद्युत शक्ति प्रणाली" \
+            --query "सौर ऊर्जा" --query "सौर फोटोवोल्टिक" \
+            --query "विद्युत वितरण" --query "बैटरी ऊर्जा भंडारण" \
+            --query "परियोजना वित्त" --query "अनुबंध कानून" --query "भारत में भूमि कानून" \
+            --query "भारत का इतिहास" --query "जीव विज्ञान" --per-query 8
 
       - name: Export pending review package
         run: |
