@@ -120,7 +120,7 @@ def validate_corpus(path: str | Path) -> dict[str, int | list[str]]:
 def analyze_corpus(path: str | Path) -> dict:
     """Return transparent size and script statistics; not a language certification."""
     counts = Counter()
-    split_scripts: dict[str, Counter] = {"train": Counter(), "eval": Counter()}
+    split_scripts: dict[str, Counter] = {"train": Counter(), "validation": Counter(), "eval": Counter()}
     total_characters = 0
     total_words = 0
     total_bytes = 0
