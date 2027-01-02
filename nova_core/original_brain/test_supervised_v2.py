@@ -97,6 +97,9 @@ class V2SupervisedTests(unittest.TestCase):
             )
         self.assertTrue(first["response_only_loss"])
         self.assertTrue(second["response_only_loss"])
+        self.assertEqual(first["best_epoch"], 1)
+        self.assertEqual(len(first["epoch_eval_response_losses"]), 1)
+        self.assertGreaterEqual(first["best_epoch"], 1)
         self.assertGreater(second["heldout"]["response_tokens"], 0)
         self.assertFalse(second["production_changed"])
 
