@@ -55,6 +55,25 @@ class CorpusQualityTests(unittest.TestCase):
             self.assertTrue(any("duplicate text detected" in error for error in errors))
             self.assertTrue(any("both train and eval" in error for error in errors))
 
+    def test_validator_rejects_user_prompt_leakage_across_splits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            train = record("A short answer about arithmetic.", split="train", source_url="https://example.org/train")
+            evaluation = record("A different answer about arithmetic.", split="eval", source_url="https://example.org/eval")
+            train["messages"] = [{"role": "user", "content": "What is 2 + 2?"}, {"role": "assistant", "content": "Four."}]
+            evaluation["messages"] = [{"role": "user", "content": "  what is 2+2  "}, {"role": "assistant", "content": "It equals four."}]
+            path = self.write_rows(Path(directory), [train, evaluation])
+            errors = validate_corpus(path)["errors"]
+            self.assertTrue(any("normalized user prompt" in error for error in errors))
+
+    def test_distinct_prompts_across_splits_pass_validation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            train = record("Training text about arithmetic.", split="train", source_url="https://example.org/train")
+            evaluation = record("Evaluation text about geometry.", split="eval", source_url="https://example.org/eval")
+            train["messages"] = [{"role": "user", "content": "What is 2 + 2?"}, {"role": "assistant", "content": "Four."}]
+            evaluation["messages"] = [{"role": "user", "content": "What is a triangle?"}, {"role": "assistant", "content": "A three-sided polygon."}]
+            path = self.write_rows(Path(directory), [train, evaluation])
+            self.assertEqual(validate_corpus(path)["errors"], [])
+
     def test_distinct_sources_and_text_pass_validation(self):
         with tempfile.TemporaryDirectory() as directory:
             path = self.write_rows(Path(directory), [
