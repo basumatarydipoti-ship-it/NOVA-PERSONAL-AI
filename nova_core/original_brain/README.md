@@ -165,6 +165,16 @@ depends on the coverage and accuracy of the stored memory corpus.
 - Every mined pair is unapproved and requires a separate human review. Mining never writes to the dataset, approves records, trains a model, or changes the live assistant.
 - These are feature-based retrieval improvements, not a claim of full semantic understanding.
 
+## Supervised semantic triplet learning
+
+- SemanticTriplet records express an anchor, a reviewed positive and a reviewed negative.
+- The encoder can train with a cosine-distance triplet-margin objective, in addition to the existing labelled-pair objective.
+- Triplet datasets are split by connected text components so no anchor/positive/negative text appears in both train and evaluation partitions.
+- Dataset digests bind the exact approved triplets and their provenance.
+- Held-out triplet evaluation reports ranking accuracy, tie rate, positive/negative similarity, mean margin and margin-violation rate.
+- Candidate training requires explicit approval, evaluates on the held-out partition, writes a verified candidate checkpoint and refuses overwrite.
+- This remains an experimental learned projection over hashed lexical/subword features, not a pretrained language model or proof of human-like semantic understanding. It is not connected to the production assistant.
+
 ## Grouped semantic retrieval benchmarks
 
 - semantic_benchmark.py evaluates approved query/candidate cases without training or changing the encoder.
