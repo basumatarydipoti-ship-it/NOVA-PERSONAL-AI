@@ -69,5 +69,30 @@ class SemanticMiningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             mine_hard_negatives(self.encoder, ["solar"], [" "])
 
+
+    def test_nan_similarity_threshold_is_rejected(self):
+        with self.assertRaises(ValueError):
+            mine_hard_negatives(self.encoder, ["solar"], ["wind"], minimum_similarity=float("nan"))
+
+    def test_duplicate_normalized_anchors_are_deduplicated(self):
+        results = mine_hard_negatives(self.encoder, ["solar panels", " SOLAR   PANELS "], [
+            "classical piano music", "wind turbine power"
+        ], limit_per_anchor=1)
+        self.assertLessEqual(len(results), 1)
+
+    def test_known_positive_pairs_argument_must_be_a_sequence(self):
+        with self.assertRaises(TypeError):
+            mine_hard_negatives(self.encoder, ["solar"], ["wind"], known_positive_pairs="invalid")
+
+    def test_candidate_record_cannot_be_marked_approved(self):
+        from .semantic_mining import HardNegativeCandidate
+        with self.assertRaisesRegex(ValueError, "unapproved"):
+            HardNegativeCandidate("solar", "wind", 0.4, "source", approved=True)
+
+    def test_candidate_record_rejects_non_finite_score(self):
+        from .semantic_mining import HardNegativeCandidate
+        with self.assertRaises(ValueError):
+            HardNegativeCandidate("solar", "wind", float("nan"), "source")
+
 if __name__ == "__main__":
     unittest.main()
