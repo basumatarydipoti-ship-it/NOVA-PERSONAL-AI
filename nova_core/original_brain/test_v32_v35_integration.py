@@ -94,8 +94,8 @@ class V32V35PipelineAcceptanceTests(unittest.TestCase):
                 training_config=PretrainingConfig(epochs=1, batch_size=1, seed=7),
             )
             self.assertTrue(base.exists())
-            self.assertGreater(pretrain["training"]["steps"], 0)
-            self.assertTrue(pretrain["evaluation"]["loss"] >= 0)
+            self.assertGreater(pretrain["steps"], 0)
+            self.assertTrue(pretrain["heldout"]["loss"] >= 0)
 
             # V3.4: conversation then instruction SFT, each warm-starting from
             # the preceding checkpoint and evaluating on its held-out split.
