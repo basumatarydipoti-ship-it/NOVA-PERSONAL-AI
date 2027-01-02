@@ -15,6 +15,7 @@ from typing import Any, Protocol
 
 from .challenge_integrity import audit_heldout_isolation
 from .challenge_analytics import build_challenge_analytics
+from .remediation_planner import build_remediation_plan
 from .objective_grading import grade_objective_row
 from .sandbox_execution import run_python_io_cases
 
@@ -224,6 +225,7 @@ def run_heldout_challenge(*, engine: Generator, dataset_path: str | Path,
             len(semantic_results), 2
         ) if semantic_results else None,
         "analytics": build_challenge_analytics(results),
+        "remediation_plan": build_remediation_plan(results),
         "results": results,
         "model": getattr(engine, "model_info", {"model": "test-or-custom-generator"}),
         "semantic_correctness_verified": False,
