@@ -80,6 +80,23 @@ a model. Those remain separate gated stages. The daemon and systemd unit are
 not deployed; an isolated always-on host is still required.
 
 
+## Bounded feedback-and-revision cycle
+
+The opt-in V2 teacher/student cycle now asks the student for an initial answer,
+requests a source-grounded critique, and makes at most one revision attempt by
+default. The tutor scores the revised answer and the report records initial
+score, final score, score change, and each attempt. This provides a measurable
+practice signal, not proof of learning: the student is still a small model and
+the tutor's score can be noisy. Every record remains pending owner review.
+
+The supervisor also stores source-file and checkpoint SHA-256 fingerprints for
+completed tutor runs. With teacher mode enabled, unchanged inputs are skipped
+on later polling cycles to avoid repeatedly paying for identical tutor calls.
+Changing the approved material file or student checkpoint permits a new run.
+Failed runs are not marked complete. This does not cap total API spend across
+many distinct inputs; keep teacher mode off unless the owner explicitly accepts
+the external API cost.
+
 ## Study supervisor orchestration
 
 `study_supervisor.py` coordinates repeated approved-material intake and
