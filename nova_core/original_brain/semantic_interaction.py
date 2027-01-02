@@ -217,6 +217,8 @@ class PairInteractionModel:
                 with torch.no_grad():
                     score = (float(F.binary_cross_entropy_with_logits(candidate(val[0]), val[1]))
                              if val is not None else history[-1])
+                if val is not None:
+                    val_history.append(score)
                 if best - score > self.config.min_delta:
                     best, stale = score, 0
                     best_state = {k: v.detach().clone() for k, v in candidate.state_dict().items()}
