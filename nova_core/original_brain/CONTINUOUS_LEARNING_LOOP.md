@@ -168,3 +168,18 @@ misleading zero. The report also preserves task-level outputs for inspection.
 The analytics are diagnostics only: they do not generate tasks, approve data,
 train weights, alter checkpoints, promote a model, or touch production. Small
 samples, uneven task difficulty, and imperfect answer keys can distort scores.
+
+
+## Failure analysis and next-practice recommendations
+
+Every held-out challenge report now includes a remediation plan. It groups
+mechanically failed tasks by domain and grading mode, then suggests a narrow
+next practice step (for example, trace small coding inputs or practise a
+calculation with new values). Ungraded semantic tasks are placed in a separate
+human-review queue and are not counted as failures.
+
+This is intentionally diagnostic rather than autonomous retraining. A failed
+test can reflect a flawed prompt or answer key, not just a model weakness.
+Recommendations do not create training labels, alter the held-out dataset,
+change checkpoints, or approve any material. An owner must inspect the task,
+reference and suggested next step before using it to shape practice or training.
