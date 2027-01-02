@@ -25,6 +25,8 @@ def prepare_training_records(records: list[dict], *, validation_fraction: float 
         raise ValueError("validation_fraction must be between 0 and 1")
     threshold = int(validation_fraction * (2 ** 64))
     prepared = []
+    group_languages: dict[str, set[str]] = {}
+    group_is_validation: dict[str, bool] = {}
     for row in records:
         item = dict(row)
         if item.get("approved_for_training") is True and item.get("split", "train") == "train":
@@ -34,14 +36,32 @@ def prepare_training_records(records: list[dict], *, validation_fraction: float 
             group = _source_group_key(source_url)
             digest = hashlib.sha256(group.encode("utf-8")).digest()
             bucket = int.from_bytes(digest[:8], "big")
-            item["split"] = "validation" if bucket < threshold else "train"
+            group_is_validation.setdefault(group, bucket < threshold)
+            language = item.get("language")
+            if language in {"en", "hi"}:
+                group_languages.setdefault(group, set()).add(language)
+            item["_campaign_source_group"] = group
         prepared.append(item)
-    for language in ("en", "hi"):
-        if not any(row.get("approved_for_training") is True and row.get("language") == language
-                   and row.get("split") == "validation" for row in prepared):
-            raise ValueError(f"deterministic split produced no {language} validation records")
-    return prepared
 
+    # Guarantee bilingual validation coverage by moving whole source groups only.
+    for language in ("en", "hi"):
+        has_validation = any(
+            row.get("approved_for_training") is True and row.get("language") == language
+            and row.get("split") == "train"
+            and group_is_validation.get(row.get("_campaign_source_group"), False)
+            for row in prepared
+        )
+        if not has_validation:
+            candidates = sorted(group for group, langs in group_languages.items() if language in langs)
+            if not candidates:
+                raise ValueError(f"no approved {language} training records available for validation")
+            group_is_validation[candidates[0]] = True
+
+    for item in prepared:
+        group = item.pop("_campaign_source_group", None)
+        if group is not None:
+            item["split"] = "validation" if group_is_validation[group] else "train"
+    return prepared
 
 def main() -> None:
     source = Path("nova_core/original_brain/seed_conversations.jsonl")
