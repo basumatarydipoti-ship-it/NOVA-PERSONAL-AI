@@ -34,24 +34,30 @@ class MultiDaySolarWorld:
 
     horizon_days = 7
 
-    def __init__(self, *, seed: int, difficulty: int = 1) -> None:
+    def __init__(self, *, seed: int, difficulty: int = 1, stress_profile: str = "baseline") -> None:
         if isinstance(seed, bool) or not isinstance(seed, int):
             raise ValueError("seed must be an integer")
         if isinstance(difficulty, bool) or not isinstance(difficulty, int) or not 1 <= difficulty <= 5:
             raise ValueError("difficulty must be between 1 and 5")
+        allowed_profiles = {"baseline", "severe_weather", "prolonged_grid_outage", "repeated_inverter_faults", "compound_stress"}
+        if stress_profile not in allowed_profiles:
+            raise ValueError("unsupported stress profile")
         rng = random.Random(f"nova-multiday-v1:{seed}:{difficulty}")
         weather = [round(rng.uniform(0.25, 1.0), 3) for _ in range(self.horizon_days)]
+        if stress_profile in {"severe_weather", "compound_stress"}:
+            weather = [round(0.25 + 0.025 * (i % 3), 3) for i in range(self.horizon_days)]
         self.state = MultiDayState(
             day=1,
             capacity_kw=float(rng.randint(100, 500) * difficulty),
             inverter_health=round(rng.uniform(0.72, 1.0), 3),
             soiling_loss=round(rng.uniform(0.0, 0.14), 3),
-            inverter_fault=rng.random() < (0.08 + 0.06 * difficulty),
-            grid_available=rng.random() > 0.06,
+            inverter_fault=(stress_profile in {"repeated_inverter_faults", "compound_stress"}) or rng.random() < (0.08 + 0.06 * difficulty),
+            grid_available=False if stress_profile in {"prolonged_grid_outage", "compound_stress"} else rng.random() > 0.06,
             weather=weather,
         )
         self.seed = seed
         self.difficulty = difficulty
+        self.stress_profile = stress_profile
         self._rng = random.Random(f"nova-multiday-events:{seed}:{difficulty}")
         self._inspection_reveals_fault = False
 
@@ -132,9 +138,13 @@ class MultiDaySolarWorld:
         # Persistent degradation and stochastic events advance after each day.
         s.inverter_health = max(0.2, s.inverter_health - (0.012 + 0.004 * self.difficulty))
         s.soiling_loss = min(0.35, s.soiling_loss + self._rng.uniform(0.004, 0.018))
-        if self._rng.random() < 0.025 * self.difficulty:
+        if self.stress_profile in {"repeated_inverter_faults", "compound_stress"}:
             s.inverter_fault = True
-        if self._rng.random() < 0.035:
+        elif self._rng.random() < 0.025 * self.difficulty:
+            s.inverter_fault = True
+        if self.stress_profile in {"prolonged_grid_outage", "compound_stress"}:
+            s.grid_available = False
+        elif self._rng.random() < 0.035:
             s.grid_available = not s.grid_available
         s.day += 1
         if s.day > self.horizon_days:
@@ -159,6 +169,7 @@ class MultiDaySolarWorld:
             "final_soiling_loss": round(s.soiling_loss, 3),
             "complete": s.ended,
             "seed_hash": hashlib.sha256(str(self.seed).encode()).hexdigest()[:12],
+            "stress_profile": self.stress_profile,
             "real_world_controller": False,
             "warning": "Educational toy world only; not an engineering, financial, or plant-control model.",
         }
