@@ -6,9 +6,10 @@ on:
       - nova-original-brain
     paths:
       - ".github/workflows/nova-v2-curriculum-instruction-training.yml"
-      - "nova_core/original_brain/curriculum/teacher_expanded_282_approved_v1.jsonl"
+      - "nova_core/original_brain/curriculum/teacher_expanded_282_approved_v2_stratified.jsonl"
       - "nova_core/original_brain/supervised_v2.py"
       - "nova_core/original_brain/corpus.py"
+      - "nova_core/original_brain/curriculum_quality.py"
   workflow_dispatch:
 
 concurrency:
@@ -55,8 +56,9 @@ jobs:
           from collections import Counter, defaultdict
           from pathlib import Path
           from nova_core.original_brain.corpus import validate_corpus
+          from nova_core.original_brain.curriculum_quality import audit_curriculum_records
 
-          dataset = Path("nova_core/original_brain/curriculum/teacher_expanded_282_approved_v1.jsonl")
+          dataset = Path("nova_core/original_brain/curriculum/teacher_expanded_282_approved_v2_stratified.jsonl")
           rows = [json.loads(line) for line in dataset.read_text(encoding="utf-8").splitlines() if line.strip()]
           if len(rows) != 282:
               raise SystemExit(f"Expected 282 approved examples, found {len(rows)}")
@@ -67,14 +69,17 @@ jobs:
           if any(row.get("approved_for_evaluation") is not False for row in rows):
               raise SystemExit("Curriculum examples must not be marked as final evaluation data")
           splits = Counter(row["split"] for row in rows)
-          if dict(splits) != {"train": 198, "validation": 42, "eval": 42}:
-              raise SystemExit(f"Unexpected split counts: {dict(splits)}")
+          if dict(splits) != {"train": 174, "validation": 48, "eval": 60}:
+              raise SystemExit(f"Unexpected stratified split counts: {dict(splits)}")
           lesson_splits = defaultdict(set)
           for row in rows:
               lesson_splits[row["source_lesson_id"]].add(row["split"])
           leaked = [lesson for lesson, values in lesson_splits.items() if len(values) != 1]
           if leaked:
               raise SystemExit("Source lesson leakage across splits: " + ", ".join(leaked[:10]))
+          quality = audit_curriculum_records(rows)
+          if not quality["passed"]:
+              raise SystemExit("Curriculum quality/split audit failed: " + json.dumps(quality["findings"][:20], ensure_ascii=False))
           report = validate_corpus(dataset)
           if report["errors"]:
               raise SystemExit("Corpus validation failed: " + "; ".join(report["errors"][:20]))
@@ -85,6 +90,7 @@ jobs:
               "domains": dict(Counter(row["domain"] for row in rows)),
               "task_types": dict(Counter(row["task_type"] for row in rows)),
               "source_lessons": len(lesson_splits),
+              "curriculum_quality": quality["summary"],
               "corpus_validation": report,
           }, ensure_ascii=False, indent=2))
           PY
@@ -101,7 +107,7 @@ jobs:
           from nova_core.original_brain.supervised_v2 import SupervisedTrainingConfig, train_v2_supervised
           from nova_core.original_brain.tokenizer import tokenizer_from_dict
 
-          dataset = Path("nova_core/original_brain/curriculum/teacher_expanded_282_approved_v1.jsonl")
+          dataset = Path("nova_core/original_brain/curriculum/teacher_expanded_282_approved_v2_stratified.jsonl")
           base = Path("candidate/pretrained/nova-v2-seed-checkpoint.pt")
           if not base.is_file():
               raise SystemExit(f"Pretrained checkpoint missing: {base}")
