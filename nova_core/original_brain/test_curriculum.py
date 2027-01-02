@@ -68,6 +68,23 @@ class CurriculumTests(unittest.TestCase):
                 ["eval only"],
             )
 
+
+    def test_reads_training_stage_used_by_seed_corpus(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.write(Path(directory), [
+                {**row("seed conversation", None), "training_stage": "conversation"},
+                {**row("seed reasoning", None), "training_stage": "reasoning"},
+            ])
+            report = analyze_curriculum(path)
+            counts = {item["stage"]: item["train_records"] for item in report["stage_order"]}
+            self.assertEqual(counts["conversation"], 1)
+            self.assertEqual(counts["reasoning"], 1)
+            self.assertEqual(report["unassigned"]["train_records"], 0)
+            self.assertEqual(
+                [item["text"] for item in ordered_curriculum_records(path)],
+                ["seed conversation", "seed reasoning"],
+            )
+
     def test_invalid_split_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             path = self.write(Path(directory), [row("language", "language")])
