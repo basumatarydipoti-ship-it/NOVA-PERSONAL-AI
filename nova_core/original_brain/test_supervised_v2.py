@@ -66,6 +66,17 @@ class V2SupervisedTests(unittest.TestCase):
                                             split="train", stage="instruction")
         self.assertEqual(dataset.turn_count, 1)
 
+    def test_plural_curriculum_instruction_label_is_accepted(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = self._data(root)
+            rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+            for row in rows:
+                if row.get("training_stage") == "instruction":
+                    row["training_stage"] = "instructions"
+            path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in rows), encoding="utf-8")
+            dataset = SupervisedTurnDataset(path, ByteTokenizer(), sequence_length=128,
+                                            split="train", stage="instructions")
+        self.assertEqual(dataset.turn_count, 1)
     def test_full_conversation_then_instruction_finetune(self):
         with tempfile.TemporaryDirectory() as root:
             path = self._data(root)
