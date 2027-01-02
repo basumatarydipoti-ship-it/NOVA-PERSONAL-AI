@@ -62,7 +62,10 @@ class MistakeMemory:
             value for key, value in self.records.items()
             if key.startswith(f"{context}::{action}::")
         )
-        return min(0.12, 0.03 * count)
+        # Feedback is weak evidence, not a hard prohibition. A repeated
+        # simulator mistake must not erase a useful action learned from other
+        # valid contexts (for example, repairing a genuinely failed inverter).
+        return min(0.03, 0.01 * count)
 
     def to_dict(self) -> dict[str, int]:
         return dict(self.records)
