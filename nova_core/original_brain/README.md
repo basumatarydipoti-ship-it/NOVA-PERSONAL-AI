@@ -1124,3 +1124,69 @@ real approved corpus growth, suitable training compute, actual training runs,
 independent held-out evaluations, human review, and a measured replacement
 candidate. No amount of code-only scaffolding can honestly substitute for
 those empirical results. Gemini and production remain unchanged.
+
+
+## V1.2–V1.5 neural model and training foundations
+
+These milestones add a second, separate neural architecture and explicit
+training recipes on the isolated research branch. They do not modify the
+V1.0/V1.1 checkpoint format or production model.
+
+### V1.2 — NOVA V2 architecture
+
+`model_v2.py` implements a pre-normalized decoder-only Transformer using
+RMSNorm, rotary positional embeddings, causal scaled-dot-product attention,
+SwiGLU feed-forward blocks, configurable tied embeddings, and strict shape and
+finite-loss checks. The architecture has a distinct checkpoint identifier so
+V1 starter checkpoints cannot be silently mistaken for V2 weights.
+
+### V1.3 — document-isolated causal pretraining
+
+`pretraining_v2.py` packs each approved document independently into causal
+training windows, never concatenating unrelated source documents. It trains
+from scratch, evaluates on the separate approved evaluation split, records
+corpus identity, token/window counts and held-out loss/perplexity, verifies the
+serialized checkpoint, and atomically replaces only the requested candidate
+file. Training requires a valid provenance corpus and both train and eval data.
+
+Example:
+
+```bash
+python -m nova_core.original_brain.cli v2-pretrain --data approved-corpus.jsonl --checkpoint artifacts/nova-v2-base.pt --device cpu
+```
+
+### V1.4 — conversation fine-tuning
+
+`supervised_v2.py` supports approved multi-turn conversation records. It
+constructs a separate supervised example for each assistant turn and masks
+user/system context from the loss. The trainer can initialise from a verified
+V2 pretraining checkpoint and reports held-out assistant-response metrics.
+
+### V1.5 — instruction fine-tuning
+
+The same supervised trainer supports explicitly stage-labelled
+prompt/response instruction examples. It requires `training_stage` to be
+`instruction`, masks prompt tokens from the loss, evaluates on held-out
+instruction responses, and can warm-start from a previous verified V2
+checkpoint.
+
+Example conversation stage:
+
+```bash
+python -m nova_core.original_brain.cli v2-supervised --data approved-corpus.jsonl --initial-checkpoint artifacts/nova-v2-base.pt --checkpoint artifacts/nova-v2-conversation.pt --stage conversation --device cpu
+```
+
+Example instruction stage:
+
+```bash
+python -m nova_core.original_brain.cli v2-supervised --data approved-corpus.jsonl --initial-checkpoint artifacts/nova-v2-conversation.pt --checkpoint artifacts/nova-v2-instruction.pt --stage instruction --device cpu
+```
+
+All V2 training is explicit and offline. It never fetches or approves data,
+reads private production conversations, promotes a model, or deploys a
+checkpoint. The architecture and tiny CI training fixtures demonstrate
+software behaviour only. A useful assistant still requires a large,
+rights-cleared, diverse Hindi/English corpus, suitable compute, real training,
+independent held-out benchmarks, latency/resource tests and human evaluation.
+**V1.2–V1.5 implementation is committed; CI and real-world training evidence
+must pass before any milestone is called fully green.**
