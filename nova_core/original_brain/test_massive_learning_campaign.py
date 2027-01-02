@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import json
+import tempfile
 import unittest
 from pathlib import Path
 
+from .corpus import validate_corpus
 from .massive_learning_campaign import _source_group_key, prepare_training_records
 
 
@@ -86,6 +88,14 @@ class MassiveCampaignSplitTests(unittest.TestCase):
         self.assertGreater(train_count, len(rows) // 2)
         self.assertGreater(validation_count, 0)
         self.assertEqual(prepared_eval_count, original_eval_count)
+        with tempfile.TemporaryDirectory() as directory:
+            dataset = Path(directory) / "prepared.jsonl"
+            dataset.write_text(
+                "".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in prepared),
+                encoding="utf-8",
+            )
+            report = validate_corpus(dataset)
+            self.assertEqual(report["errors"], [])
 
     def test_eval_records_are_never_moved(self):
         rows = [
