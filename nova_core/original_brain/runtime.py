@@ -35,11 +35,15 @@ class CognitiveRuntime:
         memory_retrieval_mode: str = "associative",
         semantic_encoder: SemanticMemoryEncoder | None = None,
         semantic_index: SemanticMemoryIndex | None = None,
+        history_strategy: str = "balanced",
     ) -> None:
         if max_context_characters < 1:
             raise ValueError("max_context_characters must be positive")
         if memory_limit < 1 or knowledge_limit < 1:
             raise ValueError("memory_limit and knowledge_limit must be positive")
+        if history_strategy not in {"recent", "balanced"}:
+            raise ValueError("history_strategy must be recent or balanced")
+        self.history_strategy = history_strategy
         self.max_context_characters = max_context_characters
         self.memory_store = memory_store
         self.memory_limit = memory_limit
@@ -130,6 +134,7 @@ class CognitiveRuntime:
             history=history_items,
             memories=memory_texts,
             max_characters=self.max_context_characters,
+            history_strategy=self.history_strategy,
         )
         intent = classify_intent(user_message)
         plan = create_plan(intent, user_message)
