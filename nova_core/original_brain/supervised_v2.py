@@ -29,8 +29,13 @@ class SupervisedTurnDataset(Dataset):
             raise ValueError("sequence_length must be at least 2")
         if split not in {"train", "validation", "eval"}:
             raise ValueError("split must be train, validation, or eval")
-        if stage not in {"conversation", "instruction"}:
-            raise ValueError("stage must be conversation or instruction")
+        if stage not in {"conversation", "instruction", "instructions"}:
+            raise ValueError("stage must be conversation or instructions")
+        stage_labels = {stage}
+        if stage == "instruction":
+            stage_labels.add("instructions")
+        elif stage == "instructions":
+            stage_labels.add("instruction")
         self.sequence_length = sequence_length
         self.stride = sequence_length if stride is None else stride
         if self.stride < 1:
@@ -53,7 +58,7 @@ class SupervisedTurnDataset(Dataset):
                     continue
                 if record.get("split", "train") != split:
                     continue
-                if record.get("training_stage") != stage:
+                if record.get("training_stage") not in stage_labels:
                     continue
                 if stage == "conversation":
                     examples = conversation_pairs(record)
