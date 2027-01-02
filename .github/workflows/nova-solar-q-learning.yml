@@ -76,7 +76,7 @@ jobs:
           print(json.dumps(result, indent=2))
           print("DIFFICULTY_SWEEP")
           print(json.dumps(sweep, indent=2))
-          from nova_core.original_brain.virtual_world_campaign_learning import train_campaign_and_compare
+          from nova_core.original_brain.virtual_world_campaign_learning import train_campaign_and_compare, evaluate_campaign_difficulty_sweep
           campaign = train_campaign_and_compare(
               episodes=50000,
               train_seed=20270110,
@@ -87,6 +87,18 @@ jobs:
           )
           print("MULTIDAY_CAMPAIGN")
           print(json.dumps(campaign, indent=2))
+          from nova_core.original_brain.virtual_world_campaign_learning import MultiDaySolarQLearner
+          policy = MultiDaySolarQLearner.from_dict(json.loads(Path("candidate/solar_multiday_q_table.json").read_text()))
+          sweep = evaluate_campaign_difficulty_sweep(
+              policy,
+              seeds=[20289900 + i for i in range(1000)],
+          )
+          Path("candidate/solar-multiday-difficulty-sweep.json").write_text(
+              json.dumps(sweep, indent=2, sort_keys=True) + "\\n",
+              encoding="utf-8",
+          )
+          print("MULTIDAY_DIFFICULTY_SWEEP")
+          print(json.dumps(sweep, indent=2))
           PY
       - name: Upload isolated policy and evaluation evidence
         uses: actions/upload-artifact@v4
