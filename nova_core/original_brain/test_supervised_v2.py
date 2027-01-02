@@ -100,13 +100,11 @@ class V2SupervisedTests(unittest.TestCase):
 
     def test_missing_stage_fails_closed(self):
         with tempfile.TemporaryDirectory() as root:
-            path = self._data(root)
+            path = Path(root) / "empty.jsonl"
+            path.write_text("")
             with self.assertRaisesRegex(ValueError, "no approved conversation"):
                 SupervisedTurnDataset(path, ByteTokenizer(), sequence_length=128,
-                                      split="train", stage="conversation").__class__(
-                    Path(root) / "empty.jsonl", ByteTokenizer(), sequence_length=128,
-                    split="train", stage="conversation"
-                )
+                                      split="train", stage="conversation")
 
 
 if __name__ == "__main__":
