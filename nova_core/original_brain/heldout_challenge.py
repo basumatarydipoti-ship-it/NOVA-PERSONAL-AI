@@ -20,6 +20,10 @@ class Generator(Protocol):
     def generate(self, prompt: str, **kwargs: Any) -> dict: ...
 
 
+class SemanticEvaluator(Protocol):
+    def __call__(self, *, row: dict, generated_answer: str) -> dict: ...
+
+
 def _normalise(text: str) -> str:
     value = unicodedata.normalize("NFKC", text).casefold()
     value = re.sub(r"[^\w\s]", " ", value, flags=re.UNICODE)
@@ -52,7 +56,7 @@ def load_challenge_set(path: str | Path) -> tuple[list[dict], str]:
         if task_id in seen:
             raise ValueError(f"line {line_no}: duplicate task_id")
         seen.add(task_id)
-        if mode not in {"exact_match", "required_terms"}:
+        if mode not in {"exact_match", "required_terms", "semantic_rubric"}:
             raise ValueError(f"line {line_no}: unsupported grading_mode")
         terms = row.get("required_terms", [])
         if mode == "required_terms" and (
@@ -62,6 +66,11 @@ def load_challenge_set(path: str | Path) -> tuple[list[dict], str]:
             raise ValueError(f"line {line_no}: required_terms mode needs non-empty string terms")
         if mode == "exact_match" and terms:
             raise ValueError(f"line {line_no}: exact_match must not include required_terms")
+        if mode == "semantic_rubric":
+            if not isinstance(row.get("rubric"), str) or not row["rubric"].strip():
+                raise ValueError(f"line {line_no}: semantic_rubric needs a non-empty rubric")
+            if not isinstance(row.get("reference_context"), str) or not row["reference_context"].strip():
+                raise ValueError(f"line {line_no}: semantic_rubric needs reference_context")
         rows.append(row)
     if not rows:
         raise ValueError("challenge set is empty")
@@ -70,7 +79,8 @@ def load_challenge_set(path: str | Path) -> tuple[list[dict], str]:
 
 def run_heldout_challenge(*, engine: Generator, dataset_path: str | Path,
                           report_path: str | Path, max_new_tokens: int = 96,
-                          comparison_dataset_paths: list[str | Path] | None = None) -> dict:
+                          comparison_dataset_paths: list[str | Path] | None = None,
+                          semantic_evaluator: SemanticEvaluator | None = None) -> dict:
     """Generate answers and score only against the held-out expected outputs."""
     if not isinstance(max_new_tokens, int) or isinstance(max_new_tokens, bool) or not 1 <= max_new_tokens <= 512:
         raise ValueError("max_new_tokens must be between 1 and 512")
@@ -89,45 +99,91 @@ def run_heldout_challenge(*, engine: Generator, dataset_path: str | Path,
         answer = generated.get("text", "") if isinstance(generated, dict) else ""
         predicted = _normalise(answer)
         expected = _normalise(row["expected_answer"])
+        semantic_review = None
         if row["grading_mode"] == "exact_match":
             score = 1.0 if predicted == expected else 0.0
             passed = score == 1.0
             metric = {"exact_match": passed}
-        else:
+        elif row["grading_mode"] == "required_terms":
             terms = [_normalise(term) for term in row["required_terms"]]
             matches = [term for term in terms if term and term in predicted]
             score = len(matches) / len(terms)
             passed = score == 1.0
             metric = {"required_terms": terms, "matched_terms": matches,
                       "term_recall": round(score, 4)}
+        elif semantic_evaluator is None:
+            score = None
+            passed = None
+            metric = {"semantic_review": "not_run_no_evaluator"}
+        else:
+            review = semantic_evaluator(row=row, generated_answer=answer)
+            if not isinstance(review, dict):
+                raise ValueError("semantic evaluator must return an object")
+            review_score = review.get("score")
+            if (not isinstance(review_score, int) or isinstance(review_score, bool)
+                    or not 0 <= review_score <= 100):
+                raise ValueError("semantic evaluator score must be an integer from 0 to 100")
+            correctness = review.get("correctness")
+            if correctness not in {"correct", "partly_correct", "incorrect", "insufficient_evidence"}:
+                raise ValueError("semantic evaluator correctness label is invalid")
+            if not isinstance(review.get("feedback"), str):
+                raise ValueError("semantic evaluator feedback must be text")
+            for field in ("key_missing", "unsupported_claims", "evidence"):
+                if not isinstance(review.get(field), list) or any(
+                    not isinstance(item, str) for item in review[field]
+                ):
+                    raise ValueError(f"semantic evaluator {field} must be an array of strings")
+            semantic_review = {
+                "score": review_score, "correctness": correctness,
+                "feedback": review["feedback"][:3000],
+                "key_missing": review["key_missing"][:20],
+                "unsupported_claims": review["unsupported_claims"][:20],
+                "evidence": review["evidence"][:20],
+                "review_status": "pending_owner_review",
+                "approved_for_training": False,
+            }
+            score = review_score / 100
+            passed = None
+            metric = {"semantic_review": "completed_pending_owner_review"}
         results.append({
             "task_id": row["task_id"],
             "domain": str(row.get("domain", "unspecified")),
+            "language": str(row.get("language", "unspecified")),
             "grading_mode": row["grading_mode"],
             "generated_answer": answer[:4000],
-            "score": round(score, 4),
+            "score": round(score, 4) if score is not None else None,
             "passed": passed,
             "metrics": metric,
+            "semantic_review": semantic_review,
         })
-    passed_count = sum(item["passed"] for item in results)
+    mechanical_results = [item for item in results if item["passed"] is not None]
+    semantic_results = [item for item in results if item["semantic_review"] is not None]
+    scored_results = [item for item in results if item["score"] is not None]
+    passed_count = sum(item["passed"] is True for item in mechanical_results)
     report = {
         "dataset_sha256": dataset_sha256,
         "isolation_audit": isolation_audit,
         "isolation_audit_performed": isolation_audit is not None,
         "task_count": len(results),
+        "mechanically_scored_tasks": len(mechanical_results),
+        "semantic_reviewed_tasks": len(semantic_results),
+        "ungraded_tasks": len(results) - len(scored_results),
         "passed_tasks": passed_count,
-        "failed_tasks": len(results) - passed_count,
-        "pass_rate": round(passed_count / len(results), 4),
-        "mean_score": round(sum(item["score"] for item in results) / len(results), 4),
+        "failed_tasks": sum(item["passed"] is False for item in mechanical_results),
+        "pass_rate": round(passed_count / len(mechanical_results), 4) if mechanical_results else None,
+        "mean_score": round(sum(item["score"] for item in scored_results) / len(scored_results), 4) if scored_results else None,
         "results": results,
         "model": getattr(engine, "model_info", {"model": "test-or-custom-generator"}),
         "semantic_correctness_verified": False,
+        "semantic_reviews_pending_owner": len(semantic_results),
+        "semantic_evaluator_invoked": semantic_evaluator is not None,
         "training_started": False,
         "checkpoint_changed": False,
         "model_promoted": False,
         "production_changed": False,
         "limitations": [
             "Exact-match and required-term scoring are mechanical proxies, not semantic grading.",
+            "Optional semantic reviews are model-generated judgements, not ground truth, and remain pending owner review.",
             "Required-term presence does not prove a correct explanation or reasoning.",
             "A low score may reflect generation quality, tokenizer limits, or benchmark design.",
             "Evaluation records must remain excluded from all training and validation datasets.",
