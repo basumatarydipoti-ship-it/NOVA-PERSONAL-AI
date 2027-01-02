@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Callable
 from .inference_v2 import V2InferenceEngine
 from .learning_loop import ContinuousLearningLoop
+from .evidence_verifier import verify_answer_evidence
 
 def run_practice_attempts(*, database: str | Path, checkpoint: str | Path,
                           output_path: str | Path, limit: int = 10,
@@ -35,6 +36,8 @@ def run_practice_attempts(*, database: str | Path, checkpoint: str | Path,
         columns = {row["name"] for row in db.execute("PRAGMA table_info(generated_practice_review)")}
         if "evaluation_json" not in columns:
             db.execute("ALTER TABLE generated_practice_review ADD COLUMN evaluation_json TEXT")
+        if "evidence_verification_json" not in columns:
+            db.execute("ALTER TABLE generated_practice_review ADD COLUMN evidence_verification_json TEXT")
     tasks = loop.next_tasks(limit=limit)
     records = []
     skipped = 0
@@ -61,6 +64,7 @@ def run_practice_attempts(*, database: str | Path, checkpoint: str | Path,
         answer = str(generated.get("text", "")).strip() or "[No answer generated]"
         tokens = int(generated.get("generated_tokens", 0))
         created = datetime.now(timezone.utc).isoformat()
+        evidence_verification = verify_answer_evidence(source_text=source["text"] if source is not None else "", answer=answer)
         evaluation = None
         if evaluator is not None:
             if source is None:
@@ -79,6 +83,7 @@ def run_practice_attempts(*, database: str | Path, checkpoint: str | Path,
             "created_at": created,
             "review_status": "pending_owner_review" if evaluation is not None else "pending_semantic_review",
             "semantic_evaluation": evaluation,
+            "evidence_verification": evidence_verification,
             "approved_for_training": False,
         }
         with loop._connect() as db:
@@ -87,19 +92,22 @@ def run_practice_attempts(*, database: str | Path, checkpoint: str | Path,
                 (task["task_id"], checkpoint_hash, answer, tokens, created),
             )
             db.execute(
-                "INSERT OR IGNORE INTO generated_practice_review(task_id,checkpoint_sha256,status,reviewer_score,reviewer_notes,evaluation_json) VALUES(?,?,?,?,?,?)",
+                "INSERT OR IGNORE INTO generated_practice_review(task_id,checkpoint_sha256,status,reviewer_score,reviewer_notes,evaluation_json,evidence_verification_json) VALUES(?,?,?,?,?,?,?)",
                 (
                     task["task_id"], checkpoint_hash,
                     "pending_owner_review" if evaluation is not None else "pending_semantic_review",
                     evaluation.get("score") if evaluation is not None else None,
                     evaluation.get("feedback") if evaluation is not None else None,
                     json.dumps(evaluation, ensure_ascii=False) if evaluation is not None else None,
+                    json.dumps(evidence_verification, ensure_ascii=False),
                 ),
             )
         records.append(record)
     result = {
         "mode": "isolated_v2_practice_attempts",
         "attempted": len(records), "skipped_existing": skipped, "records": records,
+        "evidence_verification_performed": True,
+        "evidence_verification_is_semantic_proof": False,
         "semantic_grading_performed": evaluator is not None,
         "semantic_reviews_pending_owner": sum(1 for row in records if row["semantic_evaluation"] is not None),
         "keyword_score_written": False,
