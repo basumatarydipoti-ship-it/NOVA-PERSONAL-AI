@@ -35,6 +35,9 @@ def test_runner_generates_pending_attempt_and_does_not_grade_or_train(tmp_path):
     assert result["records"][0]["review_status"] == "pending_semantic_review"
     assert result["records"][0]["approved_for_training"] is False
     assert result["semantic_grading_performed"] is False
+    assert result["evidence_verification_performed"] is True
+    assert result["evidence_verification_is_semantic_proof"] is False
+    assert "evidence_verification" in result["records"][0]
     assert result["neural_training_started"] is False
     assert loop.stats()["attempts"] == 0
     assert json.loads(output.read_text())["attempted"] == 1
@@ -121,6 +124,7 @@ def test_runner_can_store_opt_in_semantic_review_without_approving_training(tmp_
     assert stored["status"] == "pending_owner_review"
     assert stored["reviewer_score"] == 72
     assert json.loads(stored["evaluation_json"])["correctness"] == "partly_correct"
+    assert json.loads(stored["evidence_verification_json"])["semantic_correctness_verified"] is False
     assert loop.stats()["attempts"] == 0
 
 def test_runner_rejects_invalid_semantic_review_schema(tmp_path):
