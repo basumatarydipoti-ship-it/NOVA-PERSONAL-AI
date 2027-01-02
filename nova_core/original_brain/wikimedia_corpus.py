@@ -1,8 +1,8 @@
-"""Collect Wikimedia article text into NOVA's pending curation inbox.
+"""Collect revision-pinned Wikimedia candidates into NOVA's pending curation inbox.
 
-All fetched material remains pending. This module never approves or trains on
-Wikimedia text automatically; a reviewer must inspect page-specific notices,
-imported-content attribution and licence suitability before approval.
+Per-page licence metadata is read from Wikimedia's Attribution API. If the API
+cannot confirm a licence already accepted by NOVA's corpus policy, that page is
+skipped. Nothing is approved or trained automatically.
 """
 from __future__ import annotations
 
@@ -10,27 +10,80 @@ import argparse
 import json
 import time
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
+from .corpus import ALLOWED_LICENSES
 from .curation import MaterialCuration
 
-LICENSE = "CC-BY-SA-4.0"
-LICENSE_URL = "https://creativecommons.org/licenses/by-sa/4.0/"
 API = {"en": "https://en.wikipedia.org/w/api.php", "hi": "https://hi.wikipedia.org/w/api.php"}
-USER_AGENT = "NOVA-PrivateResearchCorpus/1.0 (contact: repository maintainer)"
+ATTRIBUTION_API = {
+    "en": "https://en.wikipedia.org/w/rest.php/attribution/v0-beta/pages/",
+    "hi": "https://hi.wikipedia.org/w/rest.php/attribution/v0-beta/pages/",
+}
+USER_AGENT = "NOVA-PrivateResearchCorpus/1.1 (https://github.com/basumatarydipoti-ship-it/NOVA-PERSONAL-AI)"
+LICENSE_ALIASES = {
+    "CC BY-SA 4.0": "CC-BY-SA-4.0",
+    "CC-BY-SA-4.0": "CC-BY-SA-4.0",
+    "Creative Commons Attribution-ShareAlike 4.0": "CC-BY-SA-4.0",
+    "CC BY 4.0": "CC-BY-4.0",
+    "CC-BY-4.0": "CC-BY-4.0",
+    "Creative Commons Attribution 4.0": "CC-BY-4.0",
+    "CC0 1.0": "CC0-1.0",
+    "CC0-1.0": "CC0-1.0",
+}
+
+
+def _request_json(url: str, *, timeout: int = 20) -> dict:
+    request = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+    with urlopen(request, timeout=timeout) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if not isinstance(payload, dict) or "error" in payload:
+        raise RuntimeError("Wikimedia returned an invalid API response")
+    return payload
 
 
 def _api(language: str, params: dict, *, timeout: int = 20) -> dict:
     if language not in API:
         raise ValueError("language must be en or hi")
     url = API[language] + "?" + urlencode({"format": "json", "formatversion": 2, **params})
-    request = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-    with urlopen(request, timeout=timeout) as response:
-        payload = json.loads(response.read().decode("utf-8"))
-    if not isinstance(payload, dict) or "error" in payload:
-        raise RuntimeError("Wikimedia API returned an invalid response")
-    return payload
+    return _request_json(url, timeout=timeout)
+
+
+def _attribution(language: str, title: str, *, timeout: int = 20) -> dict:
+    if language not in ATTRIBUTION_API:
+        raise ValueError("language must be en or hi")
+    url = ATTRIBUTION_API[language] + quote(title.replace(" ", "_"), safe="") + "/signals"
+    return _request_json(url, timeout=timeout)
+
+
+def _license_details(payload: dict) -> tuple[str, str] | None:
+    """Extract a known licence label and its URL; fail closed on unknown shapes."""
+    candidates = []
+    def walk(value):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key.lower() == "license":
+                    candidates.append(child)
+                walk(child)
+        elif isinstance(value, list):
+            for child in value:
+                walk(child)
+    walk(payload)
+    for candidate in candidates:
+        items = candidate if isinstance(candidate, list) else [candidate]
+        for item in items:
+            if isinstance(item, dict):
+                name = item.get("name") or item.get("identifier") or item.get("id")
+                url = item.get("url") or item.get("href")
+            elif isinstance(item, str):
+                name, url = item, None
+            else:
+                continue
+            normalized = LICENSE_ALIASES.get(str(name).strip()) if name else None
+            if normalized in ALLOWED_LICENSES and isinstance(url, str) and url.startswith("https://"):
+                return normalized, url
+    return None
 
 
 def collect_candidates(
@@ -39,9 +92,9 @@ def collect_candidates(
     language: str,
     queries: list[str],
     per_query: int = 10,
-    pause_seconds: float = 0.2,
+    pause_seconds: float = 0.5,
 ) -> dict:
-    """Fetch article extracts into the pending inbox; no auto-approval."""
+    """Fetch article extracts into pending review, requiring per-page licence evidence."""
     if language not in API:
         raise ValueError("language must be en or hi")
     if not queries or any(not isinstance(q, str) or not q.strip() for q in queries):
@@ -49,7 +102,7 @@ def collect_candidates(
     if not 1 <= per_query <= 50 or pause_seconds < 0:
         raise ValueError("invalid collection limits")
     inbox = MaterialCuration(database)
-    added = duplicates = short = 0
+    added = duplicates = short = unlicensed = failed_attribution = 0
     pages_seen = set()
     for query in queries:
         search = _api(language, {
@@ -62,23 +115,37 @@ def collect_candidates(
             continue
         details = _api(language, {
             "action": "query", "pageids": "|".join(pageids),
-            "prop": "extracts|info", "explaintext": 1, "exsectionformat": "plain",
-            "inprop": "url",
+            "prop": "extracts|info|revisions", "explaintext": 1,
+            "exsectionformat": "plain", "inprop": "url",
+            "rvprop": "ids", "rvlimit": 1,
         })
         for page in details.get("query", {}).get("pages", []):
             pageid = page.get("pageid")
             extract = page.get("extract", "")
             title = page.get("title", "")
             source_url = page.get("fullurl", "")
-            if pageid in pages_seen or not isinstance(extract, str) or len(extract.strip()) < 500:
+            revisions = page.get("revisions", [])
+            revision_id = revisions[0].get("revid") if revisions and isinstance(revisions[0], dict) else None
+            if pageid in pages_seen or not isinstance(extract, str) or len(extract.strip()) < 500 or not revision_id:
                 short += 1
                 continue
             pages_seen.add(pageid)
             try:
+                attribution = _attribution(language, title)
+            except Exception:
+                failed_attribution += 1
+                continue
+            licence = _license_details(attribution)
+            if not licence:
+                unlicensed += 1
+                continue
+            license_name, license_url = licence
+            pinned_url = source_url + ("&" if "?" in source_url else "?") + "oldid=" + str(revision_id)
+            try:
                 inbox.add(
-                    extract.strip(), source_title=title, source_url=source_url,
-                    license_name=LICENSE, license_url=LICENSE_URL,
-                    language=language, stage="language",
+                    extract.strip(), source_title=f"{title} (revision {revision_id})",
+                    source_url=pinned_url, license_name=license_name,
+                    license_url=license_url, language=language, stage="language",
                 )
                 added += 1
             except ValueError as exc:
@@ -86,13 +153,15 @@ def collect_candidates(
                     duplicates += 1
                 else:
                     raise
-        if pause_seconds:
-            time.sleep(pause_seconds)
+            if pause_seconds:
+                time.sleep(pause_seconds)
     return {
         "language": language, "queries": len(queries), "pages_added_pending": added,
         "duplicates_skipped": duplicates, "short_or_repeated_skipped": short,
+        "licence_not_accepted_skipped": unlicensed,
+        "attribution_api_failures": failed_attribution,
         "approval_required": True, "training_started": False,
-        "review_note": "Inspect each article for imported text, page-specific licence notices and attribution before approval.",
+        "review_note": "Review article content, imported-text notices and attribution before approval. Each source URL is pinned to the fetched revision.",
     }
 
 
