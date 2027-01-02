@@ -66,10 +66,13 @@ class MultiDaySolarQLearner:
             raise ValueError("stress_profiles must contain supported simulator profiles")
         self.rng.seed(seed)
         rewards: list[float] = []
+        profile_counts = {profile: 0 for profile in stress_profiles}
         for episode in range(episodes):
             epsilon = max(0.04, 1.0 - 0.96 * episode / max(1, episodes - 1))
+            profile = self.rng.choice(stress_profiles)
+            profile_counts[profile] += 1
             world = MultiDaySolarWorld(seed=seed + episode, difficulty=difficulty,
-                                       stress_profile=self.rng.choice(stress_profiles))
+                                       stress_profile=profile)
             obs = world.observe()
             total = 0.0
             while not obs["ended"]:
@@ -90,6 +93,7 @@ class MultiDaySolarQLearner:
             "states_learned": len(self.q),
             "mean_reward_last_100": round(sum(rewards[-100:]) / min(100, len(rewards)), 5),
             "difficulty": difficulty,
+            "training_profile_counts": profile_counts,
             "uses_hidden_state": False,
             "scope": "seven-day toy solar operations policy",
         }
