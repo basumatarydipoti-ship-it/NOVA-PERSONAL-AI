@@ -1,7 +1,9 @@
 """Regression tests for deterministic source-grouped campaign splits."""
 from __future__ import annotations
 
+import json
 import unittest
+from pathlib import Path
 
 from .massive_learning_campaign import _source_group_key, prepare_training_records
 
@@ -50,6 +52,16 @@ class MassiveCampaignSplitTests(unittest.TestCase):
         for language in ("en", "hi"):
             self.assertTrue(any(r["language"] == language and r["split"] == "validation" for r in prepared))
             self.assertTrue(any(r["language"] == language and r["split"] == "train" for r in prepared))
+
+    def test_real_seed_corpus_retains_bilingual_train_and_validation(self):
+        source = Path(__file__).with_name("seed_conversations.jsonl")
+        rows = [json.loads(line) for line in source.read_text(encoding="utf-8").splitlines() if line.strip()]
+        prepared = prepare_training_records(rows)
+        for language in ("en", "hi"):
+            self.assertTrue(any(r.get("language") == language and r.get("split") == "train" for r in prepared))
+            self.assertTrue(any(r.get("language") == language and r.get("split") == "validation" for r in prepared))
+        self.assertGreater(sum(r.get("split") == "train" for r in prepared), 0)
+        self.assertGreater(sum(r.get("split") == "validation" for r in prepared), 0)
 
     def test_eval_records_are_never_moved(self):
         rows = [
