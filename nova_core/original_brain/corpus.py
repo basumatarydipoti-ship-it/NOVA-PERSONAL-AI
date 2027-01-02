@@ -12,6 +12,7 @@ ALLOWED_LICENSES = {
     "CC0-1.0",
     "CC-BY-4.0",
     "CC-BY-SA-4.0",
+    "NOVA-PRIVATE-OWNER-APPROVED",
 }
 REQUIRED_FIELDS = ("text", "source_title", "source_url", "license", "license_url", "split")
 
