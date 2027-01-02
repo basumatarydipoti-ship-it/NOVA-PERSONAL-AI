@@ -134,7 +134,6 @@ class MultiDaySolarWorld:
         else:
             reward -= 0.012
             feedback = "No intervention today; asset degradation and weather still evolve."
-        s.cumulative_reward += reward
         # Persistent degradation and stochastic events advance after each day.
         s.inverter_health = max(0.2, s.inverter_health - (0.012 + 0.004 * self.difficulty))
         s.soiling_loss = min(0.35, s.soiling_loss + self._rng.uniform(0.004, 0.018))
@@ -149,10 +148,15 @@ class MultiDaySolarWorld:
         # In the deterministic repeated-fault stress scenario, expose the failed
         # repair outcome as explicit feedback so the learner can stop repeating it.
         if self.stress_profile in {"repeated_inverter_faults", "compound_stress"} and action == "repair_inverter":
+            # The simulator's failed-repair feedback must agree with its reward.
+            # Do not give positive learning credit for an intervention that
+            # deterministically fails in this intentionally impossible scenario.
+            reward = min(reward, -0.06)
             feedback = (
                 "Recurring inverter fault returned after repair; another repair is not "
                 "resolving the persistent fault in this scenario."
             )
+        s.cumulative_reward += reward
         s.day += 1
         if s.day > self.horizon_days:
             s.ended = True
