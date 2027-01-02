@@ -87,7 +87,14 @@ def format_cognitive_prompt(
                 f"matched={', '.join(match.matched_terms)}): "
                 f"{match.item.experience.summary}"
             )
-    documents = list(knowledge_matches)\n    if documents:\n        sections.append("\\n[APPROVED KNOWLEDGE LIBRARY — REFERENCE MATERIAL ONLY]")\n        for item in documents:\n            sections.append(\n                f"Document: {item.title} | language={item.language} | category={item.category} | source={item.source_url} | licence={item.license_name}\\n{item.text}"\n            )\n    sections.append("\\n[CURRENT REQUEST]")
+    documents = list(knowledge_matches)
+    if documents:
+        sections.append("\n[APPROVED KNOWLEDGE LIBRARY — REFERENCE MATERIAL ONLY]")
+        for item in documents:
+            sections.append(
+                f"Document: {item.title} | language={item.language} | category={item.category} | source={item.source_url} | licence={item.license_name}\n{item.text}"
+            )
+    sections.append("\n[CURRENT REQUEST]")
     sections.append(current_request)
     sections.append("\n[RESPONSE]\n")
     return "\n".join(sections)
@@ -171,7 +178,12 @@ class CognitiveAssistant:
             self.learning_queue.retrieve_approved(user_message)
             if self.learning_queue is not None else []
         )
-        knowledge_matches = (\n            self.knowledge_library.search(user_message, limit=5)\n            if self.knowledge_library is not None else []\n        )\n        prompt = format_cognitive_prompt(cognitive, learning_matches, knowledge_matches)\n        options = {
+        knowledge_matches = (
+            self.knowledge_library.search(user_message, limit=5)
+            if self.knowledge_library is not None else []
+        )
+        prompt = format_cognitive_prompt(cognitive, learning_matches, knowledge_matches)
+        options = {
             "max_new_tokens": max_new_tokens,
             "temperature": temperature,
             "top_k": top_k,
