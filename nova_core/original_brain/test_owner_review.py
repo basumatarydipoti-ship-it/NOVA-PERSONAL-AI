@@ -67,7 +67,8 @@ class OwnerReviewTests(unittest.TestCase):
             record = json.loads((root / "review.jsonl").read_text(encoding="utf-8"))
             self.assertEqual(result["status"], "approved_for_review_export_only")
             self.assertTrue(record["owner_approved"])
-            self.assertFalse(record["approved_for_training"])\n            self.assertEqual(record["owner_score"], 42)
+            self.assertFalse(record["approved_for_training"])
+            self.assertEqual(record["owner_score"], 42)
             self.assertEqual(record["corrected_answer"],
                 "A photovoltaic cell converts sunlight into electrical energy.")
             self.assertEqual(list_pending(database=database), [])
