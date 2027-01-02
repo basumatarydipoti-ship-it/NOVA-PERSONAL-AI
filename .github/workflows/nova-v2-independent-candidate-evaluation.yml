@@ -1,0 +1,91 @@
+name: NOVA V2 independent candidate evaluation
+
+on:
+  workflow_run:
+    workflows:
+      - NOVA V2 owner-approved curriculum instruction training
+    types:
+      - completed
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  evaluate-isolated-candidate:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'nova-original-brain' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out original brain source
+        uses: actions/checkout@v4
+        with:
+          ref: nova-original-brain
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install CPU PyTorch and project requirements
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu -r nova_core/original_brain/requirements-neural.txt
+
+      - name: Download candidate from completed training run
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
+          name: nova-v2-curriculum-instruction-candidate
+          path: candidate
+
+      - name: Download verified baseline checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 53254440229
+          name: nova-v2-seed-training-candidate
+          path: baseline
+
+      - name: Run independent arithmetic and reasoning probes
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from nova_core.original_brain.checkpoint_objective_eval import evaluate_checkpoints as evaluate_arithmetic
+          from nova_core.original_brain.checkpoint_reasoning_eval import evaluate_checkpoints as evaluate_reasoning
+
+          baseline = "baseline/nova-v2-seed-checkpoint.pt"
+          candidate = "candidate/nova-v2-curriculum-instruction.pt"
+          arithmetic = evaluate_arithmetic(
+              baseline, candidate, "candidate/independent-arithmetic-report.json"
+          )
+          reasoning = evaluate_reasoning(
+              baseline, candidate, "candidate/independent-reasoning-report.json"
+          )
+          summary = {
+              "training_run_id": ${{ github.event.workflow_run.id }},
+              "arithmetic": arithmetic["summary"],
+              "reasoning": reasoning["summary"],
+              "training_data_used": False,
+              "production_changed": False,
+              "promotion_attempted": False,
+              "interpretation": "Objective probes are narrow measurements, not proof of general intelligence. Inspect per-task outputs and failures."
+          }
+          Path("candidate/independent-evaluation-summary.json").write_text(
+              json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(summary, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Upload independent evaluation evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-v2-independent-evaluation
+          path: |
+            candidate/independent-arithmetic-report.json
+            candidate/independent-reasoning-report.json
+            candidate/independent-evaluation-summary.json
+          retention-days: 30
