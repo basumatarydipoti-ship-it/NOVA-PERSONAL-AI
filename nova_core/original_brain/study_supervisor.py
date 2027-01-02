@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .learning_loop import ContinuousLearningLoop
+from .practice_runner import run_practice_attempts
 from .teacher_student_cycle import GeminiTeacher, run_cycle
 
 LOG = logging.getLogger("nova.study_supervisor")
@@ -89,6 +90,24 @@ def run_supervisor(
 
         practice = loop.build_practice()
         tasks = loop.next_tasks(limit=10)
+        student_result = {"status": "skipped", "reason": "no V2 checkpoint configured"}
+        if checkpoint is not None:
+            try:
+                student_result = run_practice_attempts(
+                    database=database, checkpoint=checkpoint,
+                    output_path=reports / f"practice-attempts-{cycle + 1}.json",
+                    limit=10,
+                )
+                student_result = {
+                    "status": "completed",
+                    "attempted": student_result["attempted"],
+                    "skipped_existing": student_result["skipped_existing"],
+                    "semantic_grading_performed": False,
+                    "review_required": True,
+                }
+            except (OSError, ValueError, RuntimeError) as exc:
+                LOG.exception("Local V2 practice attempts failed")
+                student_result = {"status": "error", "error": str(exc)}
         tutor_result = {"status": "skipped", "reason": "Gemini teacher is opt-in"}
         if teacher is not None:
             tutor_records = []
@@ -137,6 +156,7 @@ def run_supervisor(
             "imports": imports,
             "practice": practice,
             "next_tasks": tasks,
+            "student_practice": student_result,
             "teacher_student": tutor_result,
             "progress": loop.report(),
             "gates": {
@@ -148,7 +168,8 @@ def run_supervisor(
                 "production_changed": False,
             },
             "limitations": [
-                "Practice prompts are prepared, not autonomously solved or semantically graded.",
+                "V2 practice answers are generated only when a checkpoint is supplied; they remain pending semantic review.",
+                "Generated practice answers are not automatically graded or admitted to training.",
                 "Teacher output remains pending owner review and is never admitted to training automatically.",
                 "Candidate training requires a separate owner-approved dataset manifest and manual pipeline invocation.",
             ],
