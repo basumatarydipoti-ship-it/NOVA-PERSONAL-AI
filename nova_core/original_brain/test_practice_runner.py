@@ -37,6 +37,9 @@ def test_runner_generates_pending_attempt_and_does_not_grade_or_train(tmp_path):
     assert result["semantic_grading_performed"] is False
     assert result["evidence_verification_performed"] is True
     assert result["evidence_verification_is_semantic_proof"] is False
+    assert result["independent_reference_check_performed"] is True
+    assert result["independent_reference_check_is_semantic_proof"] is False
+    assert "independent_reference_check" in result["records"][0]
     assert "evidence_verification" in result["records"][0]
     assert result["neural_training_started"] is False
     assert loop.stats()["attempts"] == 0
