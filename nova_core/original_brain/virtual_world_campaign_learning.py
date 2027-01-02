@@ -121,6 +121,7 @@ def evaluate_campaign(policy: MultiDaySolarQLearner, *, seeds: list[int],
     if not seeds:
         raise ValueError("at least one held-out seed is required")
     rewards, energy, costs = [], [], []
+    feasible_campaigns: list[bool] = []
     action_counts = {action: 0 for action in ACTIONS}
     export_attempts = 0
     export_attempts_before_inspection = 0
@@ -130,7 +131,13 @@ def evaluate_campaign(policy: MultiDaySolarQLearner, *, seeds: list[int],
         world = MultiDaySolarWorld(seed=seed, difficulty=difficulty, stress_profile=stress_profile)
         obs = world.observe()
         total = 0.0
+        export_was_feasible = False
         while not obs["ended"]:
+            # Evaluator-only ground truth: distinguish an impossible campaign
+            # (no usable grid/inverter window) from a policy failure.
+            if (world.state.grid_available and not world.state.inverter_fault
+                    and world.state.inverter_health >= 0.35):
+                export_was_feasible = True
             action = policy.rng.choice(ACTIONS) if random_policy else policy.choose(obs)
             action_counts[action] += 1
             if action == "export_energy":
@@ -149,12 +156,22 @@ def evaluate_campaign(policy: MultiDaySolarQLearner, *, seeds: list[int],
         rewards.append(total)
         energy.append(report["cumulative_export_kwh"])
         costs.append(report["maintenance_cost"])
+        feasible_campaigns.append(export_was_feasible)
+    feasible_count = sum(feasible_campaigns)
+    feasible_successes = sum(
+        feasible and exported > 0 for feasible, exported in zip(feasible_campaigns, energy)
+    )
     return {
         "episodes": len(seeds),
         "mean_reward": round(sum(rewards) / len(rewards), 5),
         "mean_exported_kwh": round(sum(energy) / len(energy), 3),
         "mean_maintenance_cost": round(sum(costs) / len(costs), 3),
         "successful_campaigns": sum(x > 0 for x in energy),
+        "export_feasible_campaigns": feasible_count,
+        "export_infeasible_campaigns": len(seeds) - feasible_count,
+        "success_rate_on_feasible_campaigns": (
+            round(feasible_successes / feasible_count, 5) if feasible_count else None
+        ),
         "export_attempts": export_attempts,
         "export_attempts_before_inspection": export_attempts_before_inspection,
         "export_attempts_during_grid_outage": export_attempts_during_grid_outage,
