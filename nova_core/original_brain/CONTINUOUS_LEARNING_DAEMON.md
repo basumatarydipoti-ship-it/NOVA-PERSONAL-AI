@@ -302,3 +302,41 @@ using the manifest with `approved_training_runner.py`. The exporter does not
 train, and the manifest does not authorize promotion or deployment. A review
 score alone can never generate an approved training row.
 
+
+## Integrated candidate training plus five-domain gate
+
+`reviewed_candidate_release.py` connects the owner-approved correction export
+to isolated candidate training and the five-domain held-out benchmark suite.
+It requires the owner-approved dataset manifest, a separate base checkpoint,
+five distinct benchmark files (conversation, instructions, mathematics,
+reasoning, and practical tasks), and explicit `--owner-approved` confirmation.
+The training dataset cannot be reused as a benchmark, and identical file
+content hashes are rejected. Each benchmark stage must be declared.
+
+Example CLI shape:
+
+```bash
+python -m nova_core.original_brain.reviewed_candidate_release \\
+  --dataset /var/lib/nova/reviewed/candidate-training.jsonl \\
+  --manifest /var/lib/nova/reviewed/approval.json \\
+  --base-checkpoint /var/lib/nova/checkpoints/baseline.pt \\
+  --candidate-checkpoint /var/lib/nova/checkpoints/candidate.pt \\
+  --training-report /var/lib/nova/reports/training.json \\
+  --tracker-db /var/lib/nova/experiments.sqlite \\
+  --report /var/lib/nova/reports/five-domain-release.json \\
+  --conversation-dataset /var/lib/nova/benchmarks/conversation.jsonl --conversation-stage conversation \\
+  --instructions-dataset /var/lib/nova/benchmarks/instructions.jsonl --instructions-stage instruction \\
+  --mathematics-dataset /var/lib/nova/benchmarks/mathematics.jsonl --mathematics-stage instruction \\
+  --reasoning-dataset /var/lib/nova/benchmarks/reasoning.jsonl --reasoning-stage instruction \\
+  --practical-dataset /var/lib/nova/benchmarks/practical.jsonl --practical-stage instruction \\
+  --owner-approved
+```
+
+This command performs real training, so it is not run automatically by the
+supervisor or CI. Review all records, source rights, split independence,
+benchmark quality, hardware capacity and the candidate/base paths before
+running it. The five-domain gate measures response loss/perplexity only; it
+does not establish correctness or general intelligence. Passing qualifies a
+candidate for human release review only. Promotion and production deployment
+remain separate actions requiring separate owner approval.
+
