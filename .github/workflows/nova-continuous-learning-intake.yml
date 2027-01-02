@@ -11,7 +11,8 @@ on:
     paths:
       - ".github/workflows/nova-continuous-learning-intake.yml"
   schedule:
-    - cron: "17 3 * * 0"
+    # Six-hourly review-candidate intake; GitHub Actions is scheduled, not an always-on daemon.
+    - cron: "0 */6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -48,7 +49,8 @@ jobs:
           python -m nova_core.original_brain.wikimedia_corpus \
             --database /tmp/nova-corpus/inbox.sqlite3 --language en \
             --query "mathematics" --query "computer science" --query "physics" \
-            --query "Indian history" --query "biology" --per-query 5
+            --query "solar photovoltaic engineering" --query "power grid integration" \
+            --query "Indian renewable energy policy" --query "biology" --per-query 5
         working-directory: original-brain
 
       - name: Collect Hindi candidates
@@ -56,7 +58,8 @@ jobs:
           python -m nova_core.original_brain.wikimedia_corpus \
             --database /tmp/nova-corpus/inbox.sqlite3 --language hi \
             --query "गणित" --query "कंप्यूटर विज्ञान" --query "भौतिक विज्ञान" \
-            --query "भारत का इतिहास" --query "जीव विज्ञान" --per-query 5
+            --query "सौर फोटोवोल्टिक ऊर्जा" --query "विद्युत ग्रिड एकीकरण" \
+            --query "भारत की नवीकरणीय ऊर्जा नीति" --query "जीव विज्ञान" --per-query 5
         working-directory: original-brain
 
       - name: Build and validate pending review package
