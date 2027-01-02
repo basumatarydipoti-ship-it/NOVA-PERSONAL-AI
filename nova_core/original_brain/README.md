@@ -1442,3 +1442,37 @@ added to the isolated branch; CI must pass before this milestone is marked
 green. **V2.5–V3.0:** the listed software foundations already exist and are
 covered by the existing suite, but the final V3.0 trained-model qualification
 remains pending real-world training and evidence.
+
+
+## Teacher-authored curriculum to V2 training bridge
+
+`curriculum_training_compiler.py` converts reviewed teacher-authored lesson JSONL
+into the V2 supervised instruction schema. It does not approve lessons. Each
+lesson must already have:
+
+- `owner_approved: true` and `approved_for_training: true`;
+- an owner-assigned `train`, `validation`, or `eval` split;
+- a distinct, HTTPS source URL and verified allowlisted licence metadata;
+- a unique lesson ID and complete explanation, example, prompt and reference answer.
+
+The compiler rejects a pending lesson, a missing split, a source URL shared across
+splits, unsupported licence evidence, and any corpus failing the existing
+provenance/leakage validator. It writes an exact-byte SHA-256 approval manifest
+for the separate `approved_training_runner.py`. The manifest is an authorization
+for that exact dataset, not a training command.
+
+Example (only after individually reviewing and annotating the source lessons):
+
+```bash
+python -m nova_core.original_brain.curriculum_training_compiler \
+  --source reviewed-lessons.jsonl \
+  --output artifacts/approved-instruction.jsonl \
+  --manifest artifacts/approved-instruction.manifest.json \
+  --owner-approved
+```
+
+The current teacher batches are still curriculum-only and pending review, so they
+cannot be compiled by this command as-is. No V2 base checkpoint is currently
+stored in this repository branch. Training therefore cannot start until a valid
+base checkpoint is supplied separately. The compiler and tests do not train,
+create a checkpoint, promote a model, or touch production.
