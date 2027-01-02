@@ -10,6 +10,29 @@ This module is the first executable practice cycle for the isolated original bra
 4. Prioritise unseen tasks and then tasks with low latest scores.
 5. Export progress for review and future curriculum planning.
 
+## Adaptive exercise progression
+
+The study supervisor also calls `adaptive_exercises.py` after each practice cycle.
+It creates a stable follow-up task only when a practice review row is explicitly
+marked `approved` by the owner:
+
+- Owner score 0–59: remedial explanation and core-term practice.
+- Owner score 60–79: application to a new hypothetical example.
+- Owner score 80–100: transfer/challenge question with a counterexample and evidence gap.
+
+Pending teacher scores and unreviewed answers do not unlock progression. Exercise
+prompts are deterministic templates based on approved source material; they are
+not generated answer keys and do not establish mastery. Repeated supervisor cycles
+are idempotent for the same parent task and progression level.
+
+Run one generation pass with:
+
+```bash
+python -m nova_core.original_brain.adaptive_exercises \
+  --database artifacts/study-loop.sqlite3 \
+  --output artifacts/adaptive-exercises.json
+```
+
 ## Important limits
 
 - Keyword coverage is not semantic understanding and must not be represented as a model-quality benchmark.
