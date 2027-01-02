@@ -94,7 +94,7 @@ jobs:
               seeds=[20289900 + i for i in range(1000)],
           )
           Path("candidate/solar-multiday-difficulty-sweep.json").write_text(
-              json.dumps(sweep, indent=2, sort_keys=True) + "\\n",
+              json.dumps(sweep, indent=2, sort_keys=True) + "\n",
               encoding="utf-8",
           )
           print("MULTIDAY_DIFFICULTY_SWEEP")
