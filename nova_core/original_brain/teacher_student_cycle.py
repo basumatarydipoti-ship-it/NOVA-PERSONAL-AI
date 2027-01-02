@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Protocol
 
-from .inference import InferenceEngine
+from .inference_v2 import V2InferenceEngine
 
 
 class Teacher(Protocol):
@@ -70,7 +70,7 @@ def run_cycle(
     """Ask tutor for a quiz, let NOVA answer, then request an evidence-based critique."""
     if not 1 <= max_materials <= 20:
         raise ValueError("max_materials must be between 1 and 20")
-    engine = InferenceEngine(checkpoint, device=device)
+    engine = V2InferenceEngine(checkpoint, device=device)
     materials = []
     for line_no, line in enumerate(Path(materials_path).read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
