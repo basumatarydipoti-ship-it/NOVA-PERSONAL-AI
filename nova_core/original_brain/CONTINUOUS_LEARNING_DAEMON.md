@@ -80,6 +80,44 @@ a model. Those remain separate gated stages. The daemon and systemd unit are
 not deployed; an isolated always-on host is still required.
 
 
+## Study supervisor orchestration
+
+`study_supervisor.py` coordinates repeated approved-material intake and
+practice-task preparation, writes an auditable `supervisor-latest.json`
+heartbeat, and can optionally run the V2 teacher/student cycle. The default
+mode makes no external API calls. Teacher mode requires both an explicit
+`--enable-gemini-teacher` flag and separately provisioned
+`NOVA_ORIGINAL_BRAIN_GEMINI_API_KEY` / `NOVA_ORIGINAL_BRAIN_GEMINI_MODEL`
+environment variables. The systemd unit intentionally does not enable teacher
+mode.
+
+One-cycle smoke test:
+
+```bash
+python -m nova_core.original_brain.study_supervisor --once \
+  --database /tmp/nova-study/study.sqlite3 \
+  --approved-dir /tmp/nova-study/approved \
+  --report-dir /tmp/nova-study/reports
+```
+
+To install the isolated supervisor on a separate host, review
+`deploy/nova-study-supervisor.service`, install it as
+`/etc/systemd/system/nova-study-supervisor.service`, provision the `nova`
+account and writable `/var/lib/nova` directory, then run:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now nova-study-supervisor
+sudo systemctl status nova-study-supervisor
+journalctl -u nova-study-supervisor -f
+```
+
+This is code and a deployment unit only. No host has been provisioned and no
+service has been started. The supervisor does not autonomously answer or
+semantically grade practice, does not auto-approve teacher output, and does
+not run neural training. Candidate preparation remains a separate manual,
+owner-approved pipeline.
+
 ## Owner-approved candidate training
 
 `approved_training_runner.py` is the next isolated stage. It reads a V2
