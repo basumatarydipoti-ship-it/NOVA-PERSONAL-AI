@@ -61,6 +61,13 @@ class AdaptiveExerciseTests(unittest.TestCase):
             result = generate_adaptive_exercises(database=db)
             self.assertEqual(result["new_exercises"], 0)
 
+    def test_empty_database_without_review_table_is_safe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "empty.sqlite3"
+            result = generate_adaptive_exercises(database=db)
+            self.assertEqual(result["new_exercises"], 0)
+            self.assertIn("no practice review table", result["reason"])
+
     def test_generation_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
             db, _, _ = self._setup(Path(tmp), 90)
