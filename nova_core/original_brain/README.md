@@ -1089,3 +1089,38 @@ V1.0 is the stable software and qualification framework milestone, not a claim
 that the starter Transformer is already a capable independent assistant.
 Production remains unchanged until a real candidate is trained, measured,
 reviewed and explicitly approved by Master.
+
+
+## V1.1 neural-training preflight foundation
+
+V1.1 begins the transition from the stable software framework to measurable
+neural training. `preflight.py` provides a read-only audit before a training
+run: it validates the existing approval/provenance corpus contract, hashes the
+exact corpus and tokenizer definition, counts encoded train/evaluation tokens
+and supervised windows, records explicit language labels, measures the model
+parameter count, and reports available CUDA hardware.
+
+Run the audit before training:
+
+```bash
+python -m nova_core.original_brain.cli preflight --data path/to/approved-corpus.jsonl --device cpu
+```
+
+For a BPE vocabulary learned only from approved training records:
+
+```bash
+python -m nova_core.original_brain.cli preflight --data path/to/approved-corpus.jsonl --device cpu --bpe-vocab-size 4000
+```
+
+The audit is read-only. It never approves data, fetches sources, trains weights,
+creates a checkpoint, or estimates a guaranteed training time. A complete
+Hindi/English label profile is a data-readiness signal, not a language-quality
+certificate. Hardware memory figures are partial estimates and do not include
+activations or runtime workspaces.
+
+**V1.1 status:** preflight implementation committed; CI validation pending.
+**V1.2–V2.0 status:** planned gates, not completed milestones. They require
+real approved corpus growth, suitable training compute, actual training runs,
+independent held-out evaluations, human review, and a measured replacement
+candidate. No amount of code-only scaffolding can honestly substitute for
+those empirical results. Gemini and production remain unchanged.
