@@ -12,7 +12,7 @@ from .candidate_validation import DEFAULT_BENCHMARKS
 class ReviewedCandidateReleaseTests(unittest.TestCase):
     def _files(self, root):
         dataset = root / "train.jsonl"
-        dataset.write_text('{"approved_for_training":true}\\n', encoding="utf-8")
+        dataset.write_text('{"approved_for_training":true}\n', encoding="utf-8")
         manifest = root / "manifest.json"
         digest = hashlib.sha256(dataset.read_bytes()).hexdigest()
         manifest.write_text(json.dumps({"owner_approved": True, "dataset_sha256": digest,
@@ -21,7 +21,7 @@ class ReviewedCandidateReleaseTests(unittest.TestCase):
         stages = {}
         for index, name in enumerate(DEFAULT_BENCHMARKS):
             path = root / f"{name}.jsonl"
-            path.write_text(f'{{"benchmark":"{name}","index":{index}}}\\n', encoding="utf-8")
+            path.write_text(f'{{"benchmark":"{name}","index":{index}}}\n', encoding="utf-8")
             benchmarks[name] = path
             stages[name] = "instruction"
         return dataset, manifest, benchmarks, stages
