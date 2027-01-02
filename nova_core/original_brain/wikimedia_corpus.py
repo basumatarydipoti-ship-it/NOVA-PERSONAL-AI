@@ -38,8 +38,15 @@ def _request_json(url: str, *, timeout: int = 20) -> dict:
     request = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
     with urlopen(request, timeout=timeout) as response:
         payload = json.loads(response.read().decode("utf-8"))
-    if not isinstance(payload, dict) or "error" in payload:
-        raise RuntimeError("Wikimedia returned an invalid API response")
+    if not isinstance(payload, dict):
+        raise RuntimeError(f"Wikimedia returned non-object JSON: {type(payload).__name__}")
+    if "error" in payload:
+        error = payload.get("error")
+        if isinstance(error, dict):
+            code = str(error.get("code", "unknown"))[:100]
+            info = str(error.get("info", "no details"))[:500]
+            raise RuntimeError(f"Wikimedia API error {code}: {info}")
+        raise RuntimeError(f"Wikimedia API error: {str(error)[:500]}")
     return payload
 
 
