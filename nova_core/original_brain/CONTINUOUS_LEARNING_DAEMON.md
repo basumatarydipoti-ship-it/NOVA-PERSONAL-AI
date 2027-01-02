@@ -239,3 +239,21 @@ untrained and produce gibberish; generated text is only a practice attempt,
 not evidence of understanding. Semantic review and owner approval are still
 required before any data can be considered for training.
 
+
+## Opt-in semantic practice evaluation
+
+`practice_evaluator.py` provides a source-grounded semantic review adapter.
+It asks an explicitly supplied teacher to assess correctness, completeness,
+unsupported claims and evidence, rather than treating keyword overlap as
+understanding. Its JSON schema is validated fail-closed. The practice runner
+stores the evaluation separately from keyword-scored attempts and marks it
+`pending_owner_review`; even a high score does not set
+`approved_for_training` or start training.
+
+The supervisor wires this evaluator to the Gemini teacher only when
+`--enable-gemini-teacher` is explicitly passed and isolated credentials are
+configured. This causes external tutor API requests and may incur costs.
+Without that flag, local V2 practice remains ungraded and makes no external
+calls. Teacher judgements can be wrong, so their scores are review signals,
+not ground truth. No Gemini requests were made while implementing this code.
+
