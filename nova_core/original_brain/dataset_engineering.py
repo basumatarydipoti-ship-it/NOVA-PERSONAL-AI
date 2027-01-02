@@ -193,7 +193,7 @@ def build_dataset_manifest(path: str | Path, tokenizer=None) -> dict:
     if validation["errors"]:
         raise ValueError("dataset validation failed: " + "; ".join(validation["errors"][:8]))
     rows = _read_jsonl(source)
-    split_counts = {name: Counter() for name in ("train", "eval")}
+    split_counts = {name: Counter() for name in ("train", "validation", "eval")}
     language_counts = Counter()
     stage_counts = Counter()
     source_splits: dict[str, set[str]] = defaultdict(set)
@@ -218,7 +218,7 @@ def build_dataset_manifest(path: str | Path, tokenizer=None) -> dict:
                 "records": split_counts[name]["records"],
                 "characters": split_counts[name]["characters"],
                 "tokens": token_counts[name] if tokenizer is not None else None,
-            } for name in ("train", "eval")
+            } for name in ("train", "validation", "eval")
         },
         "languages": dict(sorted(language_counts.items())),
         "stages": dict(sorted(stage_counts.items())),
