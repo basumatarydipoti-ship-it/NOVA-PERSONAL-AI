@@ -25,7 +25,7 @@ class MultiDayState:
     cumulative_export_kwh: float = 0.0
     cumulative_reward: float = 0.0
     maintenance_cost: float = 0.0
-    inspected_today: bool = False
+    inspected: bool = False
     ended: bool = False
 
 
@@ -64,10 +64,10 @@ class MultiDaySolarWorld:
             "weather_today": s.weather[s.day - 1] if not s.ended else 0.0,
             "weather_tomorrow_forecast": s.weather[s.day] if s.day < self.horizon_days else 0.0,
             "inverter_health_band": "low" if s.inverter_health < 0.82 else "normal",
-            "inverter_status": ("fault" if s.inverter_fault else "available") if s.inspected_today else "unknown",
-            "grid_status": "available" if s.grid_available and s.inspected_today else ("unavailable" if not s.grid_available and s.inspected_today else "unknown"),
+            "inverter_status": ("fault" if s.inverter_fault else "available") if s.inspected else "unknown",
+            "grid_status": "available" if s.grid_available and s.inspected else ("unavailable" if not s.grid_available and s.inspected else "unknown"),
             "soiling_band": "high" if s.soiling_loss >= 0.07 else "low",
-            "inspected_today": s.inspected_today,
+            "inspected": s.inspected,
             "cumulative_export_kwh": round(s.cumulative_export_kwh, 2),
             "maintenance_cost": round(s.maintenance_cost, 2),
             "ended": s.ended,
@@ -83,7 +83,7 @@ class MultiDaySolarWorld:
         reward = -0.01
         energy = 0.0
         if action == "inspect":
-            s.inspected_today = True
+            s.inspected = True
             reward += 0.015
             feedback = "Asset and grid inspection completed; fault and grid status are now visible."
         elif action == "clean_panels":
@@ -137,7 +137,6 @@ class MultiDaySolarWorld:
         if self._rng.random() < 0.035:
             s.grid_available = not s.grid_available
         s.day += 1
-        s.inspected_today = False
         if s.day > self.horizon_days:
             s.ended = True
         return {
