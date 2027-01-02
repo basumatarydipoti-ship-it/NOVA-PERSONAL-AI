@@ -1067,3 +1067,25 @@ latency/resource measurements, and human evaluation. V0.9 does not promote a
 checkpoint, deploy a service, change the production UI/backend, or remove
 Gemini. Production replacement remains blocked until those real measurements
 pass and Master explicitly approves the switch.
+
+
+## V1.0 stable original-brain milestone
+
+V1.0 adds an evidence-based release qualification gate in
+`release_readiness.py`. It requires immutable SHA-256 identities for the
+candidate checkpoint, training corpus and held-out dataset; passing evidence
+for language, conversation, knowledge, instructions, reasoning, memory,
+tool-use, coding and latency benchmarks; a passed human evaluation; a passed
+security review; and a successful rollback test.
+
+The report is deterministic and identifies missing or failed evidence. A
+passing report only qualifies a candidate for Master's review. The gate
+explicitly cannot approve production, promote a checkpoint, deploy a service,
+or switch the live Gemini-backed assistant. Real benchmark evidence must come
+from actual reviewed datasets and measured candidate runs; synthetic unit
+fixtures only test the gate's behaviour and do not qualify a real model.
+
+V1.0 is the stable software and qualification framework milestone, not a claim
+that the starter Transformer is already a capable independent assistant.
+Production remains unchanged until a real candidate is trained, measured,
+reviewed and explicitly approved by Master.
