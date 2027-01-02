@@ -8,7 +8,8 @@ from urllib.parse import urlsplit, urlunsplit
 from pathlib import Path
 from .candidate_pipeline import evaluate_v2_checkpoint
 from .corpus import validate_corpus
-from .generation_v2 import V2CheckpointGenerator\nfrom .generation_quality import assess_generation_quality
+from .generation_v2 import V2CheckpointGenerator
+from .generation_quality import assess_generation_quality
 from .model_v2 import NovaV2Config
 from .pretraining_v2 import PretrainingConfig, train_v2_pretraining
 from .supervised_v2 import SupervisedTrainingConfig, train_v2_supervised
