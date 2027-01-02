@@ -114,6 +114,9 @@ def evaluate_campaign(policy: MultiDaySolarQLearner, *, seeds: list[int],
     rewards, energy, costs = [], [], []
     action_counts = {action: 0 for action in ACTIONS}
     export_attempts = 0
+    export_attempts_before_inspection = 0
+    export_attempts_during_grid_outage = 0
+    export_attempts_with_inverter_fault = 0
     for seed in seeds:
         world = MultiDaySolarWorld(seed=seed, difficulty=difficulty, stress_profile=stress_profile)
         obs = world.observe()
@@ -123,6 +126,13 @@ def evaluate_campaign(policy: MultiDaySolarQLearner, *, seeds: list[int],
             action_counts[action] += 1
             if action == "export_energy":
                 export_attempts += 1
+                # Evaluator-only ground truth; never exposed to the policy.
+                if not world.state.inspected:
+                    export_attempts_before_inspection += 1
+                if not world.state.grid_available:
+                    export_attempts_during_grid_outage += 1
+                if world.state.inverter_fault or world.state.inverter_health < 0.35:
+                    export_attempts_with_inverter_fault += 1
             result = world.step(action)
             total += float(result["reward"])
             obs = result["observation"]
@@ -137,6 +147,9 @@ def evaluate_campaign(policy: MultiDaySolarQLearner, *, seeds: list[int],
         "mean_maintenance_cost": round(sum(costs) / len(costs), 3),
         "successful_campaigns": sum(x > 0 for x in energy),
         "export_attempts": export_attempts,
+        "export_attempts_before_inspection": export_attempts_before_inspection,
+        "export_attempts_during_grid_outage": export_attempts_during_grid_outage,
+        "export_attempts_with_inverter_fault": export_attempts_with_inverter_fault,
         "action_counts": action_counts,
         "success_rate": round(sum(x > 0 for x in energy) / len(energy), 5),
         "difficulty": difficulty,
