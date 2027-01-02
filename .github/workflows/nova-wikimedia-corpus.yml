@@ -60,7 +60,7 @@ jobs:
           out.mkdir(exist_ok=True)
           with (out / "pending-candidates.jsonl").open("w", encoding="utf-8") as f:
               for row in rows:
-              f.write(json.dumps(dict(row), ensure_ascii=False) + "\n")
+                  f.write(json.dumps(dict(row), ensure_ascii=False) + "\n")
           summary = {
               "pending_candidates": len(rows),
               "by_language": {
