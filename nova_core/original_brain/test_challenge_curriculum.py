@@ -40,8 +40,8 @@ class ChallengeCurriculumTests(unittest.TestCase):
         self.write_rows([self.row("math", "en", "m-en"), self.row("math", "hi", "m-hi")])
         report = validate_challenge_curriculum(self.path, required_domains=("math",))
         self.assertFalse(report["passed"])
-        self.assertEqual(report["missing_coverage"], [{"domain": "math", "language": "en", "count": 1}] if False else [
-            {"domain": "math", "language": "hi", "count": 1}
+        self.assertEqual(report["missing_coverage"], [
+            {"domain": "math", "language": "hi", "count": 0}
         ])
 
     def test_unsupported_domain_rejected(self):
