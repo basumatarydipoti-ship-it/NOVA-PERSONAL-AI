@@ -57,14 +57,14 @@ def main() -> None:
     heldout = evaluate_v2_checkpoint(dataset, str(out / "nova-massive-conversation.pt"), stage="conversation", batch_size=8, device="cpu")
     gen = V2CheckpointGenerator(str(out / "nova-massive-conversation.pt"))
     prompts = [
-        "<user>\\nMaster: Introduce yourself and explain your role.\\n<assistant>\\n",
-        "<user>\\nMaster: Explain a solar PV system from sunlight to grid export.\\n<assistant>\\n",
-        "<user>\\nMaster: Before leasing land for a solar project, what documents and risks should be checked?\\n<assistant>\\n",
-        "<user>\\nMaster: A 5 MW plant exports 18,000 kWh in a day. Calculate its capacity factor.\\n<assistant>\\n",
-        "<user>\\nMaster: Explain the difference between correlation and causation.\\n<assistant>\\n",
-        "<user>\\nMaster: Solve 17% of 2,40,000 and show the calculation.\\n<assistant>\\n",
-        "<user>\\nMaster: Explain why a model can have lower loss but still produce poor answers.\\n<assistant>\\n",
-        "<user>\\nMaster: मुझे आसान हिंदी में सौर ऊर्जा और इन्वर्टर का काम समझाओ।\\n<assistant>\\n"]
+        "<user>\nMaster: Introduce yourself and explain your role.\n<assistant>\n",
+        "<user>\nMaster: Explain a solar PV system from sunlight to grid export.\n<assistant>\n",
+        "<user>\nMaster: Before leasing land for a solar project, what documents and risks should be checked?\n<assistant>\n",
+        "<user>\nMaster: A 5 MW plant exports 18,000 kWh in a day. Calculate its capacity factor.\n<assistant>\n",
+        "<user>\nMaster: Explain the difference between correlation and causation.\n<assistant>\n",
+        "<user>\nMaster: Solve 17% of 2,40,000 and show the calculation.\n<assistant>\n",
+        "<user>\nMaster: Explain why a model can have lower loss but still produce poor answers.\n<assistant>\n",
+        "<user>\nMaster: मुझे आसान हिंदी में सौर ऊर्जा और इन्वर्टर का काम समझाओ।\n<assistant>\n"]
     generations = [{"prompt": p, "response": gen.generate(p, max_new_tokens=120)} for p in prompts]
     metrics = {"campaign":"massive-private-learning-v1","language_scope":["Hindi","English"],
         "approved_seed_records_only":True,"pending_external_material_included":False,
