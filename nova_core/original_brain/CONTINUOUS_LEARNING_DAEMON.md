@@ -114,3 +114,32 @@ and include separate train and eval records. The owner approval is a deliberate
 local manifest step; teacher output is never auto-approved. Candidate evaluation
 and promotion remain separate gates. This runner is not connected to the
 24/7 daemon and does not make the system autonomous by itself.
+
+
+## Candidate train/evaluate/compare pipeline
+
+`candidate_pipeline.py` composes the owner-approved training runner with
+V2 held-out response-loss evaluation for the baseline and candidate. Both
+models are measured on the same exact dataset file and stage. Results are
+recorded in the experiment tracker and a comparison report is written.
+
+The current orchestration checks one supervised benchmark (conversation OR
+instructions) per run. It does not satisfy the full five-benchmark release
+gate, and it never promotes or deploys a checkpoint. A candidate marked
+eligible is only eligible for human review.
+
+Example:
+
+```bash
+python -m nova_core.original_brain.candidate_pipeline \
+  --dataset /var/lib/nova/reviewed/approved-training.jsonl \
+  --manifest /var/lib/nova/reviewed/approval.json \
+  --base-checkpoint /var/lib/nova/candidates/student.pt \
+  --candidate-checkpoint /var/lib/nova/candidates/candidate-next.pt \
+  --training-report /var/lib/nova/reports/training.json \
+  --comparison-report /var/lib/nova/reports/comparison.json \
+  --tracker-db /var/lib/nova/experiments.sqlite3 \
+  --device cpu --epochs 1
+```
+
+This is a manually invoked pipeline at present; the daemon does not invoke it.
