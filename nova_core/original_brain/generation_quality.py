@@ -23,7 +23,7 @@ def assess_generation_quality(text: str, *, min_tokens: int = 5,
         if not 0 <= value <= 1:
             raise ValueError(f"{name} must be between 0 and 1")
 
-    tokens = re.findall(r"[\\w]+", text.casefold(), flags=re.UNICODE)
+    tokens = re.findall(r"[\w]+", text.casefold(), flags=re.UNICODE)
     count = len(tokens)
     unique = len(set(tokens))
     frequencies = Counter(tokens)
