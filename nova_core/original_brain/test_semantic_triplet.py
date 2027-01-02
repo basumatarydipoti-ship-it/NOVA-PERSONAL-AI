@@ -55,8 +55,12 @@ class SemanticTripletTests(unittest.TestCase):
         dataset = build_semantic_triplet_dataset(self.rows, seed=4)
         validate_semantic_triplet_dataset(dataset)
         train_texts = {x for row in dataset.train for x in (row.anchor, row.positive, row.negative)}
+        validation_texts = {x for row in dataset.validation for x in (row.anchor, row.positive, row.negative)}
         eval_texts = {x for row in dataset.evaluation for x in (row.anchor, row.positive, row.negative)}
+        self.assertFalse(train_texts & validation_texts)
         self.assertFalse(train_texts & eval_texts)
+        self.assertFalse(validation_texts & eval_texts)
+        self.assertTrue(dataset.validation)
 
     def test_dataset_digest_is_stable(self):
         self.assertEqual(semantic_triplet_digest(self.rows), semantic_triplet_digest(list(reversed(self.rows))))
@@ -108,6 +112,8 @@ class SemanticTripletTests(unittest.TestCase):
             self.assertTrue(target.exists())
             self.assertEqual(report.train_triplets, len(dataset.train))
             self.assertEqual(report.evaluation_metrics["count"], len(dataset.evaluation))
+            self.assertEqual(report.validation_metrics["count"], len(dataset.validation))
+            self.assertEqual(report.validation_triplets, len(dataset.validation))
 
     def test_triplet_candidate_training_refuses_overwrite(self):
         import tempfile
@@ -120,5 +126,28 @@ class SemanticTripletTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 train_semantic_triplet_candidate(dataset, target, approved=True)
 
-if __name__ == "__main__":
+
+    def test_triplet_validation_loss_is_recorded_for_early_stopping(self):
+        encoder = SemanticMemoryEncoder(SemanticTrainingConfig(
+            input_dim=128, embedding_dim=16, epochs=5, batch_size=2,
+            validation_patience=2, validation_min_delta=0.00001,
+        ))
+        encoder.fit_triplets(self.rows[:2], validation_triplets=self.rows[2:3])
+        report = encoder.last_training_report
+        self.assertEqual(len(report["validation_losses"]), report["epochs_completed"])
+        self.assertEqual(report["selection_metric"], "validation_triplet_loss")
+
+    def test_triplet_validation_split_is_deterministic(self):
+        first = build_semantic_triplet_dataset(self.rows, seed=22)
+        second = build_semantic_triplet_dataset(self.rows, seed=22)
+        self.assertEqual(first, second)
+
+    def test_triplet_dataset_requires_three_independent_components(self):
+        with self.assertRaisesRegex(ValueError, "three"):
+            build_semantic_triplet_dataset(self.rows[:2])
+
+    def test_triplet_fraction_sum_must_be_below_one(self):
+        with self.assertRaisesRegex(ValueError, "sum"):
+            build_semantic_triplet_dataset(self.rows, evaluation_fraction=0.5, validation_fraction=0.5)
+\nif __name__ == "__main__":
     unittest.main()
