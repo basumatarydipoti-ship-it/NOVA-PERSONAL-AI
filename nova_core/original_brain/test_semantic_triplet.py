@@ -149,5 +149,17 @@ class SemanticTripletTests(unittest.TestCase):
     def test_triplet_fraction_sum_must_be_below_one(self):
         with self.assertRaisesRegex(ValueError, "sum"):
             build_semantic_triplet_dataset(self.rows, evaluation_fraction=0.5, validation_fraction=0.5)
+\n
+    def test_dataset_validator_rejects_mutable_partition_container(self):
+        dataset = build_semantic_triplet_dataset(self.rows, seed=4)
+        forged = SemanticTripletDataset(list(dataset.train), dataset.evaluation, dataset.dataset_sha256, dataset.validation)
+        with self.assertRaisesRegex(TypeError, "tuples"):
+            validate_semantic_triplet_dataset(forged)
+
+    def test_dataset_validator_rejects_malformed_digest(self):
+        dataset = build_semantic_triplet_dataset(self.rows, seed=4)
+        forged = SemanticTripletDataset(dataset.train, dataset.evaluation, "not-a-digest", dataset.validation)
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            validate_semantic_triplet_dataset(forged)
 \nif __name__ == "__main__":
     unittest.main()
