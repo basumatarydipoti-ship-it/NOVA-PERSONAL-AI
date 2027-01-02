@@ -23,12 +23,31 @@ class SemanticPair:
         if not isinstance(self.source,str) or not self.source.strip(): raise ValueError("pair provenance source is required")
 
 @dataclass(frozen=True)
+class SemanticTriplet:
+    anchor: str
+    positive: str
+    negative: str
+    approved: bool
+    source: str
+
+    def __post_init__(self):
+        if any(not isinstance(value, str) or not value.strip() for value in (self.anchor, self.positive, self.negative)):
+            raise ValueError("triplet texts must be non-empty strings")
+        if len({" ".join(value.casefold().split()) for value in (self.anchor, self.positive, self.negative)}) != 3:
+            raise ValueError("anchor, positive and negative texts must be distinct")
+        if not isinstance(self.approved, bool):
+            raise ValueError("approved must be a boolean")
+        if not isinstance(self.source, str) or not self.source.strip():
+            raise ValueError("triplet provenance source is required")
+
+@dataclass(frozen=True)
 class SemanticTrainingConfig:
     input_dim: int = 2048
     embedding_dim: int = 64
     epochs: int = 25
     learning_rate: float = 0.01
     margin: float = 0.35
+    triplet_margin: float = 0.25
     seed: int = 17
     batch_size: int = 32
     weight_decay: float = 0.01
@@ -45,6 +64,7 @@ class SemanticTrainingConfig:
             raise ValueError("invalid encoder dimensions, epochs or batch settings")
         if not math.isfinite(self.learning_rate) or self.learning_rate<=0: raise ValueError("learning_rate must be finite and positive")
         if not math.isfinite(self.margin) or not 0<=self.margin<=2: raise ValueError("margin must be between zero and two")
+        if not math.isfinite(self.triplet_margin) or not 0<=self.triplet_margin<=2: raise ValueError("triplet_margin must be finite and between zero and two")
         if not math.isfinite(self.weight_decay) or self.weight_decay<0: raise ValueError("weight_decay must be finite and non-negative")
         if not math.isfinite(self.max_grad_norm) or self.max_grad_norm<=0: raise ValueError("max_grad_norm must be finite and positive")
         if not math.isfinite(self.min_delta) or self.min_delta<0: raise ValueError("min_delta must be finite and non-negative")
@@ -151,6 +171,78 @@ class SemanticMemoryEncoder:
             "early_stopped":len(history)<self.config.epochs,
         }
         return history
+    def fit_triplets(self, triplets: Iterable[SemanticTriplet], *, validation_triplets: Iterable[SemanticTriplet] | None = None) -> list[float]:
+        """Train a candidate projection with anchor-positive-negative ranking constraints."""
+        rows = list(triplets)
+        validation = list(validation_triplets) if validation_triplets is not None else []
+        if not rows or any(not isinstance(row, SemanticTriplet) for row in rows):
+            raise ValueError("training requires non-empty SemanticTriplet records")
+        if any(not row.approved for row in rows):
+            raise ValueError("unapproved semantic triplets cannot be trained")
+        if any(not isinstance(row, SemanticTriplet) or not row.approved for row in validation):
+            raise ValueError("validation triplets must be approved SemanticTriplet records")
+        train_texts = {" ".join(value.casefold().split()) for row in rows for value in (row.anchor, row.positive, row.negative)}
+        validation_texts = {" ".join(value.casefold().split()) for row in validation for value in (row.anchor, row.positive, row.negative)}
+        if train_texts & validation_texts:
+            raise ValueError("training and validation triplet text overlap")
+        with torch.random.fork_rng(devices=[]):
+            torch.manual_seed(self.config.seed)
+            candidate = _Encoder(self.config.input_dim, self.config.embedding_dim)
+            anchors = torch.stack([_features(row.anchor, self.config.input_dim) for row in rows])
+            positives = torch.stack([_features(row.positive, self.config.input_dim) for row in rows])
+            negatives = torch.stack([_features(row.negative, self.config.input_dim) for row in rows])
+            val = None
+            if validation:
+                val = tuple(torch.stack([_features(getattr(row, field), self.config.input_dim) for row in validation]) for field in ("anchor", "positive", "negative"))
+            optimizer = torch.optim.AdamW(candidate.parameters(), lr=self.config.learning_rate, weight_decay=self.config.weight_decay)
+            generator = torch.Generator(device="cpu").manual_seed(self.config.seed)
+            best_loss = float("inf"); best_state = None; stale = 0; history = []
+            for _ in range(self.config.epochs):
+                candidate.train()
+                order = torch.randperm(len(rows), generator=generator)
+                total = 0.0
+                for offset in range(0, len(rows), self.config.batch_size):
+                    indices = order[offset:offset + self.config.batch_size]
+                    optimizer.zero_grad(set_to_none=True)
+                    a, p, n = candidate(anchors[indices]), candidate(positives[indices]), candidate(negatives[indices])
+                    loss = F.triplet_margin_with_distance_loss(a, p, n, distance_function=lambda x, y: 1.0 - F.cosine_similarity(x, y), margin=self.config.triplet_margin)
+                    if not torch.isfinite(loss):
+                        raise RuntimeError("non-finite semantic triplet loss")
+                    loss.backward()
+                    torch.nn.utils.clip_grad_norm_(candidate.parameters(), self.config.max_grad_norm)
+                    optimizer.step()
+                    if not all(torch.isfinite(parameter).all() for parameter in candidate.parameters()):
+                        raise RuntimeError("non-finite semantic triplet parameters")
+                    total += float(loss.detach()) * len(indices)
+                train_loss = total / len(rows)
+                if val:
+                    candidate.eval()
+                    with torch.no_grad():
+                        va, vp, vn = (candidate(tensor) for tensor in val)
+                        selected_loss = float(F.triplet_margin_with_distance_loss(va, vp, vn, distance_function=lambda x, y: 1.0 - F.cosine_similarity(x, y), margin=self.config.triplet_margin))
+                else:
+                    selected_loss = train_loss
+                history.append(train_loss)
+                if best_loss - selected_loss > self.config.min_delta:
+                    best_loss = selected_loss; best_state = copy.deepcopy(candidate.state_dict()); stale = 0
+                else:
+                    stale += 1
+                if self.config.early_stopping_patience and stale >= self.config.early_stopping_patience:
+                    break
+            if best_state is None:
+                raise RuntimeError("semantic triplet training produced no valid checkpoint")
+            candidate.load_state_dict(best_state, strict=True)
+        candidate.eval()
+        self.model = candidate
+        self.is_trained = True
+        self.last_training_report = {
+            "training_triplets": len(rows), "validation_triplets": len(validation),
+            "epochs_completed": len(history), "best_loss": best_loss,
+            "selection_metric": "validation_triplet_loss" if validation else "training_triplet_loss",
+            "early_stopped": len(history) < self.config.epochs,
+        }
+        return history
+
     def encode_many(self, texts: Sequence[str]) -> torch.Tensor:
         """Encode a batch in one forward pass; output rows are L2-normalized."""
         if isinstance(texts, (str, bytes)) or not isinstance(texts, Sequence):
@@ -332,4 +424,4 @@ class SemanticMemoryEncoder:
         instance.model.eval(); instance.is_trained=data["is_trained"]; instance.last_training_report=data.get("training_report")
         return instance
 
-__all__=["SemanticPair","SemanticTrainingConfig","SemanticMemoryEncoder"]
+__all__=["SemanticPair","SemanticTriplet","SemanticTrainingConfig","SemanticMemoryEncoder"]
