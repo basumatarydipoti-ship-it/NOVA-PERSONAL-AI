@@ -56,7 +56,7 @@ def grade_multiple_choice(answer: str, expected_option: str,
     expected = expected_option.strip().upper()
     if expected not in labels:
         raise ValueError("expected_option must be a valid option label")
-    match = re.search(r"(?i)(?:^|\b)(?:option\s*)?([A-Z])(?:\b|$)", answer.strip())
+    match = re.search(r"(?i)^\s*(?:option\s*)?([A-Z])(?:\s|[.):]|$)", answer.strip())
     predicted = match.group(1).upper() if match else None
     passed = predicted == expected
     return {"passed": passed, "predicted_option": predicted,
