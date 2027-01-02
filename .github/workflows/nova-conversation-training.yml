@@ -11,6 +11,7 @@ on:
       - "nova_core/original_brain/model_v2.py"
       - "nova_core/original_brain/generation_v2.py"
       - "nova_core/original_brain/corpus.py"
+      - "nova_core/original_brain/pretraining_v2.py"
   workflow_dispatch:
 
 permissions:
@@ -18,7 +19,7 @@ permissions:
 
 jobs:
   train-candidate:
-    name: Train isolated Hindi-English conversation candidate
+    name: Pretrain, instruction-tune and evaluate isolated Hindi-English candidate
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -31,25 +32,28 @@ jobs:
           cache: pip
       - name: Install CPU PyTorch
         run: python -m pip install --index-url https://download.pytorch.org/whl/cpu -r nova_core/original_brain/requirements-neural.txt
-      - name: Validate dataset and train candidate
+      - name: Validate approved corpus, pretrain, supervised-tune and evaluate
         run: |
           python - <<'PY'
           import json
           from pathlib import Path
           from nova_core.original_brain.corpus import validate_corpus
           from nova_core.original_brain.model_v2 import NovaV2Config
-          from nova_core.original_brain.supervised_v2 import (
-              SupervisedTrainingConfig, train_v2_supervised,
-          )
+          from nova_core.original_brain.pretraining_v2 import PretrainingConfig, train_v2_pretraining
+          from nova_core.original_brain.supervised_v2 import SupervisedTrainingConfig, train_v2_supervised
+          from nova_core.original_brain.candidate_pipeline import evaluate_v2_checkpoint
+          from nova_core.original_brain.generation_v2 import V2CheckpointGenerator
           from nova_core.original_brain.tokenizer import BPETokenizer
 
           data = Path("nova_core/original_brain/seed_conversations.jsonl")
           report = validate_corpus(data)
           if report["errors"]:
-              raise SystemExit("Dataset validation failed: " + "; ".join(report["errors"]))
-          # Learn subword merges from approved TRAIN conversations only.
-          # Held-out evaluation records never influence tokenizer construction.
+              raise SystemExit("Dataset validation failed: " + "; ".join(report["errors"][:12]))
+
+          # Tokenizer is fitted only on approved TRAIN records; validation/eval
+          # content is never used to construct the vocabulary.
           training_texts = []
+          language_counts = {"en": 0, "hi": 0}
           for line in data.read_text(encoding="utf-8").splitlines():
               if not line.strip():
                   continue
@@ -58,60 +62,89 @@ jobs:
                   for message in record.get("messages", []):
                       if isinstance(message, dict) and isinstance(message.get("content"), str):
                           training_texts.append(message["content"])
+                  language = record.get("language")
+                  if language in language_counts:
+                      language_counts[language] += 1
+
           tokenizer = BPETokenizer.train(training_texts, vocab_size=512, min_frequency=2)
           config = NovaV2Config(
               vocab_size=tokenizer.vocab_size,
-              max_sequence_length=384,
-              width=64,
-              layers=2,
+              max_sequence_length=256,
+              width=128,
+              layers=4,
               heads=4,
-              dropout=0.1,
+              dropout=0.05,
           )
-          metrics = train_v2_supervised(
-              data,
-              "candidate/nova-v2-hindi-english-conversation.pt",
-              model_config=config,
-              tokenizer=tokenizer,
-              stage="conversation",
-              training_config=SupervisedTrainingConfig(
-                  epochs=80,
-                  batch_size=8,
-                  learning_rate=0.0001,
-                  weight_decay=0.03,
-                  early_stopping_patience=8,
-                  min_delta=0.001,
-                  seed=20270102,
-                  device="cpu",
+          Path("candidate").mkdir(exist_ok=True)
+
+          # Stage 1: learn text/turn patterns from the same approved corpus.
+          pretrain_metrics = train_v2_pretraining(
+              data, "candidate/nova-v2-pretrained.pt",
+              model_config=config, tokenizer=tokenizer,
+              training_config=PretrainingConfig(
+                  epochs=10, batch_size=8, learning_rate=0.0003,
+                  weight_decay=0.1, seed=20270102, device="cpu",
               ),
           )
-          Path("candidate/metrics.json").write_text(
-              json.dumps(metrics, indent=2, ensure_ascii=False) + "\n",
-              encoding="utf-8",
-          )
-          print(json.dumps(metrics, indent=2, ensure_ascii=False))
-          PY
-      - name: Smoke-test the trained V2 checkpoint with real prompts
-        run: |
-          python - <<'PY'
-          import json
-          from nova_core.original_brain.generation_v2 import V2CheckpointGenerator
 
-          generator = V2CheckpointGenerator(
-              "candidate/nova-v2-hindi-english-conversation.pt"
+          # Stage 2: assistant-only response loss, initialized from stage 1.
+          conversation_metrics = train_v2_supervised(
+              data, "candidate/nova-v2-hindi-english-conversation.pt",
+              model_config=config, tokenizer=tokenizer, stage="conversation",
+              initial_checkpoint_path="candidate/nova-v2-pretrained.pt",
+              training_config=SupervisedTrainingConfig(
+                  epochs=60, batch_size=8, learning_rate=0.00005,
+                  weight_decay=0.03, early_stopping_patience=10,
+                  min_delta=0.0005, seed=20270103, device="cpu",
+              ),
           )
+
+          # Held-out response loss is measured only after training and is not
+          # used for early stopping or tokenizer construction.
+          heldout = evaluate_v2_checkpoint(
+              dataset=data, checkpoint="candidate/nova-v2-hindi-english-conversation.pt",
+              stage="conversation", batch_size=8, device="cpu",
+          )
+          generator = V2CheckpointGenerator("candidate/nova-v2-hindi-english-conversation.pt")
           prompts = [
               "<user>\nMaster: Hello, NOVA. Introduce yourself briefly.\n<assistant>\n",
-              "<user>\nMaster: Mujhe project plan karne mein help karo.\n<assistant>\n",
+              "<user>\nMaster: Mujhe ek solar project ka basic plan samjhao.\n<assistant>\n",
+              "<user>\nMaster: Explain why checking land title matters before a solar project.\n<assistant>\n",
+              "<user>\nMaster: 12 panels produce 450 watts each. What is their combined rated capacity?\n<assistant>\n",
           ]
-          results = [
-              {"prompt": prompt, "response": generator.generate(prompt, max_new_tokens=80)}
+          generations = [
+              {"prompt": prompt, "response": generator.generate(prompt, max_new_tokens=100)}
               for prompt in prompts
           ]
-          print(json.dumps(results, ensure_ascii=False, indent=2))
-          with open("candidate/generation-smoke.json", "w", encoding="utf-8") as stream:
-              json.dump(results, stream, ensure_ascii=False, indent=2)
+          metrics = {
+              "status": "completed",
+              "corpus_validation": report,
+              "training_language_record_counts": language_counts,
+              "tokenizer_vocab_size": tokenizer.vocab_size,
+              "model": {
+                  "width": config.width, "layers": config.layers,
+                  "heads": config.heads, "max_sequence_length": config.max_sequence_length,
+                  "parameters": sum(p.numel() for p in generator.model.parameters()),
+              },
+              "pretraining": pretrain_metrics,
+              "supervised_conversation_training": conversation_metrics,
+              "heldout_response_metrics": heldout,
+              "generation_smoke_tests": generations,
+              "limitations": [
+                  "This is a small research model trained only on the existing owner-approved seed corpus.",
+                  "Loss and four smoke prompts do not establish general intelligence, factual reliability or safe real-world solar expertise.",
+                  "No pending external corpus was auto-approved or included.",
+                  "No checkpoint promotion, production change, Gemini removal or deployment occurred.",
+              ],
+              "promotion_attempted": False,
+              "production_changed": False,
+          }
+          Path("candidate/metrics-and-smoke.json").write_text(
+              json.dumps(metrics, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(metrics, ensure_ascii=False, indent=2))
           PY
-      - name: Upload isolated candidate checkpoint and metrics
+      - name: Upload isolated research candidate and evaluation
         uses: actions/upload-artifact@v4
         with:
           name: nova-private-conversation-candidate
