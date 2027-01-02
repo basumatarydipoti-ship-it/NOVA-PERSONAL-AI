@@ -47,8 +47,19 @@ from .reflection import ReflectionResult, SelfReflection
 from .runtime import CognitiveResult, CognitiveRuntime
 from .release_readiness import REQUIRED_EVIDENCE, ReleaseEvidence, ReleaseReadinessReport, evaluate_release_readiness
 from .preflight import run_training_preflight
+from .model_v2 import NovaLanguageModelV2, NovaV2Config
+from .pretraining_v2 import PackedPretrainingDataset, PretrainingConfig, train_v2_pretraining
+from .supervised_v2 import SupervisedTurnDataset, SupervisedTrainingConfig, train_v2_supervised
 
 __all__ = [
+    "NovaLanguageModelV2",
+    "NovaV2Config",
+    "PackedPretrainingDataset",
+    "PretrainingConfig",
+    "train_v2_pretraining",
+    "SupervisedTurnDataset",
+    "SupervisedTrainingConfig",
+    "train_v2_supervised",
     "run_training_preflight",
     "REQUIRED_EVIDENCE",
     "ReleaseEvidence",
