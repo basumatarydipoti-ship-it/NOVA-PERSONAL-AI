@@ -26,6 +26,8 @@ from .semantic_memory import SemanticMemoryEncoder, SemanticPair, SemanticTraini
 from .semantic_features import normalize_text, extract_features, hashed_feature_vector, feature_report, fit_feature_idf, explain_feature_overlap, feature_collision_report
 from .semantic_mining import HardNegativeCandidate, mine_hard_negatives, to_unapproved_pairs
 from .semantic_benchmark import SemanticBenchmarkCase, semantic_benchmark_digest, evaluate_semantic_benchmark
+from .semantic_triplet_dataset import SemanticTripletDataset, semantic_triplet_digest, validate_semantic_triplet_dataset, build_semantic_triplet_dataset
+from .semantic_triplet_training import SemanticTripletTrainingReport, train_semantic_triplet_candidate
 from .semantic_dataset import SemanticDataset, build_semantic_dataset, validate_semantic_dataset, semantic_dataset_digest, load_semantic_pairs, write_semantic_pairs
 from .semantic_training import SemanticTrainingReport, train_semantic_candidate
 from .semantic_index import SemanticIndexEntry, SemanticMemoryIndex
@@ -75,6 +77,13 @@ __all__ = [
     "evaluate_semantic_benchmark",
     "SemanticMemoryEncoder",
     "SemanticPair",
+    "SemanticTriplet",
+    "SemanticTripletDataset",
+    "semantic_triplet_digest",
+    "validate_semantic_triplet_dataset",
+    "build_semantic_triplet_dataset",
+    "SemanticTripletTrainingReport",
+    "train_semantic_triplet_candidate",
     "SemanticTrainingConfig",
     "SemanticDataset",
     "build_semantic_dataset",
