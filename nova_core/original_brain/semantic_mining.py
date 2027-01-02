@@ -1,6 +1,7 @@
 """Human-review-only hard-negative mining for semantic memory training."""
 from __future__ import annotations
 from dataclasses import dataclass
+import math
 from typing import Sequence
 from .semantic_memory import SemanticMemoryEncoder, SemanticPair
 from .semantic_features import normalize_text
@@ -13,6 +14,18 @@ class HardNegativeCandidate:
     source: str
     approved: bool = False
     review_required: bool = True
+
+    def __post_init__(self):
+        if not isinstance(self.anchor, str) or not self.anchor.strip():
+            raise ValueError("anchor must be non-empty")
+        if not isinstance(self.candidate, str) or not self.candidate.strip():
+            raise ValueError("candidate must be non-empty")
+        if not isinstance(self.similarity, (int, float)) or isinstance(self.similarity, bool) or not math.isfinite(self.similarity) or not -1.0 <= self.similarity <= 1.0:
+            raise ValueError("similarity must be finite and between -1 and one")
+        if not isinstance(self.source, str) or not self.source.strip():
+            raise ValueError("source must be non-empty")
+        if self.approved is not False or self.review_required is not True:
+            raise ValueError("mined candidates must remain unapproved and require review")
 
 def mine_hard_negatives(
     encoder: SemanticMemoryEncoder,
@@ -35,8 +48,10 @@ def mine_hard_negatives(
         raise ValueError("anchors and candidate_texts must be non-empty")
     if not isinstance(limit_per_anchor, int) or isinstance(limit_per_anchor, bool) or limit_per_anchor < 1:
         raise ValueError("limit_per_anchor must be a positive integer")
-    if not isinstance(minimum_similarity, (int, float)) or isinstance(minimum_similarity, bool) or not -1 <= minimum_similarity <= 1:
-        raise ValueError("minimum_similarity must be between -1 and 1")
+    if not isinstance(minimum_similarity, (int, float)) or isinstance(minimum_similarity, bool) or not math.isfinite(minimum_similarity) or not -1 <= minimum_similarity <= 1:
+        raise ValueError("minimum_similarity must be finite and between -1 and 1")
+    if isinstance(known_positive_pairs, (str, bytes)) or not isinstance(known_positive_pairs, Sequence):
+        raise TypeError("known_positive_pairs must be a sequence")
     if not isinstance(source, str) or not source.strip():
         raise ValueError("source must be non-empty")
     if any(not isinstance(x, str) or not x.strip() for x in (*anchors, *candidate_texts)):
@@ -49,8 +64,12 @@ def mine_hard_negatives(
     unique_candidates = list(dict.fromkeys(candidate_texts))
     candidate_vectors = encoder.encode_many(unique_candidates)
     results = []
+    seen_anchors = set()
     for anchor in anchors:
         anchor_norm = normalize_text(anchor)
+        if anchor_norm in seen_anchors:
+            continue
+        seen_anchors.add(anchor_norm)
         anchor_vector = encoder.encode(anchor)
         scores = []
         for index, candidate in enumerate(unique_candidates):
