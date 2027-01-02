@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .virtual_world_campaign_learning import (
     MultiDaySolarQLearner, campaign_state_key, evaluate_campaign,
+    evaluate_campaign_difficulty_sweep,
 )
 from .virtual_world_multiday import MultiDaySolarWorld
 
@@ -40,6 +41,18 @@ class MultiDaySolarLearningTests(unittest.TestCase):
         result = evaluate_campaign(policy, seeds=[8001, 8002, 8003])
         self.assertEqual(result["episodes"], 3)
         self.assertFalse(result["real_world_controller"])
+
+    def test_difficulty_sweep_uses_frozen_policy_and_heldout_seeds(self):
+        policy = MultiDaySolarQLearner(seed=11)
+        policy.train(episodes=30, seed=11)
+        result = evaluate_campaign_difficulty_sweep(policy, seeds=[9101, 9102, 9103])
+        self.assertTrue(result["policy_frozen_across_difficulties"])
+        self.assertFalse(result["training_per_difficulty"])
+        self.assertEqual(result["heldout_seed_count_per_difficulty"], 3)
+        self.assertEqual(set(result["difficulties"]), {"1", "2", "3", "4", "5"})
+        for item in result["difficulties"].values():
+            self.assertEqual(item["learned_policy"]["episodes"], 3)
+            self.assertEqual(item["random_baseline"]["episodes"], 3)
 
     def test_checkpoint_round_trip(self):
         policy = MultiDaySolarQLearner(seed=5)
