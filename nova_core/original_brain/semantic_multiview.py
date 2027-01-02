@@ -46,10 +46,39 @@ def _script(char: str) -> str:
     return "other"
 
 
+def _tokenize(text: str) -> list[str]:
+    """Tokenize Unicode letters/numbers while keeping combining marks attached.
+
+    Python's standard-library word class omits many Unicode combining marks,
+    including Devanagari vowel signs. Keeping marks with their base character
+    prevents Hindi words from being split into fragments.
+    """
+    tokens: list[str] = []
+    current: list[str] = []
+    chars = list(text)
+    for index, char in enumerate(chars):
+        category = unicodedata.category(char)
+        if category[0] in {"L", "N"}:
+            current.append(char)
+        elif category[0] == "M" and current:
+            current.append(char)
+        elif char in {"'", "’"} and current and index + 1 < len(chars) and unicodedata.category(chars[index + 1])[0] in {"L", "N"}:
+            current.append(char)
+        else:
+            if current:
+                tokens.append("".join(current))
+                current = []
+            if not char.isspace() and category[0] in {"P", "S"}:
+                tokens.append(char)
+    if current:
+        tokens.append("".join(current))
+    return tokens
+
+
 def extract_multiview_features(text: str) -> dict[str, tuple[str, ...]]:
     """Extract lexical, character and structural features without external models."""
     normalized = _normalise(text)
-    tokens = _WORD.findall(normalized)
+    tokens = _tokenize(normalized)
     lexical: list[str] = []
     for token in tokens:
         if re.search(r"[^\W_]", token, re.UNICODE):
@@ -91,7 +120,7 @@ def extract_multiview_features(text: str) -> dict[str, tuple[str, ...]]:
     else:
         structural.append("code_switch:single")
     for index, token in enumerate(tokens):
-        if token in _NEGATIONS or any(marker in normalized for marker in ("नहीं", "नही", "मत", "बिना")):
+        if token in _NEGATIONS:
             structural.append("negation_present")
             structural.append(f"negation_position:{min(index, 5)}")
         if token in _CONTRAST:
