@@ -13,6 +13,8 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Protocol
 
+from .challenge_integrity import audit_heldout_isolation
+
 
 class Generator(Protocol):
     def generate(self, prompt: str, **kwargs: Any) -> dict: ...
@@ -67,11 +69,18 @@ def load_challenge_set(path: str | Path) -> tuple[list[dict], str]:
 
 
 def run_heldout_challenge(*, engine: Generator, dataset_path: str | Path,
-                          report_path: str | Path, max_new_tokens: int = 96) -> dict:
+                          report_path: str | Path, max_new_tokens: int = 96,
+                          comparison_dataset_paths: list[str | Path] | None = None) -> dict:
     """Generate answers and score only against the held-out expected outputs."""
     if not isinstance(max_new_tokens, int) or isinstance(max_new_tokens, bool) or not 1 <= max_new_tokens <= 512:
         raise ValueError("max_new_tokens must be between 1 and 512")
     rows, dataset_sha256 = load_challenge_set(dataset_path)
+    isolation_audit = (
+        audit_heldout_isolation(challenge_path=dataset_path, comparison_dataset_paths=comparison_dataset_paths)
+        if comparison_dataset_paths is not None else None
+    )
+    if isolation_audit is not None and not isolation_audit["passed"]:
+        raise ValueError("held-out challenge dataset overlaps with a comparison dataset")
     results = []
     for row in rows:
         generated = engine.generate(row["prompt"], max_new_tokens=max_new_tokens,
@@ -103,6 +112,8 @@ def run_heldout_challenge(*, engine: Generator, dataset_path: str | Path,
     passed_count = sum(item["passed"] for item in results)
     report = {
         "dataset_sha256": dataset_sha256,
+        "isolation_audit": isolation_audit,
+        "isolation_audit_performed": isolation_audit is not None,
         "task_count": len(results),
         "passed_tasks": passed_count,
         "failed_tasks": len(results) - passed_count,
