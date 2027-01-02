@@ -110,7 +110,7 @@ python -m nova_core.original_brain.approved_training_runner \
 ```
 
 The training dataset must pass the existing provenance/licence/split validator
-and include separate train and eval records. The owner approval is a deliberate
+and include three disjoint splits: `train` for gradient updates, `validation` for early stopping/model selection, and `eval` for final held-out measurement only. Source URLs, normalized text, and user prompts must not cross splits. The final `eval` split is never used to select the best epoch. The owner approval is a deliberate
 local manifest step; teacher output is never auto-approved. Candidate evaluation
 and promotion remain separate gates. This runner is not connected to the
 24/7 daemon and does not make the system autonomous by itself.
