@@ -10,7 +10,7 @@ on:
       - "nova_core/original_brain/supervised_v2.py"
       - "nova_core/original_brain/model_v2.py"
       - "nova_core/original_brain/generation_v2.py"
-      - "nova_core/original_brain/corpus.py"
+      - "nova_core/original_brain/corpus.py"\n      - "nova_core/original_brain/audit_conversation_corpus.py"
       - "nova_core/original_brain/pretraining_v2.py"
   workflow_dispatch:
 
@@ -32,7 +32,7 @@ jobs:
           cache: pip
       - name: Install CPU PyTorch
         run: python -m pip install --index-url https://download.pytorch.org/whl/cpu -r nova_core/original_brain/requirements-neural.txt
-      - name: Validate, create deterministic validation split, train and evaluate
+      - name: Audit bilingual corpus coverage (diagnostic only)\n        run: python nova_core/original_brain/audit_conversation_corpus.py\n      - name: Validate, create deterministic validation split, train and evaluate
         run: |
           python - <<'PY'
           import json
@@ -165,5 +165,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nova-private-conversation-candidate
-          path: candidate/
+          path: candidate/\n            candidate/corpus-audit.json
           retention-days: 30
