@@ -1250,3 +1250,41 @@ pretraining, preference optimisation, production tool-use training, independent
 human evaluation or replacement run has been performed by these code changes.
 A green CI run verifies software behaviour only. Production Gemini and the
 existing NOVA application remain untouched.
+
+
+## V2.1 — real training operations
+
+V2.1 adds reusable operations around the existing V2 pretraining and
+supervised fine-tuning engines without duplicating those trainers:
+
+- `training_infrastructure.py` reports available CPU/CUDA hardware, validates
+  a requested device and precision, estimates parameter and fp32 weight
+  storage, and calculates effective batch size. The memory figure is weights
+  only, not a promise that a full training run will fit.
+- The same module verifies V2 checkpoint architecture, tokenizer metadata,
+  tensor presence and finite weights, and reports a SHA-256 fingerprint.
+- `TrainingRunLedger` records running/completed/failed offline experiments,
+  exact dataset and checkpoint hashes, configuration and metrics in SQLite.
+  It stores metadata only and never promotes or deploys a checkpoint.
+- `preference_training_v2.py` implements Direct Preference Optimisation
+  (DPO) using an immutable frozen reference model, approved train/evaluation
+  preference pairs, response-only log probabilities, finite-gradient checks,
+  held-out preference accuracy and atomic candidate checkpoint writing.
+  It refuses to overwrite a candidate and does not register, promote or deploy.
+- `training_ops.py` provides command-line hardware planning, checkpoint
+  inspection and DPO candidate training.
+
+Examples:
+
+```bash
+python -m nova_core.original_brain.training_ops plan --device auto
+python -m nova_core.original_brain.training_ops inspect-checkpoint --checkpoint path/to/model.pt
+python -m nova_core.original_brain.training_ops dpo --data approved-preferences.jsonl --initial-checkpoint base.pt --candidate-checkpoint dpo-candidate.pt --device cuda
+python -m unittest nova_core.original_brain.test_training_infrastructure -v
+```
+
+V2.1 is a software-infrastructure milestone. It does not mean that a large
+Hindi/English corpus has been acquired, that a capable model has been trained,
+or that Gemini has been replaced. GPU availability is detected, not provisioned;
+large-scale training still requires an external compute environment and
+sufficient licensed data. All candidate work remains isolated from production.
