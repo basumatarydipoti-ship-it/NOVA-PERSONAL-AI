@@ -66,7 +66,7 @@ def evaluate_generators(baseline: Any, candidate: Any, *, tasks=TASKS,
         raise ValueError("max_new_tokens must be a positive integer")
     results = []
     for task in tasks:
-        prompt = f"<user>\\n{task['prompt']}\\n<assistant>\\n"
+        prompt = f"<user>\n{task['prompt']}\n<assistant>\n"
         row = {"id": task["id"], "language": task["language"], "prompt": task["prompt"],
                "expected": task["expected"]}
         for label, generator in (("baseline", baseline), ("candidate", candidate)):
@@ -112,7 +112,7 @@ def evaluate_checkpoints(baseline_path: str | Path, candidate_path: str | Path,
     report = evaluate_generators(baseline, candidate, max_new_tokens=max_new_tokens)
     destination = Path(output_path)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    destination.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return report
 
 
