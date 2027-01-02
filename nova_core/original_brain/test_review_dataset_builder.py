@@ -35,7 +35,7 @@ class ReviewDatasetBuilderTests(unittest.TestCase):
             rows = [self._row("attempt-1", "train"),
                     self._row("attempt-2", "validation"),
                     self._row("attempt-3", "eval")]
-            reviews.write_text("".join(json.dumps(row) + "\\n" for row in rows), encoding="utf-8")
+            reviews.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
             dataset, manifest = root / "data.jsonl", root / "manifest.json"
             result = build_reviewed_dataset(
                 reviews_path=reviews, output_path=dataset, manifest_path=manifest,
@@ -65,7 +65,7 @@ class ReviewDatasetBuilderTests(unittest.TestCase):
             root = Path(tmp)
             reviews = root / "reviews.jsonl"
             rows = [self._row("attempt-1", "train"), self._row("attempt-2", "eval")]
-            reviews.write_text("".join(json.dumps(row) + "\\n" for row in rows), encoding="utf-8")
+            reviews.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "train, validation and eval"):
                 build_reviewed_dataset(
                     reviews_path=reviews, output_path=root / "data.jsonl",
