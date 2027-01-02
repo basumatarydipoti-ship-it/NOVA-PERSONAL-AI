@@ -1365,3 +1365,80 @@ V2.3 provides artifact provenance and tamper detection. It does not certify
 model quality, prove that metrics are truthful, promote a checkpoint, or
 deploy/switch production. Training evidence must be supplied from the actual
 run, and all candidate work remains isolated from production.
+
+## V2.4–V3.0 integrated capability roadmap and audit
+
+The following milestones deliberately reuse capabilities already present in the
+package. A milestone is not considered complete merely because a version label
+exists; its tests must pass, and model-quality claims require real training and
+held-out evidence.
+
+### V2.4 — incremental inference
+
+`cached_inference_v2.py` adds request-local per-layer key/value caching for
+`NovaLanguageModelV2`. It supports prompt prefill, single-token decoding and
+multi-token continuation with an explicit causal mask. Cache shape, batch,
+layer-count and context limits are validated. The cache is ephemeral and is
+not written into checkpoints. `V2CachedGenerator` currently provides bounded
+greedy decoding. Cached logits are tested against the uncached full forward
+path. This is an inference implementation, not a speed claim; benchmark on
+target hardware before claiming a measured latency improvement.
+
+### V2.5 — conversation intelligence foundation
+
+The existing `supervised_v2.py` conversation stage builds assistant-turn
+training examples from approved multi-turn records, masks prompt/context tokens
+from the loss, and evaluates on held-out assistant responses. The persistent
+conversation store and candidate runtime preserve bounded multi-turn history.
+These components provide the training and runtime foundations; conversational
+quality still depends on the real approved corpus and training run.
+
+### V2.6 — tool intelligence foundation
+
+The existing `agent.py` provides an explicitly allowlisted, bounded,
+replanning tool loop with per-step confirmation gates and visible failure
+observations. `tool_traces.py` validates approved demonstrations against the
+tool allowlist and credential-key checks. V2.1 preference training supplies
+DPO support. Training on tool traces does not itself grant runtime permissions;
+execution remains restricted to explicitly registered handlers.
+
+### V2.7 — memory intelligence foundation
+
+The existing memory and semantic-memory modules provide persistent reviewed
+memory, lexical and optional learned semantic retrieval, association links,
+hybrid ranking and retrieval diagnostics. `IntegratedBrain` composes these
+stores with response generation. Memory retrieval is not the same as a model
+having learned a personal fact into its weights; persistent memory remains a
+separate, inspectable store.
+
+### V2.8 — reliability and adversarial evaluation
+
+The existing capability-validation, candidate-validation, adversarial and
+release-evidence modules cover synthetic capability probes, held-out benchmark
+gates, canary leakage probes, false protected-action claims and evidence
+completeness. These tests are not a complete security audit or proof of
+hallucination-free behaviour. Realistic independent test sets and human review
+remain necessary.
+
+### V2.9 — independent candidate integration
+
+The existing `candidate_runtime.py`, `candidate_api` and conversation store
+compose a checkpoint-backed generator with the integrated cognitive runtime
+and durable conversations. The candidate remains isolated; integration does
+not automatically promote or deploy it.
+
+### V3.0 — original-brain release candidate
+
+The existing `release_v2.py` and release-readiness evidence gates define the
+owner-review boundary. V3.0 requires a real trained checkpoint, exact dataset
+and tokenizer lineage, held-out capability results, latency/resource evidence,
+human evaluation, security review and rollback evidence. A green software CI
+run alone does not satisfy these requirements. The gate cannot switch the
+production Gemini-backed assistant. Only Master can approve a later replacement
+after reviewing actual results.
+
+**V2.4 implementation status:** KV-cached inference and correctness tests are
+added to the isolated branch; CI must pass before this milestone is marked
+green. **V2.5–V3.0:** the listed software foundations already exist and are
+covered by the existing suite, but the final V3.0 trained-model qualification
+remains pending real-world training and evidence.
