@@ -1321,3 +1321,47 @@ python -m unittest nova_core.original_brain.test_dataset_engineering -v
 V2.2 is dataset-engineering software. A real reviewed corpus still needs to be
 assembled and licensed, and its quality and language balance must be inspected
 before any large-scale training run.
+
+## V2.3 — verified checkpoint lineage
+
+V2.3 connects the existing training-run and dataset evidence to the actual
+model artifact without duplicating either subsystem. `checkpoint_lineage.py`
+creates a deterministic sidecar manifest containing:
+
+- Exact SHA-256 hashes for the checkpoint and training dataset.
+- A canonical tokenizer-metadata fingerprint and the model architecture/config.
+- The training stage, training configuration and held-out metrics supplied by
+  the completed run.
+- The exact parent checkpoint hash for supervised or preference fine-tuning.
+
+The verifier checks artifact bytes, architecture, model config, tokenizer
+fingerprint and parent lineage. Sidecars are written atomically and are not
+overwritten unless explicitly requested. Invalid JSON values, unsupported
+architectures, missing weights and non-finite tensors are rejected.
+
+Example:
+
+```python
+from nova_core.original_brain.checkpoint_lineage import (
+    build_checkpoint_manifest, write_checkpoint_manifest,
+    verify_checkpoint_manifest,
+)
+
+manifest = build_checkpoint_manifest(
+    "candidate.pt", "prepared-corpus.jsonl",
+    stage="conversation",
+    training_config={"epochs": 2, "seed": 11},
+    metrics={"heldout_loss": 1.25},
+    parent_checkpoint_path="base.pt",
+)
+write_checkpoint_manifest("candidate.manifest.json", manifest)
+report = verify_checkpoint_manifest(
+    "candidate.manifest.json", "candidate.pt", "prepared-corpus.jsonl",
+    parent_checkpoint_path="base.pt",
+)
+```
+
+V2.3 provides artifact provenance and tamper detection. It does not certify
+model quality, prove that metrics are truthful, promote a checkpoint, or
+deploy/switch production. Training evidence must be supplied from the actual
+run, and all candidate work remains isolated from production.
