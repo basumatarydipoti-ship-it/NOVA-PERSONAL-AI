@@ -21,15 +21,15 @@ class TeacherStudentCycleTests(unittest.TestCase):
     def test_teacher_student_cycle_keeps_data_pending(self):
         # The test uses a tiny valid checkpoint built from the project's own model.
         import torch
-        from nova_core.original_brain.model import ModelConfig, NovaLanguageModel
+        from nova_core.original_brain.model_v2 import NovaV2Config, NovaLanguageModelV2
         from nova_core.original_brain.tokenizer import ByteTokenizer, tokenizer_to_dict
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             tokenizer = ByteTokenizer()
-            config = ModelConfig(vocab_size=tokenizer.vocab_size, max_sequence_length=128,
+            config = NovaV2Config(vocab_size=tokenizer.vocab_size, max_sequence_length=128,
                                  width=32, layers=1, heads=2)
-            model = NovaLanguageModel(config)
+            model = NovaLanguageModelV2(config)
             checkpoint = root / "student.pt"
             payload = model.checkpoint_payload()
             payload["tokenizer"] = tokenizer_to_dict(tokenizer)
