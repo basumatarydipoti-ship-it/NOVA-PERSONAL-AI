@@ -9,8 +9,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import math
+import os
+import tempfile
 import re
 import unicodedata
+from pathlib import Path
 from typing import Iterable, Sequence
 
 import torch
@@ -184,6 +187,57 @@ class MultiViewSemanticEncoder:
     def similarity(self, left: str, right: str) -> float:
         return float(torch.dot(self.encode(left), self.encode(right)).clamp(-1, 1))
 
+    def encode_many(self, texts: Sequence[str]) -> torch.Tensor:
+        """Encode a sequence in one model call while preserving input order."""
+        if isinstance(texts, (str, bytes)) or not isinstance(texts, Sequence) or not texts:
+            raise ValueError("texts must be a non-empty sequence")
+        views = [multiview_vector(text, self.config.view_dim) for text in texts]
+        batched = tuple(torch.stack([row[index] for row in views]) for index in range(3))
+        self.model.eval()
+        with torch.no_grad():
+            return self.model(batched)
+
+    def rank(self, query: str, candidates: Sequence[str], *, limit: int = 5) -> list[tuple[int, float]]:
+        """Rank candidate strings by cosine similarity with stable index tie-breaking."""
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+            raise ValueError("limit must be a positive integer")
+        if isinstance(candidates, (str, bytes)) or not isinstance(candidates, Sequence):
+            raise TypeError("candidates must be a sequence")
+        if not candidates:
+            return []
+        query_vector = self.encode(query)
+        matrix = self.encode_many(candidates)
+        scores = torch.mv(matrix, query_vector).clamp(-1, 1).tolist()
+        return sorted(enumerate(float(score) for score in scores),
+                      key=lambda item: (-item[1], item[0]))[:limit]
+
+    def evaluate_triplets(self, triplets: Sequence[tuple[str, str, str]], *, margin: float = 0.0) -> dict[str, float | int]:
+        """Evaluate whether each anchor is closer to its positive than its negative."""
+        if not self.is_trained:
+            raise RuntimeError("encoder must be trained before evaluation")
+        if isinstance(triplets, (str, bytes)) or not isinstance(triplets, Sequence) or not triplets:
+            raise ValueError("triplets must be a non-empty sequence")
+        if not isinstance(margin, (int, float)) or isinstance(margin, bool) or not math.isfinite(margin) or not 0 <= margin <= 2:
+            raise ValueError("margin must be finite and between zero and two")
+        if any(not isinstance(row, (tuple, list)) or len(row) != 3 or
+               any(not isinstance(value, str) or not value.strip() for value in row) for row in triplets):
+            raise ValueError("each triplet must contain three non-empty strings")
+        anchors = self.encode_many([row[0] for row in triplets])
+        positives = self.encode_many([row[1] for row in triplets])
+        negatives = self.encode_many([row[2] for row in triplets])
+        positive_scores = (anchors * positives).sum(dim=-1)
+        negative_scores = (anchors * negatives).sum(dim=-1)
+        differences = positive_scores - negative_scores
+        correct = int((differences > 0).sum())
+        ties = int((differences == 0).sum())
+        violations = int((differences < margin).sum())
+        count = len(triplets)
+        return {"count": count, "accuracy": correct / count, "ties": ties,
+                "mean_positive_similarity": float(positive_scores.mean()),
+                "mean_negative_similarity": float(negative_scores.mean()),
+                "mean_margin": float(differences.mean()),
+                "margin_violation_rate": violations / count}
+
     def view_weights(self) -> dict[str, float]:
         weights = torch.softmax(self.model.view_logits.detach(), dim=0).tolist()
         return dict(zip(("lexical", "character", "structural"), (float(value) for value in weights)))
@@ -315,6 +369,56 @@ class MultiViewSemanticEncoder:
                 "accuracy": (tp + tn) / len(pairs), "precision": precision, "recall": recall, "f1": f1,
                 "mean_positive_similarity": sum(positive_scores) / len(positive_scores) if positive_scores else 0.0,
                 "mean_negative_similarity": sum(negative_scores) / len(negative_scores) if negative_scores else 0.0}
+
+    def save(self, path: str | Path) -> None:
+        """Atomically save a checksum-verified research checkpoint."""
+        destination = Path(path)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        state = {key: value.detach().cpu().clone() for key, value in self.model.state_dict().items()}
+        payload = {"format_version": self.FORMAT_VERSION, "config": {
+            name: getattr(self.config, name) for name in self.config.__dataclass_fields__
+        }, "state_dict": state, "is_trained": self.is_trained,
+            "last_training_report": self.last_training_report,
+            "fingerprint": self.fingerprint()}
+        fd, temporary = tempfile.mkstemp(prefix=destination.name + ".", suffix=".tmp",
+                                         dir=str(destination.parent))
+        os.close(fd)
+        try:
+            torch.save(payload, temporary)
+            with open(temporary, "rb") as handle:
+                os.fsync(handle.fileno())
+            verified = torch.load(temporary, map_location="cpu", weights_only=True)
+            if verified.get("fingerprint") != payload["fingerprint"]:
+                raise ValueError("multi-view checkpoint verification failed")
+            os.replace(temporary, destination)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+
+    @classmethod
+    def load(cls, path: str | Path) -> "MultiViewSemanticEncoder":
+        payload = torch.load(Path(path), map_location="cpu", weights_only=True)
+        if not isinstance(payload, dict) or payload.get("format_version") != cls.FORMAT_VERSION:
+            raise ValueError("unsupported multi-view checkpoint format")
+        if not isinstance(payload.get("config"), dict) or not isinstance(payload.get("state_dict"), dict):
+            raise ValueError("invalid multi-view checkpoint payload")
+        config = MultiViewConfig(**payload["config"])
+        encoder = cls(config)
+        try:
+            encoder.model.load_state_dict(payload["state_dict"], strict=True)
+        except (RuntimeError, TypeError) as exc:
+            raise ValueError("invalid multi-view checkpoint weights") from exc
+        if not isinstance(payload.get("is_trained"), bool):
+            raise ValueError("invalid multi-view trained flag")
+        report = payload.get("last_training_report")
+        if report is not None and not isinstance(report, dict):
+            raise ValueError("invalid multi-view training report")
+        encoder.is_trained = payload["is_trained"]
+        encoder.last_training_report = report
+        if payload.get("fingerprint") != encoder.fingerprint():
+            raise ValueError("multi-view checkpoint checksum mismatch")
+        encoder.model.eval()
+        return encoder
 
     def fingerprint(self) -> str:
         digest = hashlib.sha256()
