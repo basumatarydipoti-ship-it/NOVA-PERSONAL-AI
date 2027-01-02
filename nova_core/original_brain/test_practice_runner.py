@@ -73,3 +73,79 @@ def test_runner_rejects_invalid_limit(tmp_path):
         assert "limit" in str(exc)
     else:
         raise AssertionError("invalid limit was accepted")
+
+def test_runner_can_store_opt_in_semantic_review_without_approving_training(tmp_path):
+    db = tmp_path / "study.sqlite3"
+    loop = ContinuousLearningLoop(db)
+    source = tmp_path / "approved.jsonl"
+    row = {
+        "material_id": "solar-review-1", "title": "Solar conversion",
+        "text": "A photovoltaic cell converts sunlight directly into electrical energy through the photovoltaic effect. Shading and temperature can reduce system output.",
+        "source_url": "https://example.org/solar-review", "license": "CC-BY-4.0",
+        "language": "en", "approved_for_study": True,
+    }
+    source.write_text(json.dumps(row), encoding="utf-8")
+    loop.ingest_approved_jsonl(source)
+    loop.build_practice()
+    checkpoint = tmp_path / "candidate.pt"
+    checkpoint.write_bytes(b"review-checkpoint")
+
+    def fake_evaluator(**kwargs):
+        assert "photovoltaic" in kwargs["source_text"]
+        assert kwargs["answer"]
+        return {
+            "score": 72, "correctness": "partly_correct",
+            "feedback": "Main idea is present; limitation needs explanation.",
+            "key_missing": ["system losses"],
+            "unsupported_claims": [],
+            "evidence": ["The source states temperature and shading reduce output."],
+            "review_status": "pending_owner_review",
+            "approved_for_training": False,
+            "grading_method": "test_fake_semantic_teacher",
+        }
+
+    result = run_practice_attempts(
+        database=db, checkpoint=checkpoint, output_path=tmp_path / "review.json",
+        engine_factory=FakeEngine, evaluator=fake_evaluator,
+    )
+    record = result["records"][0]
+    assert result["semantic_grading_performed"] is True
+    assert result["semantic_reviews_pending_owner"] == 1
+    assert record["semantic_evaluation"]["score"] == 72
+    assert record["review_status"] == "pending_owner_review"
+    assert record["approved_for_training"] is False
+    with loop._connect() as conn:
+        stored = conn.execute(
+            "SELECT status,reviewer_score,evaluation_json FROM generated_practice_review"
+        ).fetchone()
+    assert stored["status"] == "pending_owner_review"
+    assert stored["reviewer_score"] == 72
+    assert json.loads(stored["evaluation_json"])["correctness"] == "partly_correct"
+    assert loop.stats()["attempts"] == 0
+
+def test_runner_rejects_invalid_semantic_review_schema(tmp_path):
+    db = tmp_path / "study.sqlite3"
+    loop = ContinuousLearningLoop(db)
+    source = tmp_path / "approved.jsonl"
+    row = {
+        "material_id": "solar-review-2", "title": "Solar basics",
+        "text": "Solar photovoltaic modules convert sunlight into electrical energy. Temperature affects their output and efficiency.",
+        "source_url": "https://example.org/solar-review2", "license": "CC-BY-4.0",
+        "language": "en", "approved_for_study": True,
+    }
+    source.write_text(json.dumps(row), encoding="utf-8")
+    loop.ingest_approved_jsonl(source)
+    loop.build_practice()
+    checkpoint = tmp_path / "candidate.pt"
+    checkpoint.write_bytes(b"review-checkpoint2")
+    def bad_evaluator(**kwargs):
+        return {"score": 100, "approved_for_training": True}
+    try:
+        run_practice_attempts(
+            database=db, checkpoint=checkpoint, output_path=tmp_path / "bad.json",
+            engine_factory=FakeEngine, evaluator=bad_evaluator,
+        )
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("invalid/auto-approved semantic evaluation was accepted")
