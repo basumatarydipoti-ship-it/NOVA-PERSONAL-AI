@@ -1,0 +1,80 @@
+name: NOVA isolated solar virtual-world Q-learning
+
+on:
+  workflow_dispatch:
+    inputs:
+      episodes:
+        description: Training episodes
+        required: true
+        default: "12000"
+        type: string
+  push:
+    branches:
+      - nova-original-brain
+    paths:
+      - "nova_core/original_brain/virtual_world_environment.py"
+      - "nova_core/original_brain/virtual_world_q_learning.py"
+      - "nova_core/original_brain/test_virtual_world_q_learning.py"
+      - "nova_core/original_brain/virtual_world_agent.py"
+      - "nova_core/original_brain/test_virtual_world_agent.py"
+      - ".github/workflows/nova-solar-q-learning.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  train-and-evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out isolated original brain
+        uses: actions/checkout@v4
+        with:
+          ref: nova-original-brain
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install CPU-only PyTorch for package imports
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu -r nova_core/original_brain/requirements-neural.txt
+      - name: Verify simulator and learner
+        run: |
+          python -m py_compile nova_core/original_brain/virtual_world_environment.py nova_core/original_brain/virtual_world_q_learning.py nova_core/original_brain/virtual_world_agent.py
+          python -m unittest nova_core.original_brain.test_virtual_world_environment nova_core.original_brain.test_virtual_world_q_learning nova_core.original_brain.test_virtual_world_agent -v
+      - name: Train policy and compare on unseen seeds
+        env:
+          EPISODES: ${{ github.event.inputs.episodes || '12000' }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from nova_core.original_brain.virtual_world_q_learning import evaluate_difficulty_sweep, train_and_compare
+          episodes = int(os.environ["EPISODES"])
+          if not 1 <= episodes <= 200000:
+              raise SystemExit("episodes must be between 1 and 200000")
+          Path("candidate").mkdir(exist_ok=True)
+          result = train_and_compare(
+              episodes=episodes,
+              train_seed=20270102,
+              eval_seed=20279999,
+              eval_episodes=1000,
+              difficulty=2,
+              output="candidate/solar-q-learning-report.json",
+          )
+          from nova_core.original_brain.virtual_world_q_learning import TabularSolarQLearner
+          import json as _json
+          policy = TabularSolarQLearner.from_dict(_json.loads(Path("candidate/solar_q_table.json").read_text()))
+          sweep = evaluate_difficulty_sweep(policy, seeds=list(range(20278800, 20279800)))
+          Path("candidate/solar-difficulty-sweep.json").write_text(_json.dumps(sweep, indent=2) + "\\n", encoding="utf-8")
+          print(json.dumps(result, indent=2))
+          print("DIFFICULTY_SWEEP")
+          print(json.dumps(sweep, indent=2))
+          PY
+      - name: Upload isolated policy and evaluation evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-solar-q-learning-candidate
+          path: |
+            candidate/solar-q-learning-report.json
+            candidate/solar_q_table.json\n            candidate/solar-difficulty-sweep.json
+          retention-days: 30
