@@ -81,7 +81,7 @@ def ordered_curriculum_records(
     for row in _read_records(path):
         if row.get("approved_for_training") is not True or row.get("split", "train") != split:
             continue
-        stage = row.get("stage")
+        stage = row.get("stage") or row.get("training_stage")
         if stage in STAGE_ORDER:
             staged[stage].append(row)
     for stage, _ in CURRICULUM_STAGES:
