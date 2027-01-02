@@ -33,6 +33,21 @@ class WikimediaCorpusTests(unittest.TestCase):
             self.assertEqual(items[0].license_name, "CC-BY-SA-4.0")
             self.assertIn("oldid=12345", items[0].source_url)
 
+
+    def test_attribution_licence_title_variant_is_recognized(self):
+        from .wikimedia_corpus import _license_details
+
+        payload = {
+            "license": {
+                "title": "Creative Commons Attribution-ShareAlike 4.0 International",
+                "url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            }
+        }
+        self.assertEqual(
+            _license_details(payload),
+            ("CC-BY-SA-4.0", "https://creativecommons.org/licenses/by-sa/4.0/"),
+        )
+
     def test_unknown_licence_is_skipped(self):
         page_text = "This is a reviewed-looking encyclopaedia extract. " * 20
         responses = [
