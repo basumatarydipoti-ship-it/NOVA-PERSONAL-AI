@@ -123,12 +123,12 @@ def write_semantic_triplets(rows: Iterable[SemanticTriplet], path: str | Path) -
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=target.name + ".", suffix=".tmp", dir=target.parent)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\\n") as handle:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             for row in items:
                 handle.write(json.dumps({
                     "anchor": row.anchor, "positive": row.positive, "negative": row.negative,
                     "approved": row.approved, "source": row.source,
-                }, ensure_ascii=False, sort_keys=True) + "\\n")
+                }, ensure_ascii=False, sort_keys=True) + "\n")
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary, target)
