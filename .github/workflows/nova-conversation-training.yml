@@ -10,7 +10,7 @@ on:
       - "nova_core/original_brain/supervised_v2.py"
       - "nova_core/original_brain/model_v2.py"
       - "nova_core/original_brain/generation_v2.py"
-      - "nova_core/original_brain/corpus.py"\n      - "nova_core/original_brain/audit_conversation_corpus.py"
+      - "nova_core/original_brain/corpus.py"
       - "nova_core/original_brain/pretraining_v2.py"
   workflow_dispatch:
 
@@ -165,5 +165,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nova-private-conversation-candidate
-          path: candidate/\n            candidate/corpus-audit.json
           retention-days: 30
