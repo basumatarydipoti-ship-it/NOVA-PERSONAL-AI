@@ -109,5 +109,7 @@ jobs:
             candidate/solar_q_table.json
             candidate/solar-difficulty-sweep.json
             candidate/solar-multiday-report.json
+            candidate/solar-multiday-difficulty-sweep.json
             candidate/solar_multiday_q_table.json
+          if-no-files-found: error
           retention-days: 30
