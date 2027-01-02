@@ -48,8 +48,26 @@ class HeldoutChallengeTests(unittest.TestCase):
         self.assertNotIn("42", engine.prompts[0])
         self.assertFalse(report["semantic_correctness_verified"])
         self.assertFalse(report["checkpoint_changed"])
+        self.assertFalse(report["isolation_audit_performed"])
+        comparison = self.root / "train.jsonl"
+        comparison.write_text(json.dumps({"prompt": "A completely different training prompt."}) + "\\n", encoding="utf-8")
+        audited = run_heldout_challenge(
+            engine=FakeEngine(["42", "The photovoltaic effect converts sunlight into electrical energy."]),
+            dataset_path=self.dataset, report_path=self.root / "audited.json",
+            comparison_dataset_paths=[comparison],
+        )
+        self.assertTrue(audited["isolation_audit"]["passed"])
         saved = json.loads((self.root / "report.json").read_text(encoding="utf-8"))
         self.assertEqual(saved["passed_tasks"], 2)
+
+    def test_overlapping_challenge_dataset_is_rejected(self):
+        comparison = self.root / "train.jsonl"
+        comparison.write_text(json.dumps({"prompt": "What is 6 times 7?"}) + "\\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "overlaps"):
+            run_heldout_challenge(
+                engine=FakeEngine(["42", "ok"]), dataset_path=self.dataset,
+                report_path=self.root / "report.json", comparison_dataset_paths=[comparison],
+            )
 
     def test_wrong_answer_is_scored_as_failure(self):
         engine = FakeEngine(["41", "Solar power is nice."])
