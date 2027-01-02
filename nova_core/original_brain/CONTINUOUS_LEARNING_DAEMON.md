@@ -324,11 +324,11 @@ python -m nova_core.original_brain.reviewed_candidate_release \\
   --training-report /var/lib/nova/reports/training.json \\
   --tracker-db /var/lib/nova/experiments.sqlite \\
   --report /var/lib/nova/reports/five-domain-release.json \\
+  --language-dataset /var/lib/nova/benchmarks/language.jsonl --language-stage instruction \\
   --conversation-dataset /var/lib/nova/benchmarks/conversation.jsonl --conversation-stage conversation \\
+  --knowledge-dataset /var/lib/nova/benchmarks/knowledge.jsonl --knowledge-stage instruction \\
   --instructions-dataset /var/lib/nova/benchmarks/instructions.jsonl --instructions-stage instruction \\
-  --mathematics-dataset /var/lib/nova/benchmarks/mathematics.jsonl --mathematics-stage instruction \\
   --reasoning-dataset /var/lib/nova/benchmarks/reasoning.jsonl --reasoning-stage instruction \\
-  --practical-dataset /var/lib/nova/benchmarks/practical.jsonl --practical-stage instruction \\
   --owner-approved
 ```
 
