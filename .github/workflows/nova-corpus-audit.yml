@@ -1,0 +1,36 @@
+name: NOVA bilingual corpus coverage audit
+
+on:
+  push:
+    branches:
+      - nova-original-brain
+    paths:
+      - "nova_core/original_brain/seed_conversations.jsonl"
+      - "nova_core/original_brain/audit_conversation_corpus.py"
+      - "nova_core/original_brain/CURRICULUM_EXPANSION_SPEC.md"
+      - ".github/workflows/nova-corpus-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Audit corpus coverage without training or changing data
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out isolated brain branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run diagnostic corpus audit
+        run: python nova_core/original_brain/audit_conversation_corpus.py
+      - name: Upload diagnostic report
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-corpus-coverage-audit
+          path: candidate/corpus-audit.json
+          retention-days: 30
