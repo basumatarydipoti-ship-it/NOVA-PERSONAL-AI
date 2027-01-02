@@ -11,6 +11,7 @@ from .curriculum import CURRICULUM_STAGES
 from .evaluation import evaluate_checkpoint
 from .model import ModelConfig
 from .model_registry import ModelRegistry
+from .replay import build_rehearsal_batch
 from .tokenizer import ByteTokenizer, BPETokenizer
 from .training import TrainingConfig, train_model
 
@@ -25,6 +26,8 @@ def run_curriculum_pipeline(
     tokenizer: ByteTokenizer | BPETokenizer | None = None,
     label: str = "curriculum-candidate",
     max_regression: float = 0.05,
+    replay_ratio: float = 0.25,
+    replay_seed: int = 17,
 ) -> dict:
     """Train stage-by-stage; revert a stage if earlier-stage held-out loss regresses too far."""
     if max_regression < 0:
@@ -69,9 +72,16 @@ def run_curriculum_pipeline(
                 stages.append({"stage": stage_name, "description": description, "skipped": True})
                 continue
 
+            rehearsal = build_rehearsal_batch(
+                train_rows,
+                current_stage=stage_name,
+                stage_order=tuple(name for name, _ in CURRICULUM_STAGES),
+                replay_ratio=replay_ratio,
+                seed=replay_seed,
+            )
             stage_file = temporary_path / f"{stage_name}-train.jsonl"
             with stage_file.open("w", encoding="utf-8") as stream:
-                for row in stage_rows + eval_rows:
+                for row in rehearsal["records"] + eval_rows:
                     stream.write(json.dumps(row, ensure_ascii=False) + "\n")
 
             previous_checkpoint = temporary_path / "previous.pt"
@@ -119,6 +129,13 @@ def run_curriculum_pipeline(
                     "stage": stage_name,
                     "description": description,
                     "train_records": len(stage_rows),
+                    "rehearsal": {
+                        "current_records": rehearsal["current_records"],
+                        "replay_records": rehearsal["replay_records"],
+                        "replay_by_stage": rehearsal["replay_by_stage"],
+                        "replay_ratio": rehearsal["replay_ratio"],
+                        "seed": rehearsal["seed"],
+                    },
                     "training": training,
                     "retention_evaluation": retention,
                     "accepted": False,
@@ -132,6 +149,13 @@ def run_curriculum_pipeline(
                 "stage": stage_name,
                 "description": description,
                 "train_records": len(stage_rows),
+                "rehearsal": {
+                    "current_records": rehearsal["current_records"],
+                    "replay_records": rehearsal["replay_records"],
+                    "replay_by_stage": rehearsal["replay_by_stage"],
+                    "replay_ratio": rehearsal["replay_ratio"],
+                    "seed": rehearsal["seed"],
+                },
                 "training": training,
                 "retention_evaluation": retention,
                 "accepted": True,
@@ -151,7 +175,9 @@ def run_curriculum_pipeline(
         "registered_model": registered,
         "promoted": False,
         "max_regression": max_regression,
-        "note": "Each accepted stage continues the prior checkpoint. Every learned stage is re-evaluated; a stage exceeding the regression threshold is reverted. Evaluation records are never used for gradient updates.",
+        "replay_ratio": replay_ratio,
+        "replay_seed": replay_seed,
+        "note": "Each accepted stage continues the prior checkpoint and rehearses a deterministic, stage-balanced sample of earlier approved training records. Every learned stage is re-evaluated; a stage exceeding the regression threshold is reverted. Evaluation records are never used for gradient updates.",
     }
 
 
