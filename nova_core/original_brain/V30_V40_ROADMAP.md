@@ -10,14 +10,14 @@ that NOVA has been trained or is ready to replace Gemini.
 | --- | --- | --- |
 | V3.0 | 🟢 GREEN | Software milestone acceptance suite passed (run 53230353527). This validates integration tests, not trained-model readiness. |
 | V3.1 | 🟢 GREEN | Architecture/config/tokenizer/data-contract freeze tests passed in CI run 53231118946. The frozen profile is a research reference, not final trained scale. |
-| V3.2 | 🟡 SOFTWARE ACCEPTANCE ADDED; CI PENDING | Existing provenance-aware dataset preparation and manifest audit are now exercised in the connected V3.2–V3.5 integration test. A real owner-reviewed corpus and rights review remain outstanding. |
-| V3.3 | 🟡 SOFTWARE ACCEPTANCE ADDED; CI PENDING | Integration test performs a tiny V2 base-model training run and held-out evaluation from a synthetic fixture. A real approved corpus and meaningful training run remain outstanding. |
-| V3.4 | 🟡 SOFTWARE ACCEPTANCE ADDED; CI PENDING | Integration test warm-starts conversation then instruction fine-tuning and checks held-out response-token evaluation. Real data and human response-quality evaluation remain outstanding. |
-| V3.5 | 🟡 SOFTWARE ACCEPTANCE ADDED; CI PENDING | Integration test trains a semantic encoder, runs a retrieval benchmark, builds/loads an index and checks stale-index rejection. Real approved memory labels and representative recall/conflict benchmarks remain outstanding. |
-| V3.6 | ⚪ NOT COMPLETE | End-to-end reasoning/tool-use integration and task benchmarks remain. |
-| V3.7 | ⚪ NOT COMPLETE | Real adversarial, privacy, security and recovery reviews remain. |
-| V3.8 | ⚪ NOT COMPLETE | Deployment-hardware and realistic-load latency optimization remain. |
-| V3.9 | ⚪ NOT COMPLETE | Real shadow-mode comparisons and rollback rehearsal remain. |
+| V3.2 | 🟢 SOFTWARE ACCEPTANCE + CI GREEN | Existing provenance-aware dataset preparation and manifest audit are now exercised in the connected V3.2–V3.5 integration test. A real owner-reviewed corpus and rights review remain outstanding. |
+| V3.3 | 🟢 SOFTWARE ACCEPTANCE + CI GREEN | Integration test performs a tiny V2 base-model training run and held-out evaluation from a synthetic fixture. A real approved corpus and meaningful training run remain outstanding. |
+| V3.4 | 🟢 SOFTWARE ACCEPTANCE + CI GREEN | Integration test warm-starts conversation then instruction fine-tuning and checks held-out response-token evaluation. Real data and human response-quality evaluation remain outstanding. |
+| V3.5 | 🟢 SOFTWARE ACCEPTANCE + CI GREEN | Integration test trains a semantic encoder, runs a retrieval benchmark, builds/loads an index and checks stale-index rejection. Real approved memory labels and representative recall/conflict benchmarks remain outstanding. |
+| V3.6 | 🟡 SOFTWARE ACCEPTANCE ADDED; CI PENDING | Connected reasoning evidence, tool replanning, and explicit confirmation gate tested; real task benchmarks remain. |
+| V3.7 | 🟡 SOFTWARE ACCEPTANCE ADDED; CI PENDING | Canary-leak and false protected-action-claim probes tested; comprehensive security review remains. |
+| V3.8 | 🟡 SOFTWARE ACCEPTANCE ADDED; CI PENDING | Hardware inspection and read-only training-plan selection tested; target-hardware load and latency benchmarks remain. |
+| V3.9 | 🟡 SOFTWARE ACCEPTANCE ADDED; CI PENDING | Offline hash-only shadow comparison and explicit research-registry rollback tested; real shadow data and operational rollback rehearsal remain. |
 | V4.0 release-gate code | 🟢 GREEN | Evidence-gate implementation and its unit tests are committed; Original Brain CI run 53230662570 completed successfully. |
 | V4.0 independent production candidate | 🔴 NOT READY | Real training, benchmark results, reviews, and explicit owner approval have not been supplied. Gemini remains in production. |
 
@@ -54,6 +54,28 @@ licences, corpus quality, real-language competence, useful model quality, or
 replacement readiness. The CI status for this batch remains pending until the
 new full workflow completes successfully.
 
+## V3.6–V3.9 connected software acceptance
+
+`test_v36_v39_integration.py` exercises the existing reasoning, agent,
+adversarial evaluation, hardware planning and model registry modules, plus the
+new `shadow_mode.py` comparison component:
+
+- V3.6: evidence-ranked reasoning is connected to a bounded agent tool loop;
+  unapproved protected actions wait for explicit confirmation.
+- V3.7: deterministic canary-leak and false-execution-claim probes are checked.
+  These are narrow heuristics, not a full security audit.
+- V3.8: hardware detection and a CPU training plan are evaluated without
+  starting training. Memory estimates explicitly exclude runtime overhead.
+- V3.9: offline baseline/candidate responses are compared using hashes and
+  aggregate metadata only; raw prompts and responses are not persisted.
+  The existing model registry's explicit promotion and rollback are exercised
+  as a local research operation only.
+
+The shadow comparison component never routes production traffic, executes
+tools, changes production data, or switches the live model. Synthetic tests
+prove software behaviour only. They are not real red-team, deployment-hardware,
+latency, shadow-quality or rollback-rehearsal evidence.
+
 ## Milestones and required real-world evidence
 
 | Version | Required work | Completion evidence |
@@ -85,9 +107,10 @@ by the gate because approval must be a separate explicit decision.
 
 ## What CI can and cannot prove
 
-CI run 53230662570 passed the V4 release-gate tests, and CI run 53231118946
-passed the V3.1 architecture-freeze tests. Synthetic fixtures in the V3.2–V3.5
-integration test do not constitute a real reviewed corpus, a meaningful
+CI run 53230662570 passed the V4 release-gate tests; CI run 53231122265
+passed the V3.1 architecture-freeze tests; CI run 53231601783 passed the
+V3.2–V3.5 integration tests. The V3.6–V3.9 integration test is awaiting CI.
+Synthetic fixtures in the V3.2–V3.5 and V3.6–V3.9 integration tests do not constitute a real reviewed corpus, a meaningful
 trained model, real benchmark results, human evaluation, or a security
 review. Those evidence items must be produced by actual work and must not be
 fabricated to turn the release status green.
