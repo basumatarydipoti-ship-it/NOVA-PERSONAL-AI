@@ -76,5 +76,6 @@ jobs:
           name: nova-solar-q-learning-candidate
           path: |
             candidate/solar-q-learning-report.json
-            candidate/solar_q_table.json\n            candidate/solar-difficulty-sweep.json
+            candidate/solar_q_table.json
+            candidate/solar-difficulty-sweep.json
           retention-days: 30
