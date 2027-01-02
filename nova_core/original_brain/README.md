@@ -916,3 +916,14 @@ checkpoint loading. Its probability is a model score, not a calibrated
 real-world probability; calibrate and validate separately before using it for
 retrieval decisions. The reranker remains research-only and is not connected
 to production NOVA.
+
+## V0.3 semantic intelligence milestone
+
+**Status: implementation and CI validation complete on the isolated `nova-original-brain` branch.**
+
+The V0.3 research milestone includes the approved pair/triplet semantic learning paths, semantic dataset validation and leakage controls, trained-encoder retrieval and indexing, hybrid retrieval options, semantic quality and calibration diagnostics, multi-view semantic encoding, pairwise interaction reranking, and grouped semantic benchmark evaluation.
+
+The full original-brain CI suite includes the semantic interaction tests and passed **384 tests** on the V0.3 completion commit. This is a software and test milestone, not a claim that the experimental encoders have human-level semantic understanding or have been trained on a sufficiently large real-world Hindi/English corpus. The semantic models remain research components; no semantic checkpoint is automatically promoted or deployed to production.
+
+V0.3 completion does not change production NOVA. Gemini remains the production brain until a later integrated replacement candidate is independently evaluated and explicitly approved.
+
