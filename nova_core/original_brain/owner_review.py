@@ -102,7 +102,7 @@ def main() -> int:
     parser.add_argument("--task-id")
     parser.add_argument("--checkpoint-sha256")
     parser.add_argument("--corrected-answer")
-    parser.add_argument("--split", choices=("train", "validation", "eval"))
+    parser.add_argument("--split", choices=("train", "validation", "eval"))\n    parser.add_argument("--score", type=int, help="optional owner-assigned answer quality score from 0 to 100")
     parser.add_argument("--output", type=Path, default=Path("data/review/owner-reviewed.jsonl"))
     parser.add_argument("--owner-approved", action="store_true")
     args = parser.parse_args()
