@@ -15,6 +15,7 @@ from typing import Any, Protocol
 
 from .challenge_integrity import audit_heldout_isolation
 from .objective_grading import grade_objective_row
+from .sandbox_execution import run_python_io_cases
 
 
 class Generator(Protocol):
@@ -57,7 +58,7 @@ def load_challenge_set(path: str | Path) -> tuple[list[dict], str]:
         if task_id in seen:
             raise ValueError(f"line {line_no}: duplicate task_id")
         seen.add(task_id)
-        if mode not in {"exact_match", "required_terms", "semantic_rubric", "numeric_tolerance", "multiple_choice", "io_cases"}:
+        if mode not in {"exact_match", "required_terms", "semantic_rubric", "numeric_tolerance", "multiple_choice", "io_cases", "python_execution"}:
             raise ValueError(f"line {line_no}: unsupported grading_mode")
         terms = row.get("required_terms", [])
         if mode == "required_terms" and (
@@ -88,6 +89,18 @@ def load_challenge_set(path: str | Path) -> tuple[list[dict], str]:
                 for case in cases
             ):
                 raise ValueError(f"line {line_no}: io_cases needs test_cases with expected_output strings")
+        if mode == "python_execution":
+            cases = row.get("test_cases")
+            digest = row.get("sandbox_image_digest")
+            if not isinstance(cases, list) or not cases or any(
+                not isinstance(case, dict)
+                or not isinstance(case.get("input", ""), str)
+                or not isinstance(case.get("expected_output"), str)
+                for case in cases
+            ):
+                raise ValueError(f"line {line_no}: python_execution needs valid input/output test_cases")
+            if not isinstance(digest, str) or "@sha256:" not in digest:
+                raise ValueError(f"line {line_no}: python_execution needs an immutable sandbox_image_digest")
         rows.append(row)
     if not rows:
         raise ValueError("challenge set is empty")
@@ -132,6 +145,14 @@ def run_heldout_challenge(*, engine: Generator, dataset_path: str | Path,
             objective = grade_objective_row(row, answer)
             passed = objective["passed"]
             score = objective.get("case_accuracy", 1.0 if passed else 0.0)
+            metric = objective
+        elif row["grading_mode"] == "python_execution":
+            objective = run_python_io_cases(
+                answer, row["test_cases"],
+                image_digest=row["sandbox_image_digest"],
+            )
+            passed = objective["passed"]
+            score = objective["case_accuracy"]
             metric = objective
         elif semantic_evaluator is None:
             score = None
