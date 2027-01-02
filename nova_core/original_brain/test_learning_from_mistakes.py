@@ -23,7 +23,7 @@ class LearningFromMistakesTests(unittest.TestCase):
                       "Inspection is required before export in this training world.")
         later = dict(obs)
         later["day"] = 4
-        self.assertEqual(memory.penalty(later, "export_energy"), 0.03)
+        self.assertEqual(memory.penalty(later, "export_energy"), 0.01)
         self.assertEqual(memory.penalty(later, "inspect"), 0.0)
 
     def test_reflective_training_records_and_serializes_mistakes(self):
@@ -33,6 +33,19 @@ class LearningFromMistakesTests(unittest.TestCase):
         self.assertEqual(report["total_mistake_records"], report["new_mistakes_reviewed"])
         restored = ReflectiveSolarQLearner.from_dict(learner.to_dict())
         self.assertEqual(restored.to_dict(), learner.to_dict())
+
+    def test_reflection_penalty_does_not_override_a_useful_repair_value(self):
+        learner = ReflectiveSolarQLearner(seed=9)
+        obs = MultiDaySolarWorld(seed=9).observe()
+        state = __import__("nova_core.original_brain.virtual_world_campaign_learning", fromlist=["campaign_state_key"]).campaign_state_key(obs)
+        values = learner.values(state)
+        values["repair_inverter"] = 0.06
+        values["inspect"] = 0.02
+        for _ in range(20):
+            learner.mistakes.record(obs, "repair_inverter",
+                                   "Preventive repair was unnecessary at the current health.")
+        self.assertEqual(learner.mistakes.penalty(obs, "repair_inverter"), 0.03)
+        self.assertEqual(learner.choose(obs), "repair_inverter")
 
     def test_reflection_does_not_use_hidden_state(self):
         learner = ReflectiveSolarQLearner(seed=8)
@@ -47,7 +60,7 @@ class LearningFromMistakesTests(unittest.TestCase):
         for _ in range(20):
             memory.record(obs, "export_energy",
                           "Inspection is required before export in this training world.")
-        self.assertEqual(memory.penalty(obs, "export_energy"), 0.12)
+        self.assertEqual(memory.penalty(obs, "export_energy"), 0.03)
 
     def test_recurring_fault_feedback_penalizes_repeated_repairs(self):
         world = MultiDaySolarWorld(seed=22, stress_profile="repeated_inverter_faults")
