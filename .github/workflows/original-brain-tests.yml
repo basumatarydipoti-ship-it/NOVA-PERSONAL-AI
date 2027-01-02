@@ -8,6 +8,8 @@ on:
       - "nova_core/original_brain/**"
       - ".github/workflows/original-brain-tests.yml"
       - ".github/workflows/nova-wikimedia-corpus.yml"
+      - ".github/workflows/nova-massive-learning-campaign.yml"
+      - "nova_core/original_brain/massive_learning_campaign.py"
   pull_request:
     branches:
       - main
@@ -95,4 +97,30 @@ jobs:
         with:
           name: nova-hindi-english-pending-corpus
           path: nova-corpus-review/
+          retention-days: 30
+
+  massive-learning-candidate:
+    name: Massive bilingual neural candidate training
+    needs: neural-foundation
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out isolated brain branch
+        uses: actions/checkout@v4
+        with:
+          ref: nova-original-brain
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install CPU research dependencies
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu -r nova_core/original_brain/requirements-neural.txt
+      - name: Train and evaluate isolated bilingual candidate
+        run: python -m nova_core.original_brain.massive_learning_campaign
+      - name: Upload candidate and evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-massive-private-learning-candidate
+          path: candidate/
           retention-days: 30
