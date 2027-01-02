@@ -70,7 +70,9 @@ class SupervisedTurnDataset(Dataset):
                         and isinstance(response, str) and response.strip()
                     ) else []
                 for prompt, response in examples:
-                    prefix = tokenizer.encode(prompt.rstrip() + "\n", add_special_tokens=False)
+                    # Keep training and inference on the same role-marked prompt format.
+                    formatted_prompt = f"<user>\n{prompt.strip()}\n<assistant>\n"
+                    prefix = tokenizer.encode(formatted_prompt, add_special_tokens=False)
                     answer = tokenizer.encode(response, add_special_tokens=False)
                     tokens = [1, *prefix, *answer, 2]
                     response_start = 1 + len(prefix)
