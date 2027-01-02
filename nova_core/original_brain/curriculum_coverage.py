@@ -8,7 +8,7 @@ from pathlib import Path
 from .curriculum import CURRICULUM_STAGES
 
 # The supervised trainer currently implements only these exact stage identifiers.
-SUPERVISED_STAGE_MAPPING = {"conversation": "conversation", "instructions": "instructions"}
+SUPERVISED_STAGE_MAPPING = {"conversation": "conversation", "instructions": "instruction"}
 
 
 def audit_curriculum_coverage(path: str | Path, *, minimum_train: int = 1,
