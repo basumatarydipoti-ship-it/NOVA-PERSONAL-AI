@@ -31,10 +31,14 @@ class V32V35PipelineAcceptanceTests(unittest.TestCase):
             ("hi", "conversation", "train"),
             ("en", "conversation", "eval"),
             ("hi", "conversation", "eval"),
+            ("en", "conversation", "validation"),
+            ("hi", "conversation", "validation"),
             ("en", "instruction", "train"),
             ("hi", "instruction", "train"),
             ("en", "instruction", "eval"),
             ("hi", "instruction", "eval"),
+            ("en", "instruction", "validation"),
+            ("hi", "instruction", "validation"),
         ]
         for index, (language, stage, split) in enumerate(specs):
             row = {
@@ -74,9 +78,9 @@ class V32V35PipelineAcceptanceTests(unittest.TestCase):
             # V3.2: exact-byte manifest and provenance/split audit.
             manifest = build_dataset_manifest(corpus, ByteTokenizer())
             self.assertTrue(manifest["validation_passed"])
-            self.assertEqual(manifest["records"], 8)
+            self.assertEqual(manifest["records"], 12)
             self.assertFalse(manifest["source_group_leakage"])
-            self.assertEqual(manifest["languages"], {"en": 4, "hi": 4})
+            self.assertEqual(manifest["languages"], {"en": 6, "hi": 6})
 
             # V3.3: actual tiny base-model training and held-out evaluation.
             tokenizer = ByteTokenizer()
