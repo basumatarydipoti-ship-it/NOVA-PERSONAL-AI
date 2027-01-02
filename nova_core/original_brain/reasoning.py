@@ -6,6 +6,7 @@ does not generate facts, prove truth, or replace a trained reasoning model.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 import re
 from typing import Iterable
 
@@ -72,9 +73,12 @@ class ReasoningEngine:
     """Ranks evidence, identifies structured conflicts and states uncertainty."""
 
     def __init__(self, *, minimum_relevance: float = 0.15) -> None:
-        if not 0 <= minimum_relevance <= 1:
-            raise ValueError("minimum_relevance must be between 0 and 1")
-        self.minimum_relevance = minimum_relevance
+        if (isinstance(minimum_relevance, bool)
+                or not isinstance(minimum_relevance, (int, float))
+                or not math.isfinite(minimum_relevance)
+                or not 0 <= minimum_relevance <= 1):
+            raise ValueError("minimum_relevance must be a finite number between 0 and 1")
+        self.minimum_relevance = float(minimum_relevance)
 
     def analyze(
         self, question: str, evidence: Iterable[ReasoningEvidence] = (),
