@@ -10,7 +10,19 @@ import unicodedata
 
 def _tokens(value: str) -> list[str]:
     normalized = unicodedata.normalize("NFKC", value).casefold()
-    return re.findall(r"[^\W_]+", normalized, flags=re.UNICODE)
+    tokens: list[str] = []
+    current: list[str] = []
+    for char in normalized:
+        category = unicodedata.category(char)
+        if category[0] in {"L", "N"} or (category in {"Mn", "Mc", "Me"} and current):
+            current.append(char)
+        else:
+            if current:
+                tokens.append("".join(current))
+                current = []
+    if current:
+        tokens.append("".join(current))
+    return tokens
 
 
 def _sentences(value: str) -> list[str]:
