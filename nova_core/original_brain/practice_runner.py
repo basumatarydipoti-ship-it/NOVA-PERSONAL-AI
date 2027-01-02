@@ -11,7 +11,8 @@ from .learning_loop import ContinuousLearningLoop
 def run_practice_attempts(*, database: str | Path, checkpoint: str | Path,
                           output_path: str | Path, limit: int = 10,
                           device: str = "cpu",
-                          engine_factory: Callable[..., object] = V2InferenceEngine) -> dict:
+                          engine_factory: Callable[..., object] = V2InferenceEngine,
+                          evaluator: Callable[..., dict] | None = None) -> dict:
     """Generate bounded answers for unseen/weak tasks; never grade or train them."""
     if not 1 <= limit <= 100:
         raise ValueError("limit must be between 1 and 100")
@@ -30,6 +31,10 @@ def run_practice_attempts(*, database: str | Path, checkpoint: str | Path,
             status TEXT NOT NULL DEFAULT 'pending_semantic_review',
             reviewer_score INTEGER, reviewer_notes TEXT,
             PRIMARY KEY(task_id, checkpoint_sha256))""")
+    with loop._connect() as db:
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(generated_practice_review)")}
+        if "evaluation_json" not in columns:
+            db.execute("ALTER TABLE generated_practice_review ADD COLUMN evaluation_json TEXT")
     tasks = loop.next_tasks(limit=limit)
     records = []
     skipped = 0
@@ -39,6 +44,10 @@ def run_practice_attempts(*, database: str | Path, checkpoint: str | Path,
             exists = db.execute(
                 "SELECT 1 FROM generated_practice_attempts WHERE task_id=? AND checkpoint_sha256=?",
                 (task["task_id"], checkpoint_hash),
+            ).fetchone()
+            source = db.execute(
+                "SELECT m.text FROM study_tasks t JOIN study_material m USING(material_id) WHERE t.task_id=?",
+                (task["task_id"],),
             ).fetchone()
         if exists:
             skipped += 1
@@ -52,12 +61,24 @@ def run_practice_attempts(*, database: str | Path, checkpoint: str | Path,
         answer = str(generated.get("text", "")).strip() or "[No answer generated]"
         tokens = int(generated.get("generated_tokens", 0))
         created = datetime.now(timezone.utc).isoformat()
+        evaluation = None
+        if evaluator is not None:
+            if source is None:
+                raise RuntimeError("approved source material for task is missing")
+            evaluation = evaluator(
+                title=task["title"], source_text=source["text"],
+                question=task["question"], answer=answer,
+            )
+            if not isinstance(evaluation, dict) or evaluation.get("approved_for_training") is not False:
+                raise ValueError("evaluator must return a review object that is not training-approved")
         record = {
             "task_id": task["task_id"], "objective": task["objective"],
             "question": task["question"], "student_answer": answer,
             "generated_tokens": tokens, "checkpoint": checkpoint_path.name,
             "checkpoint_sha256": checkpoint_hash, "source_url": task["source_url"],
-            "created_at": created, "review_status": "pending_semantic_review",
+            "created_at": created,
+            "review_status": "pending_owner_review" if evaluation is not None else "pending_semantic_review",
+            "semantic_evaluation": evaluation,
             "approved_for_training": False,
         }
         with loop._connect() as db:
@@ -66,14 +87,22 @@ def run_practice_attempts(*, database: str | Path, checkpoint: str | Path,
                 (task["task_id"], checkpoint_hash, answer, tokens, created),
             )
             db.execute(
-                "INSERT OR IGNORE INTO generated_practice_review(task_id,checkpoint_sha256) VALUES(?,?)",
-                (task["task_id"], checkpoint_hash),
+                "INSERT OR IGNORE INTO generated_practice_review(task_id,checkpoint_sha256,status,reviewer_score,reviewer_notes,evaluation_json) VALUES(?,?,?,?,?,?)",
+                (
+                    task["task_id"], checkpoint_hash,
+                    "pending_owner_review" if evaluation is not None else "pending_semantic_review",
+                    evaluation.get("score") if evaluation is not None else None,
+                    evaluation.get("feedback") if evaluation is not None else None,
+                    json.dumps(evaluation, ensure_ascii=False) if evaluation is not None else None,
+                ),
             )
         records.append(record)
     result = {
         "mode": "isolated_v2_practice_attempts",
         "attempted": len(records), "skipped_existing": skipped, "records": records,
-        "semantic_grading_performed": False, "keyword_score_written": False,
+        "semantic_grading_performed": evaluator is not None,
+        "semantic_reviews_pending_owner": sum(1 for row in records if row["semantic_evaluation"] is not None),
+        "keyword_score_written": False,
         "neural_training_started": False, "model_promoted": False,
         "production_changed": False,
         "warning": "A small or untrained V2 checkpoint may produce low-quality or nonsensical answers; generation is not evidence of learning.",
