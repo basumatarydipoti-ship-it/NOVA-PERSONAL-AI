@@ -38,7 +38,7 @@ def verify_against_independent_sources(*, answer: str, sources: list[dict],
                                         support_threshold=support_threshold)
         usable.append({"domain": domain, "title": str(source.get("title", ""))[:200],
                        "source_url": url, "report": report})
-    claim_count = len([part for part in re.split(r"(?<=[.!?।])\\s+|\\n+", answer) if part.strip()])
+    claim_count = len([part for part in re.split(r"(?<=[.!?।])\s+|\n+", answer) if part.strip()])
     claims = []
     for index in range(claim_count):
         evidence = []
