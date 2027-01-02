@@ -16,7 +16,7 @@ _REFERENCE_CUES = re.compile(
 _STOP_WORDS = {
     "the", "a", "an", "is", "are", "was", "were", "be", "to", "of", "and",
     "or", "in", "on", "for", "with", "about", "what", "which", "who", "how",
-    "did", "do", "does", "i", "you", "we", "it", "this", "that", "same",
+    "did", "do", "does", "i", "you", "we", "it", "this", "that", "same", "also", "enjoy", "discussed",
     "earlier", "before", "continue", "go", "one", "मेरे", "क्या", "और", "बताओ",
 }
 
@@ -110,8 +110,8 @@ def resolve_reference(
             _, target = max(
                 candidates,
                 key=lambda pair: (
-                    0.8 * _overlap(user_message, pair[1].content)
-                    + 0.2 * pair[0] / total,
+                    0.85 * _overlap(user_message, pair[1].content)
+                    + 0.15 * pair[0] / total,
                     pair[0],
                 ),
             )
