@@ -8,6 +8,12 @@ class ReasoningEngineTests(unittest.TestCase):
     def setUp(self):
         self.engine = ReasoningEngine()
 
+    def test_relevance_threshold_rejects_boolean_non_numeric_and_non_finite_values(self):
+        for value in (True, False, "0.2", float("nan"), float("inf"), -0.1, 1.1):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    ReasoningEngine(minimum_relevance=value)
+
     def test_ranks_relevant_evidence_and_preserves_source(self):
         evidence = [
             ReasoningEvidence(
