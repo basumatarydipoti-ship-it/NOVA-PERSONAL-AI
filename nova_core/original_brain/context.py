@@ -110,8 +110,8 @@ def resolve_reference(
             _, target = max(
                 candidates,
                 key=lambda pair: (
-                    0.75 * _overlap(user_message, pair[1].content)
-                    + 0.25 * pair[0] / total,
+                    0.8 * _overlap(user_message, pair[1].content)
+                    + 0.2 * pair[0] / total,
                     pair[0],
                 ),
             )
