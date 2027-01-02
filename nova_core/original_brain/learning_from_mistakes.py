@@ -98,10 +98,13 @@ class ReflectiveSolarQLearner(MultiDaySolarQLearner):
         self.rng.seed(seed)
         rewards: list[float] = []
         new_mistakes = 0
+        profile_counts = {profile: 0 for profile in stress_profiles}
         for episode in range(episodes):
             epsilon = max(0.04, 1.0 - 0.96 * episode / max(1, episodes - 1))
+            profile = self.rng.choice(stress_profiles)
+            profile_counts[profile] += 1
             world = MultiDaySolarWorld(seed=seed + episode, difficulty=difficulty,
-                                       stress_profile=self.rng.choice(stress_profiles))
+                                       stress_profile=profile)
             obs = world.observe()
             total = 0.0
             while not obs["ended"]:
@@ -131,6 +134,7 @@ class ReflectiveSolarQLearner(MultiDaySolarQLearner):
             "mistake_reasons": dict(self.mistakes.reason_counts),
             "difficulty": difficulty,
             "stress_profiles": list(stress_profiles),
+            "training_profile_counts": profile_counts,
             "uses_hidden_state": False,
             "scope": "seven-day toy solar operations policy with explicit feedback review",
         }
