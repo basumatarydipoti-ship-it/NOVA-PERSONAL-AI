@@ -5,6 +5,7 @@ facts, and an external teacher score never unlocks progression without owner app
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import sqlite3
@@ -118,6 +119,26 @@ def generate_adaptive_exercises(*, database: str | Path, limit: int = 20) -> dic
             "Only explicitly owner-approved scores can unlock the next difficulty.",
         ],
     }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Generate follow-up exercises from owner-approved practice reviews"
+    )
+    parser.add_argument("--database", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--limit", type=int, default=20)
+    args = parser.parse_args()
+    result = generate_adaptive_exercises(database=args.database, limit=args.limit)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\\n",
+                           encoding="utf-8")
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
 
 
 __all__ = ["generate_adaptive_exercises"]
