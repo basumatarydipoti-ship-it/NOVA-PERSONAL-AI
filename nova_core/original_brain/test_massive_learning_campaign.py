@@ -60,8 +60,13 @@ class MassiveCampaignSplitTests(unittest.TestCase):
         for language in ("en", "hi"):
             self.assertTrue(any(r.get("language") == language and r.get("split") == "train" for r in prepared))
             self.assertTrue(any(r.get("language") == language and r.get("split") == "validation" for r in prepared))
-        self.assertGreater(sum(r.get("split") == "train" for r in prepared), 0)
-        self.assertGreater(sum(r.get("split") == "validation" for r in prepared), 0)
+        train_count = sum(r.get("split") == "train" for r in prepared)
+        validation_count = sum(r.get("split") == "validation" for r in prepared)
+        original_eval_count = sum(r.get("split") == "eval" for r in rows)
+        prepared_eval_count = sum(r.get("split") == "eval" for r in prepared)
+        self.assertGreater(train_count, len(rows) // 2)
+        self.assertGreater(validation_count, 0)
+        self.assertEqual(prepared_eval_count, original_eval_count)
 
     def test_eval_records_are_never_moved(self):
         rows = [
