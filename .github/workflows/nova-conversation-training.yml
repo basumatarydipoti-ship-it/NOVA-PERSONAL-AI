@@ -57,14 +57,14 @@ jobs:
                   for message in record.get("messages", []):
                       if isinstance(message, dict) and isinstance(message.get("content"), str):
                           training_texts.append(message["content"])
-          tokenizer = BPETokenizer.train(training_texts, vocab_size=1024, min_frequency=2)
+          tokenizer = BPETokenizer.train(training_texts, vocab_size=512, min_frequency=2)
           config = NovaV2Config(
               vocab_size=tokenizer.vocab_size,
               max_sequence_length=384,
-              width=128,
-              layers=4,
+              width=64,
+              layers=2,
               heads=4,
-              dropout=0.0,
+              dropout=0.1,
           )
           metrics = train_v2_supervised(
               data,
@@ -73,10 +73,12 @@ jobs:
               tokenizer=tokenizer,
               stage="conversation",
               training_config=SupervisedTrainingConfig(
-                  epochs=50,
+                  epochs=80,
                   batch_size=8,
-                  learning_rate=0.00015,
-                  weight_decay=0.01,
+                  learning_rate=0.0001,
+                  weight_decay=0.03,
+                  early_stopping_patience=8,
+                  min_delta=0.001,
                   seed=20270102,
                   device="cpu",
               ),
