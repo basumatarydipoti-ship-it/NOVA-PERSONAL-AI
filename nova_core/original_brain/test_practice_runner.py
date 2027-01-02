@@ -122,7 +122,7 @@ def test_runner_can_store_opt_in_semantic_review_without_approving_training(tmp_
     assert record["approved_for_training"] is False
     with loop._connect() as conn:
         stored = conn.execute(
-            "SELECT status,reviewer_score,evaluation_json FROM generated_practice_review"
+            "SELECT status,reviewer_score,evaluation_json,evidence_verification_json FROM generated_practice_review"
         ).fetchone()
     assert stored["status"] == "pending_owner_review"
     assert stored["reviewer_score"] == 72
