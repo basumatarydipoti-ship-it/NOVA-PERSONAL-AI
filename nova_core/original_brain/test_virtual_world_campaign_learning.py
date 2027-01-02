@@ -77,6 +77,25 @@ class MultiDaySolarLearningTests(unittest.TestCase):
         self.assertEqual(result["export_attempts_before_inspection"], 7)
         self.assertEqual(result["success_rate"], 0.0)
 
+    def test_infeasible_outage_is_reported_separately_from_policy_success(self):
+        policy = MultiDaySolarQLearner(seed=31)
+        policy.choose = lambda obs: "inspect"
+        result = evaluate_campaign(
+            policy, seeds=[9401, 9402], stress_profile="prolonged_grid_outage"
+        )
+        self.assertEqual(result["export_feasible_campaigns"], 0)
+        self.assertEqual(result["export_infeasible_campaigns"], 2)
+        self.assertIsNone(result["success_rate_on_feasible_campaigns"])
+
+    def test_feasible_baseline_campaigns_get_conditional_success_rate(self):
+        policy = MultiDaySolarQLearner(seed=32)
+        policy.train(episodes=20, seed=32)
+        result = evaluate_campaign(policy, seeds=[9501, 9502, 9503])
+        self.assertEqual(
+            result["export_feasible_campaigns"] + result["export_infeasible_campaigns"], 3
+        )
+        self.assertIsNotNone(result["success_rate_on_feasible_campaigns"])
+
     def test_stress_profile_sweep_keeps_policy_frozen(self):
         policy = MultiDaySolarQLearner(seed=19)
         policy.train(episodes=40, seed=19)
