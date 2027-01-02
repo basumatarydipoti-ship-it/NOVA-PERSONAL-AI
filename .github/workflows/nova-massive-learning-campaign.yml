@@ -1,4 +1,5 @@
 name: NOVA massive private learning campaign
+# Triggered on isolated-branch changes only; never deploys to production.
 
 on:
   push:
