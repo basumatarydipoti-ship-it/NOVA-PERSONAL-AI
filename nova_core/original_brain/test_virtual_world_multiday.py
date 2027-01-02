@@ -68,5 +68,34 @@ class MultiDaySolarWorldTests(unittest.TestCase):
         })
 
 
+    def test_severe_weather_profile_is_persistent_and_deterministic(self):
+        a = MultiDaySolarWorld(seed=44, stress_profile="severe_weather")
+        b = MultiDaySolarWorld(seed=44, stress_profile="severe_weather")
+        self.assertEqual(a.state.weather, b.state.weather)
+        self.assertTrue(all(level <= 0.30 for level in a.state.weather))
+
+    def test_prolonged_grid_outage_stays_unavailable(self):
+        world = MultiDaySolarWorld(seed=45, stress_profile="prolonged_grid_outage")
+        for _ in range(7):
+            world.step("inspect")
+            self.assertFalse(world.state.grid_available)
+
+    def test_repeated_fault_profile_reintroduces_fault_after_action(self):
+        world = MultiDaySolarWorld(seed=46, stress_profile="repeated_inverter_faults")
+        world.state.inverter_fault = True
+        world.step("repair_inverter")
+        self.assertTrue(world.state.inverter_fault)
+
+    def test_compound_stress_combines_low_weather_outage_and_faults(self):
+        world = MultiDaySolarWorld(seed=47, stress_profile="compound_stress")
+        self.assertFalse(world.state.grid_available)
+        self.assertTrue(world.state.inverter_fault)
+        self.assertTrue(all(level <= 0.30 for level in world.state.weather))
+
+    def test_unknown_stress_profile_is_rejected(self):
+        with self.assertRaises(ValueError):
+            MultiDaySolarWorld(seed=48, stress_profile="magic")
+
+
 if __name__ == "__main__":
     unittest.main()
