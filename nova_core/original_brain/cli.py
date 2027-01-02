@@ -20,6 +20,8 @@ from .pipeline import run_training_pipeline
 from .preflight import run_training_preflight
 from .tokenizer import BPETokenizer, tokenizer_from_dict
 from .training import TrainingConfig, train_model
+from .performance import PerformanceEvaluator
+from .study_cycle import build_study_cycle
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -131,11 +133,34 @@ def build_parser() -> argparse.ArgumentParser:
     pipeline.add_argument("--layers", type=int, default=4)
     pipeline.add_argument("--heads", type=int, default=4)
     pipeline.add_argument("--bpe-vocab-size", type=int, default=0, help="learn BPE from approved train records; 0 keeps byte tokenizer")
+
+    study_cycle = commands.add_parser(
+        "study-cycle", help="diagnose verified feedback and create an autonomous Hindi-English study plan"
+    )
+    study_cycle.add_argument("--feedback-db", type=Path, required=True)
+    study_cycle.add_argument("--output", type=Path, required=True)
+    study_cycle.add_argument("--minimum-observations", type=int, default=2)
+    study_cycle.add_argument("--rating-threshold", type=float, default=3.5)
+    study_cycle.add_argument("--repeated-weakness-threshold", type=int, default=2)
+    study_cycle.add_argument("--resources-per-language", type=int, default=3)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "study-cycle":
+        if not args.feedback_db.is_file():
+            raise SystemExit(f"feedback database does not exist: {args.feedback_db}")
+        plan = build_study_cycle(
+            PerformanceEvaluator(args.feedback_db),
+            destination=args.output,
+            minimum_observations=args.minimum_observations,
+            rating_threshold=args.rating_threshold,
+            repeated_weakness_threshold=args.repeated_weakness_threshold,
+            resources_per_language=args.resources_per_language,
+        )
+        print(json.dumps(plan, indent=2, ensure_ascii=False))
+        return 0
     if args.command == "discover":
         results = OERSIDiscovery().search(
             args.query, language=args.language, limit=args.limit
