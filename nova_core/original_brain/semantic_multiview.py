@@ -91,7 +91,7 @@ def extract_multiview_features(text: str) -> dict[str, tuple[str, ...]]:
     else:
         structural.append("code_switch:single")
     for index, token in enumerate(tokens):
-        if token in _NEGATIONS:
+        if token in _NEGATIONS or any(marker in normalized for marker in ("नहीं", "नही", "मत", "बिना")):
             structural.append("negation_present")
             structural.append(f"negation_position:{min(index, 5)}")
         if token in _CONTRAST:
@@ -425,7 +425,7 @@ class MultiViewSemanticEncoder:
         digest.update(repr(self.config).encode("utf-8"))
         for name, tensor in sorted(self.model.state_dict().items()):
             digest.update(name.encode("utf-8"))
-            digest.update(tensor.detach().cpu().contiguous().numpy().tobytes())
+            digest.update(bytes(tensor.detach().cpu().contiguous().view(torch.uint8).flatten().tolist()))
         return digest.hexdigest()
 
 
