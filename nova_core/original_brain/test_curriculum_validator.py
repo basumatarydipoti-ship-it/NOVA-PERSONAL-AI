@@ -7,7 +7,7 @@ from nova_core.original_brain.curriculum_validator import validate_files
 class CurriculumValidatorTests(unittest.TestCase):
     def write(self, root, name, rows):
         path = root / name
-        path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in rows), encoding="utf-8")
+        path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
         return path
 
     def row(self, **changes):
