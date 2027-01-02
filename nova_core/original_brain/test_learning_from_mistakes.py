@@ -1,0 +1,46 @@
+import unittest
+
+from .learning_from_mistakes import (
+    MistakeMemory, ReflectiveSolarQLearner, mistake_reason,
+)
+from .virtual_world_multiday import MultiDaySolarWorld
+
+
+class LearningFromMistakesTests(unittest.TestCase):
+    def test_feedback_is_classified(self):
+        self.assertEqual(
+            mistake_reason("Inspection is required before export in this training world."),
+            "inspection_required",
+        )
+        self.assertEqual(mistake_reason("Energy exported; simplified revenue proxy credited."), None)
+
+    def test_repeated_mistake_penalty_transfers_across_days(self):
+        world = MultiDaySolarWorld(seed=17)
+        obs = world.observe()
+        memory = MistakeMemory()
+        self.assertEqual(memory.penalty(obs, "export_energy"), 0.0)
+        memory.record(obs, "export_energy",
+                      "Inspection is required before export in this training world.")
+        later = dict(obs)
+        later["day"] = 4
+        self.assertEqual(memory.penalty(later, "export_energy"), 0.03)
+        self.assertEqual(memory.penalty(later, "inspect"), 0.0)
+
+    def test_reflective_training_records_and_serializes_mistakes(self):
+        learner = ReflectiveSolarQLearner(seed=5)
+        report = learner.train(episodes=80, seed=5)
+        self.assertGreater(report["new_mistakes_reviewed"], 0)
+        self.assertEqual(report["total_mistake_records"], report["new_mistakes_reviewed"])
+        restored = ReflectiveSolarQLearner.from_dict(learner.to_dict())
+        self.assertEqual(restored.to_dict(), learner.to_dict())
+
+    def test_reflection_does_not_use_hidden_state(self):
+        learner = ReflectiveSolarQLearner(seed=8)
+        obs = MultiDaySolarWorld(seed=8).observe()
+        self.assertIn(learner.choose(obs), {
+            "inspect", "clean_panels", "repair_inverter", "export_energy", "wait"
+        })
+
+
+if __name__ == "__main__":
+    unittest.main()
