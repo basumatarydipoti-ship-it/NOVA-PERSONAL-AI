@@ -8,6 +8,7 @@ from urllib.parse import urlsplit, urlunsplit
 from pathlib import Path
 from .candidate_pipeline import evaluate_v2_checkpoint
 from .corpus import validate_corpus
+from .curriculum_coverage import audit_curriculum_coverage
 from .generation_v2 import V2CheckpointGenerator
 from .generation_quality import assess_generation_quality
 from .model_v2 import NovaV2Config
@@ -144,6 +145,10 @@ def main() -> None:
     prepared_report = validate_corpus(dataset)
     if prepared_report.get("errors"):
         raise SystemExit("Prepared corpus invalid: " + "; ".join(prepared_report["errors"][:10]))
+    curriculum_coverage = audit_curriculum_coverage(dataset)
+    conversation_stage = next(item for item in curriculum_coverage["stages"] if item["stage"] == "conversation")
+    if not conversation_stage["trainable_now"]:
+        raise SystemExit("Conversation stage lacks approved train/validation/eval coverage or trainer support")
     train_texts, split_counts, languages = [], Counter(), Counter()
     for row in prepared:
         if row.get("approved_for_training") is True:
@@ -191,6 +196,9 @@ def main() -> None:
     metrics = {"campaign":"massive-private-learning-v2","language_scope":["Hindi","English"],
         "approved_seed_records_only":True,"pending_external_material_included":False,
         "split_counts":dict(split_counts),"training_language_counts":dict(languages),
+        "curriculum_coverage":curriculum_coverage,
+        "stages_trained":["conversation"],
+        "stages_not_trained":[item["stage"] for item in curriculum_coverage["stages"] if item["stage"] != "conversation"],
         "tokenizer_vocab_size":tokenizer.vocab_size,
         "model_parameters":sum(p.numel() for p in gen.model.parameters()),
         "pretraining":pre,"supervised_training":sft,
