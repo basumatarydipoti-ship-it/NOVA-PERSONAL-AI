@@ -63,3 +63,29 @@ python -m nova_core.original_brain.learning_loop \
 ```
 
 Each record in the material file must include `material_id`, `title`, `text`, `source_url`, `license`, `language`, and `approved_for_study: true`.
+
+## Held-out task challenge runner
+
+`heldout_challenge.py` runs a V2 inference engine against a separate JSONL challenge set. Every row must be explicitly marked `approved_for_evaluation: true` and `split: "eval"`. Each task has a unique ID, prompt, expected answer, and either `exact_match` or `required_terms` grading mode. The expected answer is never included in the model prompt. Reports include task-level outputs, mechanical scores, aggregate pass rate, and a SHA-256 of the exact challenge file.
+
+Example record:
+
+```json
+{"task_id":"solar-001","domain":"solar","split":"eval","approved_for_evaluation":true,"grading_mode":"required_terms","prompt":"What does a photovoltaic cell convert?","expected_answer":"sunlight into electrical energy","required_terms":["sunlight","electrical energy"]}
+```
+
+Run it with a checkpoint and a reviewed, held-out challenge file:
+
+```python
+from nova_core.original_brain.inference_v2 import V2InferenceEngine
+from nova_core.original_brain.heldout_challenge import run_heldout_challenge
+
+engine = V2InferenceEngine("candidate.pt")
+report = run_heldout_challenge(
+    engine=engine,
+    dataset_path="heldout-challenge.jsonl",
+    report_path="heldout-report.json",
+)
+```
+
+This is a first mechanical challenge harness, not a semantic benchmark. Exact match is strict; required-term recall can reward an answer that mentions terms without explaining them correctly. Do not reuse challenge records in training or validation. The runner does not train, modify checkpoints, promote, or deploy anything.
