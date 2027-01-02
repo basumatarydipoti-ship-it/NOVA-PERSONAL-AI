@@ -34,7 +34,7 @@ def load_jsonl(path: str | Path) -> list[dict[str, Any]]:
 
 
 def _normalise(value: str) -> str:
-    return re.sub(r"\\s+", " ", value.casefold()).strip()
+    return re.sub(r"\s+", " ", value.casefold()).strip()
 
 
 def audit_curriculum_records(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
@@ -87,7 +87,7 @@ def audit_curriculum_records(records: Iterable[dict[str, Any]]) -> dict[str, Any
             add("error", "empty_prompt", f"Record {index} has no prompt.")
         else:
             prompts[_normalise(prompt)] += 1
-            if re.search(r"(?:[,;:]|\\b(?:and|or|if|because|with|to))\\s*$", prompt.strip(), re.IGNORECASE):
+            if re.search(r"(?:[,;:]|\b(?:and|or|if|because|with|to))\s*$", prompt.strip(), re.IGNORECASE):
                 add("error", "unfinished_prompt", f"Record {index} prompt appears to end mid-thought.")
         if not isinstance(response, str) or not response.strip():
             add("error", "empty_response", f"Record {index} has no response.")
@@ -147,7 +147,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     report = audit_curriculum_records(load_jsonl(args.dataset))
-    rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\\n"
+    rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(rendered, encoding="utf-8")
