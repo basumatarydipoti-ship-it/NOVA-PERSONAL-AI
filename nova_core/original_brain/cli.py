@@ -14,6 +14,7 @@ from .discovery import OERSIDiscovery
 from .evaluation import evaluate_checkpoint
 from .model import ModelConfig
 from .pipeline import run_training_pipeline
+from .preflight import run_training_preflight
 from .tokenizer import BPETokenizer
 from .training import TrainingConfig, train_model
 
@@ -21,6 +22,15 @@ from .training import TrainingConfig, train_model
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="NOVA Original Brain research tools")
     commands = parser.add_subparsers(dest="command", required=True)
+
+    preflight = commands.add_parser("preflight", help="audit approved data and hardware before neural training")
+    preflight.add_argument("--data", type=Path, required=True)
+    preflight.add_argument("--device", default="cpu")
+    preflight.add_argument("--context-length", type=int, default=256)
+    preflight.add_argument("--width", type=int, default=128)
+    preflight.add_argument("--layers", type=int, default=4)
+    preflight.add_argument("--heads", type=int, default=4)
+    preflight.add_argument("--bpe-vocab-size", type=int, default=0)
 
     train = commands.add_parser("train", help="train from an approved JSONL corpus")
     train.add_argument("--data", type=Path, required=True)
@@ -102,7 +112,28 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if not args.data.is_file():
         raise SystemExit(f"dataset file does not exist: {args.data}")
-    if args.command == "curriculum":
+    if args.command == "preflight":
+        tokenizer = None
+        vocab_size = 260
+        if args.bpe_vocab_size:
+            if args.bpe_vocab_size < 260:
+                raise SystemExit("--bpe-vocab-size must be 0 or at least 260")
+            tokenizer = BPETokenizer.train(
+                approved_text_records(args.data, split="train"),
+                vocab_size=args.bpe_vocab_size,
+            )
+            vocab_size = tokenizer.vocab_size
+        config = ModelConfig(
+            vocab_size=vocab_size,
+            max_sequence_length=args.context_length,
+            width=args.width,
+            layers=args.layers,
+            heads=args.heads,
+        )
+        metrics = run_training_preflight(
+            args.data, model_config=config, tokenizer=tokenizer, device=args.device
+        )
+    elif args.command == "curriculum":
         metrics = analyze_curriculum(args.data)
     elif args.command == "evaluate":
         if not args.checkpoint.is_file():
