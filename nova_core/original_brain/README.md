@@ -1033,3 +1033,37 @@ production data, train weights, register checkpoints, promote models, or deploy.
 
 V0.8 is a software capability-validation milestone, not proof that the original
 brain is ready to replace Gemini. Production remains unchanged.
+## V0.9 replacement-candidate runtime milestone
+
+V0.9 adds a persistent end-to-end chat runtime for an isolated original-brain
+candidate. `candidate_runtime.py` composes the existing `IntegratedBrain` with
+the checkpoint-backed inference engine and a durable SQLite conversation log.
+
+- `conversation_store.py` stores user/assistant turns in order, isolates
+  conversation IDs, returns bounded recent history, and commits both sides of a
+  turn atomically. Invalid or incomplete turns are not partially stored.
+- `PersistentCandidateRuntime` loads prior conversation context before each
+  response and commits the new turn only after generation succeeds. A failed
+  generation therefore does not leave a half-written exchange.
+- The candidate API exposes `POST /v1/chat` with an optional conversation ID.
+  The first call creates an ID; later calls pass that ID to continue the same
+  session. `NOVA_BRAIN_STATE_DIR` controls the local SQLite state directory.
+- Existing `/v1/generate` and `/v1/assist` routes remain available. The
+  candidate endpoint uses the integrated memory/knowledge/learning/performance
+  stores and the persistent conversation history together.
+- Bearer-token authentication remains available through
+  `NOVA_BRAIN_API_TOKEN`. State and model loading are configured independently
+  from the production Gemini-backed service.
+- Tests cover restart persistence, conversation isolation, bounded history,
+  atomic turn storage, failed-generation behaviour, follow-up context, API
+  authentication, validation, and API restart continuity.
+
+This completes the **candidate runtime software path**, not the neural model's
+real-world training or replacement qualification. The current starter
+Transformer is not a capable trained assistant merely because this runtime
+works. A real candidate still needs a sufficiently large, reviewed Hindi and
+English corpus, substantial training, independent held-out task benchmarks,
+latency/resource measurements, and human evaluation. V0.9 does not promote a
+checkpoint, deploy a service, change the production UI/backend, or remove
+Gemini. Production replacement remains blocked until those real measurements
+pass and Master explicitly approves the switch.
