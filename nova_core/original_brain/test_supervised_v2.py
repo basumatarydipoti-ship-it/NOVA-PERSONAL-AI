@@ -25,7 +25,7 @@ class V2SupervisedTests(unittest.TestCase):
     def _data(self, root):
         path = Path(root) / "supervised.jsonl"
         rows = []
-        for split, suffix in (("train", "a"), ("eval", "b")):
+        for split, suffix in (("train", "a"), ("validation", "b"), ("eval", "c")):
             conversation = _base(split, "conversation-" + suffix)
             conversation.update({
                 "training_stage": "conversation",
@@ -98,9 +98,10 @@ class V2SupervisedTests(unittest.TestCase):
         self.assertTrue(first["response_only_loss"])
         self.assertTrue(second["response_only_loss"])
         self.assertEqual(first["best_epoch"], 1)
-        self.assertEqual(len(first["epoch_eval_response_losses"]), 1)
+        self.assertEqual(len(first["epoch_validation_response_losses"]), 1)
         self.assertGreaterEqual(first["best_epoch"], 1)
         self.assertGreater(second["heldout"]["response_tokens"], 0)
+        self.assertFalse(second["heldout_used_for_early_stopping"])
         self.assertFalse(second["production_changed"])
 
     def test_missing_stage_fails_closed(self):
