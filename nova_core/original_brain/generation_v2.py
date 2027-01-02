@@ -63,10 +63,13 @@ class V2CheckpointGenerator:
         available = self.config.max_sequence_length - 1
         if len(ids) > available:
             ids = ids[-available:]
-        budget = min(max_new_tokens, self.config.max_sequence_length - len(ids))
+        input_ids = torch.tensor([[1, *ids]], dtype=torch.long, device=self.device)
+        # Account for the BOS token as part of the model context. Without this,
+        # the final prompt token could make input_length + budget exceed the
+        # configured context by one and abort an otherwise valid campaign.
+        budget = min(max_new_tokens, self.config.max_sequence_length - input_ids.size(1))
         if budget == 0:
             return ""
-        input_ids = torch.tensor([[1, *ids]], dtype=torch.long, device=self.device)
         output = self.generator.generate(
             input_ids,
             max_new_tokens=budget,
