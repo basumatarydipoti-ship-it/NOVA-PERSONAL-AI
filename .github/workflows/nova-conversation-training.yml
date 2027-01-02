@@ -40,18 +40,29 @@ jobs:
           from nova_core.original_brain.supervised_v2 import (
               SupervisedTrainingConfig, train_v2_supervised,
           )
-          from nova_core.original_brain.tokenizer import ByteTokenizer
+          from nova_core.original_brain.tokenizer import BPETokenizer
 
           data = Path("nova_core/original_brain/seed_conversations.jsonl")
           report = validate_corpus(data)
           if report["errors"]:
               raise SystemExit("Dataset validation failed: " + "; ".join(report["errors"]))
-          tokenizer = ByteTokenizer()
+          # Learn subword merges from approved TRAIN conversations only.
+          # Held-out evaluation records never influence tokenizer construction.
+          training_texts = []
+          for line in data.read_text(encoding="utf-8").splitlines():
+              if not line.strip():
+                  continue
+              record = json.loads(line)
+              if record.get("approved_for_training") is True and record.get("split", "train") == "train":
+                  for message in record.get("messages", []):
+                      if isinstance(message, dict) and isinstance(message.get("content"), str):
+                          training_texts.append(message["content"])
+          tokenizer = BPETokenizer.train(training_texts, vocab_size=768, min_frequency=2)
           config = NovaV2Config(
               vocab_size=tokenizer.vocab_size,
               max_sequence_length=256,
-              width=64,
-              layers=2,
+              width=96,
+              layers=3,
               heads=4,
               dropout=0.0,
           )
@@ -62,9 +73,9 @@ jobs:
               tokenizer=tokenizer,
               stage="conversation",
               training_config=SupervisedTrainingConfig(
-                  epochs=12,
+                  epochs=30,
                   batch_size=4,
-                  learning_rate=0.0003,
+                  learning_rate=0.0002,
                   weight_decay=0.01,
                   seed=20270102,
                   device="cpu",
@@ -86,8 +97,8 @@ jobs:
               "candidate/nova-v2-hindi-english-conversation.pt"
           )
           prompts = [
-              "Master: Hello, NOVA. Introduce yourself briefly.",
-              "Master: Mujhe project plan karne mein help karo.",
+              "<user>\\nMaster: Hello, NOVA. Introduce yourself briefly.\\n<assistant>\\n",
+              "<user>\\nMaster: Mujhe project plan karne mein help karo.\\n<assistant>\\n",
           ]
           results = [
               {"prompt": prompt, "response": generator.generate(prompt, max_new_tokens=48)}
