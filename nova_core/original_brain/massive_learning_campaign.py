@@ -186,7 +186,8 @@ def main() -> None:
         "<user>\nMaster: Explain why a model can have lower loss but still produce poor answers.\n<assistant>\n",
         "<user>\nMaster: मुझे आसान हिंदी में सौर ऊर्जा और इन्वर्टर का काम समझाओ।\n<assistant>\n"]
     generations = [{"prompt": p, "response": gen.generate(p, max_new_tokens=120)} for p in prompts]
-    generation_diagnostics = [assess_generation_quality(item["response"]) for item in generations]\n    metrics = {"campaign":"massive-private-learning-v2","language_scope":["Hindi","English"],
+    generation_diagnostics = [assess_generation_quality(item["response"]) for item in generations]
+    metrics = {"campaign":"massive-private-learning-v2","language_scope":["Hindi","English"],
         "approved_seed_records_only":True,"pending_external_material_included":False,
         "split_counts":dict(split_counts),"training_language_counts":dict(languages),
         "tokenizer_vocab_size":tokenizer.vocab_size,
@@ -197,7 +198,9 @@ def main() -> None:
         "supervised_heldout_loss_delta":supervised_loss_delta,
         "supervised_heldout_loss_change_pct":supervised_loss_change_pct,
         "supervised_stage_improved_heldout_loss":supervised_loss_delta < 0,
-        "generation_smoke_tests":generations,"generation_quality_diagnostics":generation_diagnostics,\n        "generation_quality_flagged_count":sum(item["diagnostic_status"] == "flagged" for item in generation_diagnostics),\n        "generation_quality_gate":"diagnostic_only_not_release_evidence","promotion_attempted":False,
+        "generation_smoke_tests":generations,"generation_quality_diagnostics":generation_diagnostics,
+        "generation_quality_flagged_count":sum(item["diagnostic_status"] == "flagged" for item in generation_diagnostics),
+        "generation_quality_gate":"diagnostic_only_not_release_evidence","promotion_attempted":False,
         "production_changed":False,"gemini_removed":False}
     (out / "massive-learning-report.json").write_text(json.dumps(metrics, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     print(json.dumps(metrics, ensure_ascii=False, indent=2))
