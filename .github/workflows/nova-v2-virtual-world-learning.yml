@@ -35,6 +35,9 @@ jobs:
       - name: Install CPU-only neural dependencies
         run: python -m pip install --index-url https://download.pytorch.org/whl/cpu -r nova_core/original_brain/requirements-neural.txt
 
+      - name: Compile virtual-world modules
+        run: python -m py_compile nova_core/original_brain/virtual_world.py nova_core/original_brain/virtual_world_training.py nova_core/original_brain/virtual_world_evaluation.py
+
       - name: Generate reproducible virtual-world exercises
         run: |
           python -m nova_core.original_brain.virtual_world_training --output candidate/virtual-world-training.jsonl --seed 20270102 --tasks-per-cell 100 --level 2
