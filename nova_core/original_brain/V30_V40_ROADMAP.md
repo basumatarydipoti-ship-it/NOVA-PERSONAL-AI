@@ -1,10 +1,27 @@
 # NOVA V3.0 → V4.0 production-readiness roadmap
 
-This roadmap defines the work between the V3.0 software milestone and a V4.0
-independent-brain production candidate. It does not mark unperformed model
-training or human reviews as complete.
+This roadmap distinguishes completed software engineering from real model
+training and production-candidate evidence. A passing CI run does not prove
+that NOVA has been trained or is ready to replace Gemini.
 
-## Milestones
+## Current status (2027-01-02)
+
+| Version / item | Status | What is actually finished |
+| --- | --- | --- |
+| V3.0 | 🟢 GREEN | Software milestone acceptance suite passed (run 53230353527). This validates integration tests, not trained-model readiness. |
+| V3.1 | ⚪ NOT COMPLETE | Architecture-freeze work is still to be completed and evidenced as a distinct milestone. |
+| V3.2 | ⚪ NOT COMPLETE | A real, reviewed Hindi-English training corpus and its provenance/licence/leakage audit are still required. |
+| V3.3 | ⚪ NOT COMPLETE | No real independent base-model training run is evidenced yet. |
+| V3.4 | ⚪ NOT COMPLETE | Real conversation/instruction fine-tuning and quality evaluation remain. |
+| V3.5 | ⚪ NOT COMPLETE | Neural-memory integration and real recall/conflict benchmarks remain. |
+| V3.6 | ⚪ NOT COMPLETE | End-to-end reasoning/tool-use integration and task benchmarks remain. |
+| V3.7 | ⚪ NOT COMPLETE | Real adversarial, privacy, security and recovery reviews remain. |
+| V3.8 | ⚪ NOT COMPLETE | Deployment-hardware and realistic-load latency optimization remain. |
+| V3.9 | ⚪ NOT COMPLETE | Real shadow-mode comparisons and rollback rehearsal remain. |
+| V4.0 release-gate code | 🟢 GREEN | Evidence-gate implementation and its unit tests are committed; Original Brain CI run 53230662570 completed successfully. |
+| V4.0 independent production candidate | 🔴 NOT READY | Real training, benchmark results, reviews, and explicit owner approval have not been supplied. Gemini remains in production. |
+
+## Milestones and required evidence
 
 | Version | Required work | Completion evidence |
 | --- | --- | --- |
@@ -35,10 +52,11 @@ by the gate because approval must be a separate explicit decision.
 
 ## What CI can and cannot prove
 
-CI can prove the release-gate code and its tests behave as expected. Synthetic
-test fixtures do not constitute a trained model, a real corpus, real benchmark
-results, human evaluation, or a security review. Those evidence items must be
-produced by actual work and must not be fabricated to turn the status green.
+CI run 53230662570 completed successfully on the original-brain branch. It
+proves the release-gate tests pass. Synthetic test fixtures do not constitute
+a trained model, a real corpus, real benchmark results, human evaluation, or
+a security review. Those evidence items must be produced by actual work and
+must not be fabricated to turn the status green.
 
 ## Production rule
 
