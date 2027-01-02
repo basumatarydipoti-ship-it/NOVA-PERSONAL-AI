@@ -41,6 +41,14 @@ class LearningFromMistakesTests(unittest.TestCase):
             "inspect", "clean_panels", "repair_inverter", "export_energy", "wait"
         })
 
+    def test_mistake_penalty_is_bounded(self):
+        obs = MultiDaySolarWorld(seed=21).observe()
+        memory = MistakeMemory()
+        for _ in range(20):
+            memory.record(obs, "export_energy",
+                          "Inspection is required before export in this training world.")
+        self.assertEqual(memory.penalty(obs, "export_energy"), 0.12)
+
 
 if __name__ == "__main__":
     unittest.main()
