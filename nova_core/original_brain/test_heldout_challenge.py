@@ -155,5 +155,45 @@ class HeldoutChallengeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reference_context"):
             load_challenge_set(self.dataset)
 
+
+    def test_numeric_tolerance_mode_is_scored(self):
+        row = {"task_id": "math-num", "domain": "math", "language": "en",
+               "task_type": "objective", "split": "eval", "approved_for_evaluation": True,
+               "grading_mode": "numeric_tolerance", "prompt": "Calculate 3.5 + 2.",
+               "expected_answer": "5.5", "expected_numeric": 5.5,
+               "absolute_tolerance": 0.0001}
+        self.dataset.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        report = run_heldout_challenge(
+            engine=FakeEngine(["5.50001"]), dataset_path=self.dataset,
+            report_path=self.root / "numeric.json")
+        self.assertTrue(report["results"][0]["passed"])
+        self.assertEqual(report["pass_rate"], 1.0)
+
+    def test_multiple_choice_mode_is_scored(self):
+        row = {"task_id": "science-mc", "domain": "science", "language": "hi",
+               "task_type": "objective", "split": "eval", "approved_for_evaluation": True,
+               "grading_mode": "multiple_choice", "prompt": "सही विकल्प चुनें।",
+               "expected_answer": "B", "options": ["A", "B", "C"], "expected_option": "B"}
+        self.dataset.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+        report = run_heldout_challenge(
+            engine=FakeEngine(["Option B"]), dataset_path=self.dataset,
+            report_path=self.root / "mc.json")
+        self.assertTrue(report["results"][0]["passed"])
+
+    def test_io_cases_grade_predicted_outputs_without_running_code(self):
+        row = {"task_id": "coding-io", "domain": "coding", "language": "en",
+               "task_type": "objective", "split": "eval", "approved_for_evaluation": True,
+               "grading_mode": "io_cases", "prompt": "Predict the outputs for the cases.",
+               "expected_answer": "2\nhello",
+               "test_cases": [{"input": "1 1", "expected_output": "2"},
+                              {"input": "hi", "expected_output": "hello"}]}
+        self.dataset.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        report = run_heldout_challenge(
+            engine=FakeEngine(["2\nhello"]), dataset_path=self.dataset,
+            report_path=self.root / "io.json")
+        metric = report["results"][0]["metrics"]
+        self.assertTrue(metric["passed"])
+        self.assertFalse(metric["execution_performed"])
+
 if __name__ == "__main__":
     unittest.main()
