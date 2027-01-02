@@ -66,8 +66,8 @@ class V2SupervisedTests(unittest.TestCase):
             dataset = SupervisedTurnDataset(path, tokenizer, sequence_length=128,
                                             split="train", stage="instruction")
             serialized = tokenizer.decode(dataset.windows[0][1:])
-        self.assertTrue(serialized.startswith("<user>\\nFollow the instruction"))
-        self.assertIn("\\n<assistant>\\n", serialized)
+        self.assertTrue(serialized.startswith("<user>\nFollow the instruction"))
+        self.assertIn("\n<assistant>\n", serialized)
 
     def test_instruction_stage_uses_only_prompt_response_records(self):
         with tempfile.TemporaryDirectory() as root:
