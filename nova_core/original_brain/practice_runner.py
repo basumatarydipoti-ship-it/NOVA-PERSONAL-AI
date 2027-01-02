@@ -8,6 +8,7 @@ from typing import Callable
 from .inference_v2 import V2InferenceEngine
 from .learning_loop import ContinuousLearningLoop
 from .evidence_verifier import verify_answer_evidence
+from .independent_reference_check import verify_against_independent_sources
 
 def run_practice_attempts(*, database: str | Path, checkpoint: str | Path,
                           output_path: str | Path, limit: int = 10,
@@ -52,6 +53,7 @@ def run_practice_attempts(*, database: str | Path, checkpoint: str | Path,
                 "SELECT m.text FROM study_tasks t JOIN study_material m USING(material_id) WHERE t.task_id=?",
                 (task["task_id"],),
             ).fetchone()
+            independent_sources = [dict(row) for row in db.execute("SELECT title,text,source_url FROM study_material ORDER BY material_id").fetchall()]
         if exists:
             skipped += 1
             continue
@@ -65,6 +67,7 @@ def run_practice_attempts(*, database: str | Path, checkpoint: str | Path,
         tokens = int(generated.get("generated_tokens", 0))
         created = datetime.now(timezone.utc).isoformat()
         evidence_verification = verify_answer_evidence(source_text=source["text"] if source is not None else "", answer=answer)
+        independent_reference_check = verify_against_independent_sources(answer=answer, sources=independent_sources)
         evaluation = None
         if evaluator is not None:
             if source is None:
@@ -84,6 +87,7 @@ def run_practice_attempts(*, database: str | Path, checkpoint: str | Path,
             "review_status": "pending_owner_review" if evaluation is not None else "pending_semantic_review",
             "semantic_evaluation": evaluation,
             "evidence_verification": evidence_verification,
+            "independent_reference_check": independent_reference_check,
             "approved_for_training": False,
         }
         with loop._connect() as db:
@@ -108,6 +112,8 @@ def run_practice_attempts(*, database: str | Path, checkpoint: str | Path,
         "attempted": len(records), "skipped_existing": skipped, "records": records,
         "evidence_verification_performed": True,
         "evidence_verification_is_semantic_proof": False,
+        "independent_reference_check_performed": True,
+        "independent_reference_check_is_semantic_proof": False,
         "semantic_grading_performed": evaluator is not None,
         "semantic_reviews_pending_owner": sum(1 for row in records if row["semantic_evaluation"] is not None),
         "keyword_score_written": False,
