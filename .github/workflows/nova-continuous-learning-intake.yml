@@ -1,0 +1,115 @@
+name: NOVA Continuous Learning Intake
+
+# GitHub scheduled workflows must live on the repository's default branch.
+# This workflow only checks out and runs the isolated nova-original-brain branch.
+# It does not modify source branches, train on pending data, or deploy anything.
+
+on:
+  schedule:
+    - cron: "17 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-continuous-learning-intake
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    name: Collect Hindi-English review candidates
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out isolated original brain
+        uses: actions/checkout@v4
+        with:
+          ref: nova-original-brain
+          path: original-brain
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install collector dependency
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Collect English candidates
+        run: |
+          python -m nova_core.original_brain.wikimedia_corpus \
+            --database /tmp/nova-corpus/inbox.sqlite3 --language en \
+            --query "mathematics" --query "computer science" --query "physics" \
+            --query "Indian history" --query "biology" --per-query 5
+        working-directory: original-brain
+
+      - name: Collect Hindi candidates
+        run: |
+          python -m nova_core.original_brain.wikimedia_corpus \
+            --database /tmp/nova-corpus/inbox.sqlite3 --language hi \
+            --query "गणित" --query "कंप्यूटर विज्ञान" --query "भौतिक विज्ञान" \
+            --query "भारत का इतिहास" --query "जीव विज्ञान" --per-query 5
+        working-directory: original-brain
+
+      - name: Build and validate pending review package
+        run: |
+          python - <<'PY'
+          import json, sqlite3
+          from pathlib import Path
+
+          db = sqlite3.connect("/tmp/nova-corpus/inbox.sqlite3")
+          db.row_factory = sqlite3.Row
+          rows = db.execute(
+              "SELECT * FROM curated_material WHERE status='pending' "
+              "ORDER BY language, source_title"
+          ).fetchall()
+
+          out = Path("nova-corpus-review")
+          out.mkdir(exist_ok=True)
+          with (out / "pending-candidates.jsonl").open("w", encoding="utf-8") as stream:
+              for row in rows:
+                  stream.write(json.dumps(dict(row), ensure_ascii=False) + "\n")
+
+          summary = {
+              "pending_candidates": len(rows),
+              "by_language": {
+                  lang: sum(1 for row in rows if row["language"] == lang)
+                  for lang in ("en", "hi")
+              },
+              "training_started": False,
+              "approval_required": True,
+              "source_review_required": True,
+              "note": (
+                  "Pending candidates only. Review content, source revision, "
+                  "notices and licence evidence before marking any material approved."
+              ),
+          }
+          (out / "summary.json").write_text(
+              json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8",
+          )
+
+          parsed = [
+              json.loads(line)
+              for line in (out / "pending-candidates.jsonl").read_text(encoding="utf-8").splitlines()
+              if line.strip()
+          ]
+          assert len(parsed) == len(rows), "JSONL record count mismatch"
+          assert all(item.get("status") == "pending" for item in parsed), "non-pending record found"
+          assert all(item.get("language") in ("en", "hi") for item in parsed), "unexpected language"
+          assert all(
+              item.get("license_name") and str(item.get("license_url", "")).startswith("https://")
+              for item in parsed
+          ), "missing licence evidence"
+          print(json.dumps(summary, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Upload review package
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-continuous-learning-pending-corpus
+          path: nova-corpus-review/
+          retention-days: 30
