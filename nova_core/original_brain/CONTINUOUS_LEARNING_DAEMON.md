@@ -74,3 +74,43 @@ This module does not yet run continuously from the daemon, automatically admit
 teacher output into a training corpus, perform neural weight updates, or promote
 a model. Those remain separate gated stages. The daemon and systemd unit are
 not deployed; an isolated always-on host is still required.
+
+
+## Owner-approved candidate training
+
+`approved_training_runner.py` is the next isolated stage. It reads a V2
+base checkpoint, a training JSONL file, and a separate approval manifest.
+Training fails closed unless the manifest contains `owner_approved: true`,
+the manifest SHA-256 matches the exact dataset bytes, and the requested stage
+is `conversation` or `instruction`. It trains a new candidate checkpoint
+without overwriting the base checkpoint and writes a report. Promotion is
+never attempted.
+
+Example approval manifest (the hash must be calculated after finalising the
+reviewed dataset):
+
+```json
+{
+  "owner_approved": true,
+  "dataset_sha256": "REPLACE_WITH_EXACT_SHA256",
+  "training_stage": "instruction"
+}
+```
+
+Example invocation:
+
+```bash
+python -m nova_core.original_brain.approved_training_runner \
+  --dataset /var/lib/nova/reviewed/approved-training.jsonl \
+  --manifest /var/lib/nova/reviewed/approval.json \
+  --base-checkpoint /var/lib/nova/candidates/student.pt \
+  --candidate-checkpoint /var/lib/nova/candidates/candidate-next.pt \
+  --report /var/lib/nova/reports/candidate-next.json \
+  --device cpu --epochs 1
+```
+
+The training dataset must pass the existing provenance/licence/split validator
+and include separate train and eval records. The owner approval is a deliberate
+local manifest step; teacher output is never auto-approved. Candidate evaluation
+and promotion remain separate gates. This runner is not connected to the
+24/7 daemon and does not make the system autonomous by itself.
