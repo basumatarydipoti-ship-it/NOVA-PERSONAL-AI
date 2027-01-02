@@ -23,7 +23,7 @@ class CandidatePipelineTests(unittest.TestCase):
             torch.save(payload, checkpoint)
             dataset = root / "data.jsonl"
             records = []
-            for split, suffix in (("train", "train"), ("eval", "heldout")):
+            for split, suffix in (("train", "train"), ("validation", "validation"), ("eval", "heldout")):
                 records.append({
                     "source_title": "fixture", "source_url": "https://example.org/fixture",
                     "license": "CC-BY-4.0", "license_url": "https://example.org/license",
