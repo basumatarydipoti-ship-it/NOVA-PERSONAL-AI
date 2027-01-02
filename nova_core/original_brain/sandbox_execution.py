@@ -45,8 +45,10 @@ resource.setrlimit(resource.RLIMIT_FSIZE, (1024 * 1024, 1024 * 1024))
 resource.setrlimit(resource.RLIMIT_NOFILE, (32, 32))
 resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 out, err = LimitedWriter(16384), LimitedWriter(16384)
+original_stdout, original_stderr = sys.stdout, sys.stderr
 sys.stdin = io.StringIO(input_text)
 sys.stdout, sys.stderr = out, err
+sys.__stdout__, sys.__stderr__ = out, err
 status = "ok"
 try:
     exec(compile(source, "<nova-submission>", "exec"),
@@ -54,7 +56,8 @@ try:
 except BaseException as exc:
     status = "error"
     err.write(type(exc).__name__ + ": " + str(exc) + "\n")
-sys.stdout, sys.stderr = sys.__stdout__, sys.__stderr__
+sys.stdout, sys.stderr = original_stdout, original_stderr
+sys.__stdout__, sys.__stderr__ = original_stdout, original_stderr
 print(json.dumps({"status": status, "stdout": out.getvalue(),
                   "stderr": err.getvalue(),
                   "output_truncated": out.truncated or err.truncated}))
