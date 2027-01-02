@@ -91,7 +91,7 @@ class MassiveCampaignSplitTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             dataset = Path(directory) / "prepared.jsonl"
             dataset.write_text(
-                "".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in prepared),
+                "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in prepared),
                 encoding="utf-8",
             )
             report = validate_corpus(dataset)
