@@ -48,6 +48,19 @@ def format_cognitive_prompt(
             continue
         role = message.role.upper()
         sections.append(f"{role} ({message.source}): {message.content}")
+    if result.context.selection_trace:
+        sections.append("\n[CONTEXT SELECTION TRACE]")
+        sections.append(
+            f"History omitted: {result.context.omitted_history}; "
+            f"memories omitted: {result.context.omitted_memories}; "
+            f"reference resolved: {result.context.reference_resolved}."
+        )
+        for item in result.context.selection_trace:
+            if item.selected:
+                sections.append(
+                    f"Selected history[{item.history_index}] role={item.role} "
+                    f"relevance={item.relevance_score:.2f} recency={item.recency_score:.2f}."
+                )
     sections.append(f"\n[INTENT]\n{result.intent.intent.value}")
     sections.append("\n[PROPOSED PLAN]")
     sections.extend(f"{index}. {step}" for index, step in enumerate(result.plan.steps, 1))
