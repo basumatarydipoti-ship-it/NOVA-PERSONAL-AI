@@ -122,6 +122,7 @@ def collect_candidates(
     queries: list[str],
     per_query: int = 10,
     pause_seconds: float = 0.5,
+    stage: str = "knowledge",
 ) -> dict:
     """Fetch article extracts into pending review, requiring per-page licence evidence."""
     if language not in API:
@@ -130,6 +131,8 @@ def collect_candidates(
         raise ValueError("at least one non-empty search query is required")
     if not 1 <= per_query <= 50 or pause_seconds < 0:
         raise ValueError("invalid collection limits")
+    if stage not in {"language", "knowledge"}:
+        raise ValueError("Wikimedia collection stage must be language or knowledge")
     inbox = MaterialCuration(database)
     added = duplicates = short = unlicensed = failed_attribution = 0
     pages_seen = set()
@@ -174,7 +177,7 @@ def collect_candidates(
                 inbox.add(
                     extract.strip(), source_title=f"{title} (revision {revision_id})",
                     source_url=pinned_url, license_name=license_name,
-                    license_url=license_url, language=language, stage="language",
+                    license_url=license_url, language=language, stage=stage,
                 )
                 added += 1
             except ValueError as exc:
@@ -200,10 +203,11 @@ def main(argv=None) -> int:
     parser.add_argument("--language", choices=("en", "hi"), required=True)
     parser.add_argument("--query", action="append", required=True)
     parser.add_argument("--per-query", type=int, default=10)
+    parser.add_argument("--stage", choices=("language", "knowledge"), default="knowledge")
     args = parser.parse_args(argv)
     print(json.dumps(collect_candidates(
         args.database, language=args.language, queries=args.query,
-        per_query=args.per_query,
+        per_query=args.per_query, stage=args.stage,
     ), indent=2, ensure_ascii=False))
     return 0
 
