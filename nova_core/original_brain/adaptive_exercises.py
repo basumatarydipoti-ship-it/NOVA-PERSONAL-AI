@@ -53,6 +53,17 @@ def generate_adaptive_exercises(*, database: str | Path, limit: int = 20) -> dic
         raise ValueError("limit must be between 1 and 100")
     loop = ContinuousLearningLoop(database)
     with loop._connect() as db:
+        review_table = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='generated_practice_review'"
+        ).fetchone()
+        if review_table is None:
+            return {
+                "mode": "owner_review_gated_adaptive_exercise_generation",
+                "new_exercises": 0, "already_present": 0, "exercises": [],
+                "reason": "no practice review table exists yet",
+                "requires_owner_review": True, "neural_training_started": False,
+                "model_promoted": False, "production_changed": False,
+            }
         # A score only counts when its review row is explicitly owner-approved.
         rows = db.execute("""
             SELECT t.task_id, t.material_id, t.question, m.title, m.text,
