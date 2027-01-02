@@ -80,7 +80,7 @@ def build_reviewed_dataset(*, reviews_path: str | Path, output_path: str | Path,
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("w", encoding="utf-8") as stream:
         for row in rows:
-            stream.write(json.dumps(row, ensure_ascii=False) + "\\n")
+            stream.write(json.dumps(row, ensure_ascii=False) + "\n")
     manifest = {
         "owner_approved": True,
         "dataset_sha256": sha256_file(output),
@@ -92,7 +92,7 @@ def build_reviewed_dataset(*, reviews_path: str | Path, output_path: str | Path,
     }
     manifest_file = Path(manifest_path)
     manifest_file.parent.mkdir(parents=True, exist_ok=True)
-    manifest_file.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    manifest_file.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return manifest
 
 
