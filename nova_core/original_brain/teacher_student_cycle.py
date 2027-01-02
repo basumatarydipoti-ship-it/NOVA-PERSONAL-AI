@@ -66,10 +66,13 @@ def _json_object(text: str) -> dict:
 def run_cycle(
     *, checkpoint: str | Path, materials_path: str | Path, output_path: str | Path,
     teacher: Teacher, device: str = "cpu", max_materials: int = 3,
+    max_retries: int = 1,
 ) -> dict:
-    """Ask tutor for a quiz, let NOVA answer, then request an evidence-based critique."""
+    """Quiz the V2 student, critique its answer, and run a bounded revision attempt."""
     if not 1 <= max_materials <= 20:
         raise ValueError("max_materials must be between 1 and 20")
+    if not 0 <= max_retries <= 2:
+        raise ValueError("max_retries must be between 0 and 2")
     engine = V2InferenceEngine(checkpoint, device=device)
     materials = []
     for line_no, line in enumerate(Path(materials_path).read_text(encoding="utf-8").splitlines(), 1):
@@ -103,22 +106,52 @@ def run_cycle(
         if not isinstance(question, str) or not question.strip() or not isinstance(reference, str) or not reference.strip():
             raise ValueError("teacher quiz must include non-empty question and reference_answer")
         student = engine.generate(question, max_new_tokens=160, temperature=0.65)["text"].strip()
-        critique = _json_object(teacher.ask(
-            "Evaluate this student's answer against the source and reference answer. "
-            "Return JSON with integer score from 0 to 100, feedback, and key_missing. "
-            "Do not reward unsupported claims.\n"
-            f"Source: {material['text'][:5000]}\nQuestion: {question}\n"
-            f"Reference answer: {reference}\nStudent answer: {student}"
-        ))
-        score = critique.get("score")
-        if not isinstance(score, int) or isinstance(score, bool) or not 0 <= score <= 100:
-            raise ValueError("teacher score must be an integer from 0 to 100")
+
+        def evaluate(answer: str) -> dict:
+            result = _json_object(teacher.ask(
+                "Evaluate this student's answer against the source and reference answer. "
+                "Return JSON with integer score from 0 to 100, feedback, and key_missing. "
+                "Do not reward unsupported claims.\\n"
+                f"Source: {material['text'][:5000]}\\nQuestion: {question}\\n"
+                f"Reference answer: {reference}\\nStudent answer: {answer}"
+            ))
+            score_value = result.get("score")
+            if not isinstance(score_value, int) or isinstance(score_value, bool) or not 0 <= score_value <= 100:
+                raise ValueError("teacher score must be an integer from 0 to 100")
+            if not isinstance(result.get("feedback"), str):
+                raise ValueError("teacher feedback must be text")
+            return result
+
+        initial_critique = evaluate(student)
+        attempts = [{"answer": student, "evaluation": initial_critique}]
+        current_answer, current_critique = student, initial_critique
+        for _ in range(max_retries):
+            revision_prompt = (
+                "Revise your previous answer using the tutor feedback. Use only the source. "
+                "Correct missing concepts and avoid unsupported claims.\\n"
+                f"Source: {material['text'][:5000]}\\nQuestion: {question}\\n"
+                f"Previous answer: {current_answer}\\n"
+                f"Tutor feedback: {current_critique['feedback']}\\n"
+                f"Missing concepts: {current_critique.get('key_missing', [])}"
+            )
+            revised = engine.generate(revision_prompt, max_new_tokens=160, temperature=0.45)["text"].strip()
+            if not revised or revised == current_answer:
+                break
+            revised_critique = evaluate(revised)
+            attempts.append({"answer": revised, "evaluation": revised_critique})
+            current_answer, current_critique = revised, revised_critique
+
         records.append({
             "record_id": f"teacher-cycle:{material['material_id']}",
             "prompt": question,
             "response": reference,
             "student_response": student,
-            "teacher_evaluation": critique,
+            "revision_response": current_answer if len(attempts) > 1 else None,
+            "attempts": attempts,
+            "initial_score": initial_critique["score"],
+            "final_score": current_critique["score"],
+            "score_change": current_critique["score"] - initial_critique["score"],
+            "teacher_evaluation": current_critique,
             "training_stage": "instruction",
             "split": "train",
             "approved_for_training": False,
@@ -137,7 +170,9 @@ def run_cycle(
         "records": records,
         "summary": {
             "materials_processed": len(records),
-            "mean_teacher_score": round(sum(r["teacher_evaluation"]["score"] for r in records) / len(records), 2) if records else None,
+            "mean_teacher_score": round(sum(r["final_score"] for r in records) / len(records), 2) if records else None,
+            "mean_score_change": round(sum(r["score_change"] for r in records) / len(records), 2) if records else None,
+            "revision_attempts": sum(max(0, len(r["attempts"]) - 1) for r in records),
             "training_started": False,
             "owner_review_required": True,
             "model_promoted": False,
