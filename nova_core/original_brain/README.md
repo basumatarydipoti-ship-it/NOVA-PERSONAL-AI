@@ -175,6 +175,15 @@ depends on the coverage and accuracy of the stored memory corpus.
 - Candidate training requires explicit approval, evaluates on the held-out partition, writes a verified candidate checkpoint and refuses overwrite.
 - This remains an experimental learned projection over hashed lexical/subword features, not a pretrained language model or proof of human-like semantic understanding. It is not connected to the production assistant.
 
+## Leakage-aware triplet data and model selection
+
+- Semantic triplet datasets now have separate training, validation and final evaluation partitions. Splitting is performed by connected text components, so an anchor, positive or negative phrase cannot leak across partitions.
+- Validation triplets select the training checkpoint and control validation early stopping. Final evaluation triplets are held back for the final ranking report and are not used for model selection.
+- The dataset digest covers every partition and its reviewed triplet provenance. Validation checks partition types, duplicate records, text overlap and checksum integrity.
+- `write_semantic_triplets` and `load_semantic_triplets` provide UTF-8 JSONL persistence, strict field validation, line-specific parse errors and atomic file replacement.
+- Pending records can be loaded for review, but they cannot enter a training dataset until explicitly approved.
+- The triplet candidate report records validation and final evaluation separately. Candidate training still requires explicit approval and does not promote or connect a model to production.
+
 ## Grouped semantic retrieval benchmarks
 
 - semantic_benchmark.py evaluates approved query/candidate cases without training or changing the encoder.
