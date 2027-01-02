@@ -41,6 +41,24 @@ class PendingCurriculumGateTests(unittest.TestCase):
             report = validate_pending_batch(path)
         self.assertTrue(any("cannot enter a data split" in error for error in report["errors"]))
 
+    def test_punctuation_variants_are_detected_as_duplicate_prompts(self):
+        rows = [json.loads(line) for line in BATCH.read_text(encoding="utf-8").splitlines()]
+        rows[1]["messages"][0]["content"] = rows[0]["messages"][0]["content"].replace("?", "!!!")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "duplicate.jsonl"
+            path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in rows), encoding="utf-8")
+            report = validate_pending_batch(path)
+        self.assertTrue(any("duplicate normalized prompt" in error for error in report["errors"]))
+
+    def test_malformed_difficulty_is_reported_without_crashing(self):
+        rows = [json.loads(line) for line in BATCH.read_text(encoding="utf-8").splitlines()]
+        rows[0]["difficulty"] = ["not", "a", "difficulty"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "bad.jsonl"
+            path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in rows), encoding="utf-8")
+            report = validate_pending_batch(path)
+        self.assertTrue(any("difficulty must be easy" in error for error in report["errors"]))
+
 
 if __name__ == "__main__":
     unittest.main()
