@@ -202,3 +202,22 @@ python -m nova_core.original_brain.candidate_pipeline \
 ```
 
 This is a manually invoked pipeline at present; the daemon does not invoke it.
+
+## Five-domain held-out benchmark suite
+
+`benchmark_suite.py` compares a baseline and candidate V2 checkpoint on five
+separate, owner-curated eval files: language, conversation, knowledge,
+instructions, and reasoning. Every file must contain approved records in its
+`eval` split and use either the conversation or instruction training format.
+The evaluator checks each pair against the exact same dataset and records
+response-token loss/perplexity in the experiment tracker. Missing domains or
+reusing one file for multiple domains fail closed.
+
+The suite is invoked from Python with `evaluate_benchmark_suite`, supplying
+`benchmark_datasets` and `benchmark_stages` dictionaries keyed by all five
+domain names. It writes a JSON comparison report. This is a measurement gate,
+not a capability certificate: low loss does not prove factual accuracy,
+reasoning correctness, coding ability, or real-world solar expertise. Dataset
+curation and semantic/task-based scoring remain necessary. The suite never
+promotes or deploys a model.
+
