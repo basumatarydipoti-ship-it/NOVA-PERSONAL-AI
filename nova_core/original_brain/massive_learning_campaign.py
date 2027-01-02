@@ -27,48 +27,106 @@ def _source_group_key(source_url: str) -> str:
                        parsed.query, ""))
 
 
+def _prompt_group_keys(row: dict) -> set[str]:
+    """Return the same normalized user-prompt fingerprints used by corpus validation."""
+    messages = row.get("messages")
+    if not isinstance(messages, list):
+        return set()
+    fingerprints = set()
+    for message in messages:
+        if not isinstance(message, dict) or message.get("role") != "user":
+            continue
+        value = message.get("content")
+        if not isinstance(value, str) or not value.strip():
+            continue
+        fingerprint = re.sub(r"[^\\w\\s]", " ", value.casefold(), flags=re.UNICODE)
+        fingerprint = " ".join(fingerprint.split())
+        if fingerprint:
+            fingerprints.add(fingerprint)
+    return fingerprints
+
+
 def prepare_training_records(records: list[dict], *, validation_fraction: float = 0.1) -> list[dict]:
-    """Create a deterministic source-grouped validation split without moving eval data."""
+    """Create deterministic source- and prompt-grouped validation without moving eval data."""
     if not 0.0 < validation_fraction < 1.0:
         raise ValueError("validation_fraction must be between 0 and 1")
+
+    # Union records connected by either the same source page or the same user prompt.
+    parent: dict[tuple[str, str], tuple[str, str]] = {}
+
+    def find(node: tuple[str, str]) -> tuple[str, str]:
+        parent.setdefault(node, node)
+        if parent[node] != node:
+            parent[node] = find(parent[node])
+        return parent[node]
+
+    def union(left: tuple[str, str], right: tuple[str, str]) -> None:
+        root_left, root_right = find(left), find(right)
+        if root_left != root_right:
+            # Lexical root selection makes the component stable for a fixed node set.
+            low, high = sorted((root_left, root_right))
+            parent[high] = low
+
+    row_nodes: dict[int, tuple[str, str]] = {}
+    for index, row in enumerate(records):
+        if row.get("approved_for_training") is not True or row.get("split", "train") != "train":
+            continue
+        source_url = row.get("source_url")
+        if not isinstance(source_url, str) or not source_url.strip():
+            raise ValueError("approved training records require a source_url")
+        source_node = ("source", _source_group_key(source_url))
+        find(source_node)
+        row_nodes[index] = source_node
+        for fingerprint in sorted(_prompt_group_keys(row)):
+            union(source_node, ("prompt", fingerprint))
+
+    components: dict[tuple[str, str], set[tuple[str, str]]] = {}
+    for node in list(parent):
+        components.setdefault(find(node), set()).add(node)
+    component_keys = {
+        root: json.dumps(sorted(nodes), ensure_ascii=False, separators=(",", ":"))
+        for root, nodes in components.items()
+    }
+
     threshold = int(validation_fraction * (2 ** 64))
+    component_is_validation: dict[str, bool] = {}
+    component_languages: dict[str, set[str]] = {}
     prepared = []
-    group_languages: dict[str, set[str]] = {}
-    group_is_validation: dict[str, bool] = {}
-    for row in records:
+    for index, row in enumerate(records):
         item = dict(row)
-        if item.get("approved_for_training") is True and item.get("split", "train") == "train":
-            source_url = item.get("source_url")
-            if not isinstance(source_url, str) or not source_url.strip():
-                raise ValueError("approved training records require a source_url")
-            group = _source_group_key(source_url)
-            digest = hashlib.sha256(group.encode("utf-8")).digest()
+        source_node = row_nodes.get(index)
+        if source_node is not None:
+            root = find(source_node)
+            group_key = component_keys[root]
+            digest = hashlib.sha256(group_key.encode("utf-8")).digest()
             bucket = int.from_bytes(digest[:8], "big")
-            group_is_validation.setdefault(group, bucket < threshold)
+            component_is_validation[group_key] = bucket < threshold
             language = item.get("language")
             if language in {"en", "hi"}:
-                group_languages.setdefault(group, set()).add(language)
-            item["_campaign_source_group"] = group
+                component_languages.setdefault(group_key, set()).add(language)
+            item["_campaign_group_key"] = group_key
         prepared.append(item)
 
-    # Guarantee bilingual validation coverage by moving whole source groups only.
+    # Guarantee bilingual validation coverage by moving whole connected components.
     for language in ("en", "hi"):
         has_validation = any(
             row.get("approved_for_training") is True and row.get("language") == language
             and row.get("split") == "train"
-            and group_is_validation.get(row.get("_campaign_source_group"), False)
+            and component_is_validation.get(row.get("_campaign_group_key"), False)
             for row in prepared
         )
         if not has_validation:
-            candidates = sorted(group for group, langs in group_languages.items() if language in langs)
+            candidates = sorted(
+                key for key, langs in component_languages.items() if language in langs
+            )
             if not candidates:
                 raise ValueError(f"no approved {language} training records available for validation")
-            group_is_validation[candidates[0]] = True
+            component_is_validation[candidates[0]] = True
 
     for item in prepared:
-        group = item.pop("_campaign_source_group", None)
-        if group is not None:
-            item["split"] = "validation" if group_is_validation[group] else "train"
+        group_key = item.pop("_campaign_group_key", None)
+        if group_key is not None:
+            item["split"] = "validation" if component_is_validation[group_key] else "train"
     return prepared
 
 def main() -> None:
