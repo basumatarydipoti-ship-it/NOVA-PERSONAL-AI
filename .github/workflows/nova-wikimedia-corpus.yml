@@ -1,0 +1,75 @@
+name: NOVA Hindi-English Corpus Candidates
+
+on:
+  push:
+    branches:
+      - nova-original-brain
+    paths:
+      - "nova_core/original_brain/wikimedia_corpus.py"
+      - ".github/workflows/nova-wikimedia-corpus.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  collect-candidates:
+    name: Collect pending, revision-pinned candidates
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out isolated brain branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Collect English candidates
+        run: |
+          python -m nova_core.original_brain.wikimedia_corpus \
+            --database /tmp/nova-corpus/inbox.sqlite3 --language en \
+            --query "mathematics" --query "computer science" --query "physics" \
+            --query "Indian history" --query "biology" --per-query 5
+
+      - name: Collect Hindi candidates
+        run: |
+          python -m nova_core.original_brain.wikimedia_corpus \
+            --database /tmp/nova-corpus/inbox.sqlite3 --language hi \
+            --query "गणित" --query "कंप्यूटर विज्ञान" --query "भौतिक विज्ञान" \
+            --query "भारत का इतिहास" --query "जीव विज्ञान" --per-query 5
+
+      - name: Export pending review package
+        run: |
+          python - <<'PY'
+          import json, sqlite3
+          from pathlib import Path
+          db = sqlite3.connect("/tmp/nova-corpus/inbox.sqlite3")
+          db.row_factory = sqlite3.Row
+          rows = db.execute("SELECT * FROM curated_material WHERE status='pending' ORDER BY language, source_title").fetchall()
+          out = Path("nova-corpus-review")
+          out.mkdir(exist_ok=True)
+          with (out / "pending-candidates.jsonl").open("w", encoding="utf-8") as f:
+              for row in rows:
+                  f.write(json.dumps(dict(row), ensure_ascii=False) + "\n")
+          summary = {
+              "pending_candidates": len(rows),
+              "by_language": {
+                  lang: sum(1 for row in rows if row["language"] == lang)
+                  for lang in ("en", "hi")
+              },
+              "training_started": False,
+              "approval_required": True,
+              "note": "Candidates are unapproved. Review source content, revision, imported material notices, and licence before any training use."
+          }
+          (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+          print(json.dumps(summary, indent=2))
+          PY
+
+      - name: Upload review package
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-hindi-english-pending-corpus
+          path: nova-corpus-review/
+          retention-days: 30
