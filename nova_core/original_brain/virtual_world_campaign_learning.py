@@ -107,14 +107,15 @@ class MultiDaySolarQLearner:
 
 
 def evaluate_campaign(policy: MultiDaySolarQLearner, *, seeds: list[int],
-                      difficulty: int = 2, random_policy: bool = False) -> dict[str, Any]:
+                      difficulty: int = 2, random_policy: bool = False,
+                      stress_profile: str = "baseline") -> dict[str, Any]:
     if not seeds:
         raise ValueError("at least one held-out seed is required")
     rewards, energy, costs = [], [], []
     action_counts = {action: 0 for action in ACTIONS}
     export_attempts = 0
     for seed in seeds:
-        world = MultiDaySolarWorld(seed=seed, difficulty=difficulty)
+        world = MultiDaySolarWorld(seed=seed, difficulty=difficulty, stress_profile=stress_profile)
         obs = world.observe()
         total = 0.0
         while not obs["ended"]:
@@ -140,6 +141,7 @@ def evaluate_campaign(policy: MultiDaySolarQLearner, *, seeds: list[int],
         "success_rate": round(sum(x > 0 for x in energy) / len(energy), 5),
         "difficulty": difficulty,
         "random_policy": random_policy,
+        "stress_profile": stress_profile,
         "real_world_controller": False,
     }
 
@@ -173,6 +175,49 @@ def evaluate_campaign_difficulty_sweep(policy: MultiDaySolarQLearner, *, seeds: 
     }
 
 
+
+def evaluate_campaign_stress_profiles(policy: MultiDaySolarQLearner, *, seeds: list[int],
+                                      difficulty: int = 2) -> dict[str, Any]:
+    """Evaluate one frozen policy against deterministic adverse simulator conditions."""
+    if not seeds:
+        raise ValueError("at least one held-out seed is required")
+    profiles = (
+        "severe_weather",
+        "prolonged_grid_outage",
+        "repeated_inverter_faults",
+        "compound_stress",
+    )
+    results: dict[str, Any] = {}
+    for profile in profiles:
+        learned = evaluate_campaign(
+            policy, seeds=seeds, difficulty=difficulty, stress_profile=profile
+        )
+        baseline = evaluate_campaign(
+            MultiDaySolarQLearner(seed=seeds[0] + difficulty),
+            seeds=seeds,
+            difficulty=difficulty,
+            random_policy=True,
+            stress_profile=profile,
+        )
+        results[profile] = {
+            "learned_policy": learned,
+            "random_baseline": baseline,
+            "success_rate_delta": round(learned["success_rate"] - baseline["success_rate"], 5),
+            "mean_export_delta_kwh": round(
+                learned["mean_exported_kwh"] - baseline["mean_exported_kwh"], 3
+            ),
+        }
+    return {
+        "policy_frozen_across_profiles": True,
+        "training_per_profile": False,
+        "heldout_seed_count_per_profile": len(seeds),
+        "difficulty": difficulty,
+        "profiles": results,
+        "scope": "deterministic adverse scenarios in seven-day educational simulator only",
+        "real_world_controller": False,
+    }
+
+
 def train_campaign_and_compare(*, episodes: int = 10000, train_seed: int = 20270110,
                                eval_seed: int = 20279900, eval_episodes: int = 1000,
                                difficulty: int = 2, output: str | Path | None = None) -> dict[str, Any]:
@@ -199,4 +244,4 @@ def train_campaign_and_compare(*, episodes: int = 10000, train_seed: int = 20270
     return result
 
 
-__all__ = ["campaign_state_key", "MultiDaySolarQLearner", "evaluate_campaign", "evaluate_campaign_difficulty_sweep", "train_campaign_and_compare"]
+__all__ = ["campaign_state_key", "MultiDaySolarQLearner", "evaluate_campaign", "evaluate_campaign_difficulty_sweep", "evaluate_campaign_stress_profiles", "train_campaign_and_compare"]
