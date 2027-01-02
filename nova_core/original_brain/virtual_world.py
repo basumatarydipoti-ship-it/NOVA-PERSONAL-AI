@@ -92,7 +92,7 @@ def make_task(domain: str, *, seed: int, index: int, language: str = "en",
         correct_index = {"evidence": 0, "assumption": 0, "uncertainty": 1}[correct]
         prompt = _render(language,
             f"Case {index + 1}: choose the best definition of {correct}: " + "; ".join(f"{labels[i]}) {v}" for i, v in enumerate(choices[correct])),
-            f"मामला {index + 1}: {correct} की सबसे सही परिभाषा चुनें: " + "; ".join(f"{labels[i]}) {v}" for i, v in enumerate(choices[correct]))
+            f"मामला {index + 1}: {correct} की सबसे सही परिभाषा चुनें: " + "; ".join(f"{labels[i]}) {v}" for i, v in enumerate(choices[correct])))
         answer = labels[correct_index]
         explanation = f"The correct choice is {answer}: {choices[correct][correct_index]}."
     return WorldTask(_task_id(seed, domain, index, language), domain, language,
