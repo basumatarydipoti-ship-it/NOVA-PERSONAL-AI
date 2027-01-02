@@ -15,6 +15,7 @@ import torch
 from torch.utils.data import DataLoader, Dataset
 
 from .model_v2 import NovaLanguageModelV2, NovaV2Config
+from .corpus import validate_corpus
 from .tokenizer import BPETokenizer, ByteTokenizer, tokenizer_to_dict
 
 
@@ -133,6 +134,9 @@ def train_v2_pretraining(
 ) -> dict:
     """Train V2 from scratch, evaluate held-out documents, and atomically save."""
     cfg = training_config or PretrainingConfig()
+    validation = validate_corpus(dataset_path)
+    if validation["errors"]:
+        raise ValueError("corpus validation failed: " + "; ".join(validation["errors"][:8]))
     if model_config.vocab_size != tokenizer.vocab_size:
         raise ValueError("model vocabulary size must match tokenizer vocabulary size")
     if cfg.device.startswith("cuda") and not torch.cuda.is_available():
