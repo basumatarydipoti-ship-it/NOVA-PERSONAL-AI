@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import unittest
 
-from .massive_learning_campaign import prepare_training_records
+from .massive_learning_campaign import _source_group_key, prepare_training_records
 
 
 class MassiveCampaignSplitTests(unittest.TestCase):
@@ -25,6 +25,31 @@ class MassiveCampaignSplitTests(unittest.TestCase):
             page = row["source_url"].split("#", 1)[0]
             grouped.setdefault(page, set()).add(row["split"])
         self.assertTrue(all(len(splits) == 1 for splits in grouped.values()))
+
+    def test_seed_record_fragments_remain_distinct_sources(self):
+        first = "https://example.org/seed_conversations.jsonl#record-001"
+        second = "https://example.org/seed_conversations.jsonl#record-002"
+        self.assertNotEqual(_source_group_key(first), _source_group_key(second))
+
+    def test_normal_page_anchors_share_one_source_group(self):
+        first = "https://example.org/lesson#part-a"
+        second = "https://example.org/lesson#part-b"
+        self.assertEqual(_source_group_key(first), _source_group_key(second))
+
+    def test_validation_split_keeps_both_languages_and_training_examples(self):
+        rows = [
+            {"id": f"en-{i}", "source_url": f"https://example.org/en/{i}",
+             "approved_for_training": True, "language": "en", "split": "train"}
+            for i in range(20)
+        ] + [
+            {"id": f"hi-{i}", "source_url": f"https://example.org/hi/{i}",
+             "approved_for_training": True, "language": "hi", "split": "train"}
+            for i in range(20)
+        ]
+        prepared = prepare_training_records(rows, validation_fraction=0.2)
+        for language in ("en", "hi"):
+            self.assertTrue(any(r["language"] == language and r["split"] == "validation" for r in prepared))
+            self.assertTrue(any(r["language"] == language and r["split"] == "train" for r in prepared))
 
     def test_eval_records_are_never_moved(self):
         rows = [
