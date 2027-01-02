@@ -1,4 +1,6 @@
 import unittest
+import tempfile
+from pathlib import Path
 
 import torch
 
@@ -143,6 +145,78 @@ class MultiViewEncoderTests(unittest.TestCase):
         encoder.fit(self.train)
         with self.assertRaises(ValueError):
             encoder.evaluate_pairs(self.validation, threshold=float("nan"))
+
+    def test_encode_many_matches_single_encoding(self):
+        encoder = MultiViewSemanticEncoder(self.config)
+        encoder.fit(self.train)
+        texts = ["solar energy", "classical music", "wind power"]
+        batch = encoder.encode_many(texts)
+        self.assertEqual(tuple(batch.shape), (3, self.config.embedding_dim))
+        for index, text in enumerate(texts):
+            self.assertTrue(torch.allclose(batch[index], encoder.encode(text), atol=1e-6))
+
+    def test_rank_is_stable_and_returns_original_indices(self):
+        encoder = MultiViewSemanticEncoder(self.config)
+        encoder.fit(self.train)
+        candidates = ["classical music", "solar photovoltaic power", "wind electricity"]
+        ranked = encoder.rank("solar panels", candidates, limit=2)
+        self.assertEqual(len(ranked), 2)
+        self.assertEqual(ranked, encoder.rank("solar panels", candidates, limit=2))
+        self.assertTrue(all(0 <= index < len(candidates) for index, _ in ranked))
+
+    def test_triplet_evaluation_reports_margin_and_violations(self):
+        encoder = MultiViewSemanticEncoder(self.config)
+        encoder.fit(self.train)
+        metrics = encoder.evaluate_triplets([
+            ("solar panels", "photovoltaic energy", "piano concert"),
+            ("wind electricity", "wind power", "ocean tide"),
+        ], margin=0.1)
+        self.assertEqual(metrics["count"], 2)
+        self.assertGreaterEqual(metrics["accuracy"], 0.0)
+        self.assertLessEqual(metrics["accuracy"], 1.0)
+        self.assertIn("margin_violation_rate", metrics)
+
+    def test_triplet_evaluation_validates_inputs(self):
+        encoder = MultiViewSemanticEncoder(self.config)
+        with self.assertRaises(RuntimeError):
+            encoder.evaluate_triplets([("a", "b", "c")])
+        encoder.fit(self.train)
+        with self.assertRaises(ValueError):
+            encoder.evaluate_triplets([("a", "b")])
+        with self.assertRaises(ValueError):
+            encoder.evaluate_triplets([("a", "b", "c")], margin=float("nan"))
+
+    def test_checkpoint_round_trip_preserves_fingerprint_and_output(self):
+        encoder = MultiViewSemanticEncoder(self.config)
+        encoder.fit(self.train)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "multi-view.pt"
+            encoder.save(path)
+            restored = MultiViewSemanticEncoder.load(path)
+            self.assertEqual(restored.fingerprint(), encoder.fingerprint())
+            self.assertTrue(torch.allclose(restored.encode("solar energy"),
+                                           encoder.encode("solar energy"), atol=1e-6))
+            self.assertEqual(restored.last_training_report, encoder.last_training_report)
+
+    def test_checkpoint_rejects_modified_weights(self):
+        encoder = MultiViewSemanticEncoder(self.config)
+        encoder.fit(self.train)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "multi-view.pt"
+            encoder.save(path)
+            payload = torch.load(path, map_location="cpu", weights_only=True)
+            first = next(iter(payload["state_dict"]))
+            payload["state_dict"][first].view(-1)[0] += 0.5
+            torch.save(payload, path)
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                MultiViewSemanticEncoder.load(path)
+
+    def test_checkpoint_rejects_unknown_format(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "bad.pt"
+            torch.save({"format_version": 999}, path)
+            with self.assertRaisesRegex(ValueError, "format"):
+                MultiViewSemanticEncoder.load(path)
 
     def test_fingerprint_changes_after_training(self):
         encoder = MultiViewSemanticEncoder(self.config)
