@@ -18,7 +18,7 @@ def normalize_text(text: str) -> str:
 
 def extract_features(text: str, *, word_ngram_max: int = 2,
                      char_ngram_min: int = 2, char_ngram_max: int = 5,
-                     skip_distance: int = 1) -> Counter[str]:
+                     skip_distance: int = 2) -> Counter[str]:
     if not isinstance(word_ngram_max, int) or isinstance(word_ngram_max, bool) or word_ngram_max < 1:
         raise ValueError("word_ngram_max must be a positive integer")
     if (not isinstance(char_ngram_min, int) or isinstance(char_ngram_min, bool)
@@ -41,6 +41,8 @@ def extract_features(text: str, *, word_ngram_max: int = 2,
         if token in _NEGATIONS:
             for distance, following in enumerate(tokens[index + 1:index + 4], start=1):
                 features[f"neg{distance}:" + token + " " + following] += 2.0 / distance
+                if distance == 1:
+                    features["neg:" + token + " " + following] += 2.0
     padded = "^" + normalized + "$"
     for size in range(char_ngram_min, char_ngram_max + 1):
         for start in range(max(0, len(padded) - size + 1)):
@@ -98,7 +100,10 @@ def explain_feature_overlap(left: str, right: str, *, limit: int = 12) -> dict[s
     if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
         raise ValueError("limit must be a positive integer")
     a, b = extract_features(left), extract_features(right)
-    shared = sorted(set(a) & set(b), key=lambda key: (-min(a[key], b[key]), key))
+    shared = sorted(set(a) & set(b), key=lambda key: (
+        0 if key.startswith(("w:", "skip:", "neg")) else 1,
+        -min(a[key], b[key]), key
+    ))
     return {"shared_features": shared[:limit], "shared_count": len(shared),
             "left_only_count": len(set(a) - set(b)),
             "right_only_count": len(set(b) - set(a))}
