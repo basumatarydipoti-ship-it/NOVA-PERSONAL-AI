@@ -97,8 +97,8 @@ jobs:
               "candidate/nova-v2-hindi-english-conversation.pt"
           )
           prompts = [
-              "<user>\\nMaster: Hello, NOVA. Introduce yourself briefly.\\n<assistant>\\n",
-              "<user>\\nMaster: Mujhe project plan karne mein help karo.\\n<assistant>\\n",
+              "<user>\nMaster: Hello, NOVA. Introduce yourself briefly.\n<assistant>\n",
+              "<user>\nMaster: Mujhe project plan karne mein help karo.\n<assistant>\n",
           ]
           results = [
               {"prompt": prompt, "response": generator.generate(prompt, max_new_tokens=48)}
