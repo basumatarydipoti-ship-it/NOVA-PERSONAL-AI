@@ -221,3 +221,21 @@ reasoning correctness, coding ability, or real-world solar expertise. Dataset
 curation and semantic/task-based scoring remain necessary. The suite never
 promotes or deploys a model.
 
+
+## Local V2 practice attempts
+
+`practice_runner.py` loads the isolated V2 checkpoint and generates bounded
+answers for queued study tasks. It records each attempt with the checkpoint
+SHA-256, source URL, task ID and timestamp in a separate SQLite table and writes
+a JSON review package. The same task/checkpoint pair is not generated twice.
+Attempts are marked `pending_semantic_review`; they are not inserted into the
+keyword-graded attempt table, are not automatically scored, and cannot enter
+training. A new checkpoint hash allows a fresh attempt.
+
+The study supervisor invokes this local runner when `--checkpoint` is supplied,
+even with Gemini teacher mode disabled. Without a checkpoint it continues to
+ingest approved study material and prepare tasks only. The V2 model may be
+untrained and produce gibberish; generated text is only a practice attempt,
+not evidence of understanding. Semantic review and owner approval are still
+required before any data can be considered for training.
+
