@@ -1,0 +1,122 @@
+name: NOVA massive Hindi-English knowledge acquisition
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - nova-original-brain
+    paths:
+      - ".github/workflows/nova-massive-knowledge-campaign.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  collect-knowledge:
+    name: Collect a large, revision-pinned bilingual knowledge batch for owner review
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out isolated original-brain branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Collect English knowledge candidates
+        run: |
+          python -m nova_core.original_brain.wikimedia_corpus \
+            --database /tmp/nova-knowledge/inbox.sqlite3 --language en --stage knowledge --per-query 20 \
+            --query "mathematics algebra geometry calculus probability statistics" \
+            --query "physics mechanics electricity electromagnetism thermodynamics" \
+            --query "chemistry atoms reactions materials chemistry" \
+            --query "biology genetics ecology human biology" \
+            --query "computer science algorithms data structures operating systems" \
+            --query "programming Python software engineering databases" \
+            --query "artificial intelligence machine learning neural networks" \
+            --query "logic critical thinking scientific method" \
+            --query "astronomy space science planetary science" \
+            --query "climate science weather hydrology" \
+            --query "renewable energy solar energy photovoltaics" \
+            --query "electrical engineering power systems inverters batteries" \
+            --query "energy storage electric grid transmission distribution" \
+            --query "economics accounting corporate finance project finance" \
+            --query "business management operations supply chain logistics" \
+            --query "law contracts property law land registration" \
+            --query "India history geography constitution economy" \
+            --query "communication writing rhetoric argumentation" \
+            --query "statistics data analysis research methodology" \
+            --query "safety engineering risk management cybersecurity" \
+            --query "agriculture soil water management" \
+            --query "materials science construction engineering" \
+            --query "decision theory game theory optimization" \
+            --query "education learning psychology memory" \
+            --query "ethics philosophy epistemology"
+      - name: Collect Hindi knowledge candidates
+        run: |
+          python -m nova_core.original_brain.wikimedia_corpus \
+            --database /tmp/nova-knowledge/inbox.sqlite3 --language hi --stage knowledge --per-query 20 \
+            --query "गणित बीजगणित ज्यामिति कलन प्रायिकता सांख्यिकी" \
+            --query "भौतिकी यांत्रिकी विद्युत चुंबकत्व ऊष्मागतिकी" \
+            --query "रसायन विज्ञान परमाणु रासायनिक अभिक्रिया पदार्थ" \
+            --query "जीव विज्ञान आनुवंशिकी पारिस्थितिकी मानव जीव विज्ञान" \
+            --query "कंप्यूटर विज्ञान एल्गोरिदम डेटा संरचना ऑपरेटिंग सिस्टम" \
+            --query "प्रोग्रामिंग पाइथन सॉफ्टवेयर इंजीनियरिंग डेटाबेस" \
+            --query "कृत्रिम बुद्धिमत्ता मशीन लर्निंग न्यूरल नेटवर्क" \
+            --query "तर्कशास्त्र आलोचनात्मक चिंतन वैज्ञानिक विधि" \
+            --query "खगोल विज्ञान अंतरिक्ष ग्रह विज्ञान" \
+            --query "जलवायु विज्ञान मौसम जल विज्ञान" \
+            --query "नवीकरणीय ऊर्जा सौर ऊर्जा सौर फोटोवोल्टिक" \
+            --query "विद्युत इंजीनियरिंग बिजली प्रणाली इन्वर्टर बैटरी" \
+            --query "ऊर्जा भंडारण विद्युत ग्रिड पारेषण वितरण" \
+            --query "अर्थशास्त्र लेखांकन कॉर्पोरेट वित्त परियोजना वित्त" \
+            --query "व्यवसाय प्रबंधन संचालन आपूर्ति श्रृंखला लॉजिस्टिक्स" \
+            --query "कानून अनुबंध संपत्ति कानून भूमि पंजीकरण" \
+            --query "भारत का इतिहास भूगोल संविधान अर्थव्यवस्था" \
+            --query "संचार लेखन तर्क प्रस्तुति" \
+            --query "सांख्यिकी डेटा विश्लेषण अनुसंधान पद्धति" \
+            --query "सुरक्षा इंजीनियरिंग जोखिम प्रबंधन साइबर सुरक्षा" \
+            --query "कृषि मिट्टी जल प्रबंधन" \
+            --query "पदार्थ विज्ञान निर्माण इंजीनियरिंग" \
+            --query "निर्णय सिद्धांत खेल सिद्धांत अनुकूलन" \
+            --query "शिक्षा अधिगम मनोविज्ञान स्मृति" \
+            --query "नीतिशास्त्र दर्शन ज्ञानमीमांसा"
+      - name: Export pending review library
+        run: |
+          python - <<'PY'
+          import json, sqlite3
+          from pathlib import Path
+          db = sqlite3.connect("/tmp/nova-knowledge/inbox.sqlite3")
+          db.row_factory = sqlite3.Row
+          rows = db.execute(
+              "SELECT * FROM curated_material WHERE status='pending' ORDER BY language, source_title"
+          ).fetchall()
+          out = Path("nova-massive-knowledge-review")
+          out.mkdir(exist_ok=True)
+          with (out / "pending-knowledge.jsonl").open("w", encoding="utf-8") as stream:
+              for row in rows:
+                  stream.write(json.dumps(dict(row), ensure_ascii=False) + "\n")
+          by_language = {lang: sum(row["language"] == lang for row in rows) for lang in ("en", "hi")}
+          by_stage = {}
+          for row in rows:
+              by_stage[row["stage"]] = by_stage.get(row["stage"], 0) + 1
+          summary = {
+              "pending_candidates": len(rows),
+              "by_language": by_language,
+              "by_stage": by_stage,
+              "all_pending_owner_review": all(row["status"] == "pending" for row in rows),
+              "training_started": False,
+              "approved_for_training": 0,
+              "production_changed": False,
+              "review_required": True,
+              "review_note": "Every page is revision-pinned and has an accepted licence record, but licence metadata alone does not verify factual quality, imported-text notices, or suitability. Review before approving or training."
+          }
+          (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(summary, ensure_ascii=False, indent=2))
+          PY
+      - name: Upload massive knowledge review batch
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-massive-hindi-english-knowledge-review
+          path: nova-massive-knowledge-review/
+          retention-days: 30
