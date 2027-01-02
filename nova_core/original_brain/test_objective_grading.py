@@ -20,6 +20,7 @@ class ObjectiveGradingTests(unittest.TestCase):
     def test_multiple_choice(self):
         self.assertTrue(grade_multiple_choice("Option C", "C", ["one", "two", "three"])["passed"])
         self.assertFalse(grade_multiple_choice("B", "A", ["one", "two"])["passed"])
+        self.assertFalse(grade_multiple_choice("The answer is C", "C", ["one", "two", "three"])["passed"])
 
     def test_io_cases_are_output_comparison_only(self):
         result = grade_io_cases("2\nhello", [
