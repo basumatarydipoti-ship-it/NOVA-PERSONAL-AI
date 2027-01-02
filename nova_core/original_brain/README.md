@@ -927,3 +927,21 @@ The full original-brain CI suite includes the semantic interaction tests and pas
 
 V0.3 completion does not change production NOVA. Gemini remains the production brain until a later integrated replacement candidate is independently evaluated and explicitly approved.
 
+## V0.4 contextual intelligence milestone
+
+**Status: implementation and CI validation complete on the isolated `nova-original-brain` branch.**
+
+The contextual runtime now supports:
+
+- **Budget-aware history selection:** the default balanced strategy ranks prior turns using topical overlap and recency, chooses within the character budget, and restores chronological order. The legacy contiguous recent-window strategy remains explicitly selectable.
+- **Reference resolution:** explicit user/assistant references, topical follow-ups and generic pronouns resolve to real earlier turns. Retrieved references are verbatim; missing context is not fabricated.
+- **Reference-aware retrieval:** a resolved conversation anchor is added to persistent-memory and knowledge retrieval queries, helping short follow-ups retain their subject.
+- **Context provenance:** the assembled context exposes selection traces, relevance and recency scores, omission counts, and whether a requested reference fit in the final context window.
+- **Prompt integration:** the neural prompt receives the context-selection trace so the generation layer can distinguish selected history from omitted context.
+- **Hindi/English follow-up cues:** reference detection includes common English and Hindi follow-up expressions, with deterministic tests for both.
+- **Compatibility:** callers can retain the previous recent-window strategy; balanced selection is the cognitive runtime default.
+
+The full original-brain CI suite passed **399 tests** on the V0.4 implementation commit. These are deterministic contextual-selection and retrieval capabilities, not proof of perfect coreference or human-level understanding. Lexical relevance remains a transparent heuristic and may need a learned resolver after sufficiently diverse reviewed data is available.
+
+V0.4 remains isolated from production. No production UI, backend, Gemini integration, or live NOVA behaviour was changed.
+
