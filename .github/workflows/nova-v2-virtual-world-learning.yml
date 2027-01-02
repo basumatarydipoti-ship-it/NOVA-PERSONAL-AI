@@ -59,9 +59,9 @@ jobs:
           from nova_core.original_brain.supervised_v2 import SupervisedTrainingConfig, train_v2_supervised
           from nova_core.original_brain.tokenizer import tokenizer_from_dict
 
-          base = Path("candidate/base/nova-v2-curriculum-instruction.pt")
-          if not base.is_file():
-              raise SystemExit("Prior isolated instruction candidate checkpoint missing")
+          base = next(Path("candidate/base").rglob("nova-v2-curriculum-instruction.pt"), None)
+          if base is None or not base.is_file():
+              raise SystemExit("Prior isolated instruction candidate checkpoint missing from downloaded artifact")
           payload = torch.load(base, map_location="cpu", weights_only=True)
           if payload.get("architecture") != "nova_v2_rope_rmsnorm_swiglu":
               raise SystemExit("Unexpected base checkpoint architecture")
@@ -91,9 +91,27 @@ jobs:
           print(json.dumps(metrics, ensure_ascii=False, indent=2))
           PY
 
-      - name: Evaluate candidate on fresh unseen world seed
+      - name: Evaluate base and candidate on identical unseen world tasks
         run: |
-          python -m nova_core.original_brain.virtual_world_evaluation --checkpoint candidate/nova-v2-virtual-world.pt --output candidate/heldout-world-evaluation.json --seed 20270103 --tasks-per-cell 20 --level 2
+          python -m nova_core.original_brain.virtual_world_evaluation --checkpoint "$(find candidate/base -name 'nova-v2-curriculum-instruction.pt' -print -quit)" --output candidate/base-heldout-world-evaluation.json --seed 20270103 --tasks-per-cell 20 --level 2
+          python -m nova_core.original_brain.virtual_world_evaluation --checkpoint candidate/nova-v2-virtual-world.pt --output candidate/candidate-heldout-world-evaluation.json --seed 20270103 --tasks-per-cell 20 --level 2
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          base = json.loads(Path("candidate/base-heldout-world-evaluation.json").read_text(encoding="utf-8"))
+          candidate = json.loads(Path("candidate/candidate-heldout-world-evaluation.json").read_text(encoding="utf-8"))
+          summary = {
+              "same_heldout_tasks": base["task_count"] == candidate["task_count"],
+              "base_accuracy": base["accuracy"],
+              "candidate_accuracy": candidate["accuracy"],
+              "accuracy_delta": candidate["accuracy"] - base["accuracy"],
+              "promotion_attempted": False,
+              "production_changed": False,
+              "interpretation": "A positive delta on this narrow synthetic benchmark is evidence of improvement on these tasks only, not general intelligence."
+          }
+          Path("candidate/heldout-comparison.json").write_text(json.dumps(summary, indent=2) + "\\n", encoding="utf-8")
+          print(json.dumps(summary, indent=2))
+          PY
 
       - name: Upload candidate and evidence
         uses: actions/upload-artifact@v4
@@ -103,5 +121,5 @@ jobs:
             candidate/nova-v2-virtual-world.pt
             candidate/virtual-world-training.jsonl
             candidate/virtual-world-training-metrics.json
-            candidate/heldout-world-evaluation.json
+            candidate/base-heldout-world-evaluation.json\n            candidate/candidate-heldout-world-evaluation.json\n            candidate/heldout-comparison.json
           retention-days: 30
