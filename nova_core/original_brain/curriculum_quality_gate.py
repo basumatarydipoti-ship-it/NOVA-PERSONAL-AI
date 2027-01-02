@@ -63,15 +63,19 @@ def validate_pending_batch(path: str | Path) -> dict:
                 ids.add(record_id)
 
             domain, language = row["domain"], row["language"]
-            if domain not in DOMAINS:
+            valid_domain = isinstance(domain, str) and domain in DOMAINS
+            valid_language = isinstance(language, str) and language in LANGUAGES
+            if not valid_domain:
                 errors.append(f"line {line_no}: unknown domain {domain}")
-            if language not in LANGUAGES:
+            if not valid_language:
                 errors.append(f"line {line_no}: language must be en or hi")
             if not isinstance(row["script_style"], str) or not row["script_style"].strip():
                 errors.append(f"line {line_no}: script_style must be non-empty text")
             if not isinstance(row["task_type"], str) or not row["task_type"].strip():
                 errors.append(f"line {line_no}: task_type must be non-empty text")
-            if not isinstance(row["difficulty"], str) or row["difficulty"] not in {"easy", "medium", "hard"}:
+            difficulty = row["difficulty"]
+            valid_difficulty = isinstance(difficulty, str) and difficulty in {"easy", "medium", "hard"}
+            if not valid_difficulty:
                 errors.append(f"line {line_no}: difficulty must be easy, medium, or hard")
             if row["status"] != "pending_owner_review":
                 errors.append(f"line {line_no}: status must be pending_owner_review")
@@ -103,10 +107,15 @@ def validate_pending_batch(path: str | Path) -> dict:
             else:
                 prompts[prompt] = line_no
 
-            language_counts[language] += 1
-            domain_language[(domain, language)] += 1
-            task_language[(row["task_type"], language)] += 1
-            difficulty_counts[(language, row["difficulty"])] += 1
+            if valid_language:
+                language_counts[language] += 1
+                if valid_domain:
+                    domain_language[(domain, language)] += 1
+                task_type = row["task_type"]
+                if isinstance(task_type, str) and task_type.strip():
+                    task_language[(task_type, language)] += 1
+                if valid_difficulty:
+                    difficulty_counts[(language, difficulty)] += 1
 
     for language in sorted(LANGUAGES):
         if language_counts[language] == 0:
