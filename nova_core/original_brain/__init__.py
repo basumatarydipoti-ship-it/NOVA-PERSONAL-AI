@@ -11,6 +11,7 @@ from .benchmark import load_benchmark, run_benchmark
 from .config import BrainConfig
 from .controlled_experiment import run_controlled_experiment
 from .candidate_validation import BenchmarkResult, CandidateValidation, DEFAULT_BENCHMARKS, validate_candidate_across_benchmarks
+from .capability_validation import CapabilityCheck, CapabilityValidationReport, run_capability_suite
 from .curriculum_advisor import CurriculumRecommendation, recommend_curriculum_focus
 from .curriculum_plan import CurriculumStageProposal, CurriculumTrainingPlan, build_curriculum_training_plan
 from .performance import PerformanceEvaluator, PerformanceObservation, PerformanceReport
@@ -59,6 +60,9 @@ __all__ = [
     "CandidateValidation",
     "DEFAULT_BENCHMARKS",
     "validate_candidate_across_benchmarks",
+    "CapabilityCheck",
+    "CapabilityValidationReport",
+    "run_capability_suite",
     "CurriculumRecommendation",
     "recommend_curriculum_focus",
     "CurriculumStageProposal",
