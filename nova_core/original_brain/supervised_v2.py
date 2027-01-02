@@ -107,13 +107,17 @@ class SupervisedTrainingConfig:
     max_grad_norm: float = 1.0
     seed: int = 23
     device: str = "cpu"
+    early_stopping_patience: int = 8
+    min_delta: float = 0.001
 
     def __post_init__(self) -> None:
         if self.epochs < 1 or self.batch_size < 1:
             raise ValueError("epochs and batch_size must be positive")
-        if not all(math.isfinite(x) for x in (self.learning_rate, self.weight_decay, self.max_grad_norm)):
+        if self.early_stopping_patience < 1:
+            raise ValueError("early_stopping_patience must be positive")
+        if not all(math.isfinite(x) for x in (self.learning_rate, self.weight_decay, self.max_grad_norm, self.min_delta)):
             raise ValueError("training settings must be finite")
-        if self.learning_rate <= 0 or self.weight_decay < 0 or self.max_grad_norm <= 0:
+        if self.learning_rate <= 0 or self.weight_decay < 0 or self.max_grad_norm <= 0 or self.min_delta < 0:
             raise ValueError("invalid optimiser settings")
 
 
@@ -184,8 +188,14 @@ def train_v2_supervised(
         model.parameters(), lr=cfg.learning_rate, weight_decay=cfg.weight_decay
     )
     epoch_losses: list[float] = []
+    epoch_eval_losses: list[float] = []
+    best_eval_loss = float("inf")
+    best_epoch = 0
+    best_state = None
+    epochs_without_improvement = 0
+    stopped_early = False
     steps = 0
-    for _ in range(cfg.epochs):
+    for epoch in range(cfg.epochs):
         model.train()
         total, count = 0.0, 0
         for inputs, targets in train_loader:
@@ -210,6 +220,22 @@ def train_v2_supervised(
         if not count:
             raise RuntimeError("supervised epoch contained no response targets")
         epoch_losses.append(total / count)
+        validation = _evaluate(model, eval_loader, device)
+        validation_loss = validation["response_loss"]
+        epoch_eval_losses.append(validation_loss)
+        if validation_loss < best_eval_loss - cfg.min_delta:
+            best_eval_loss = validation_loss
+            best_epoch = epoch + 1
+            best_state = {name: value.detach().cpu().clone() for name, value in model.state_dict().items()}
+            epochs_without_improvement = 0
+        else:
+            epochs_without_improvement += 1
+            if epochs_without_improvement >= cfg.early_stopping_patience:
+                stopped_early = True
+                break
+    if best_state is None:
+        raise RuntimeError("training did not produce a valid checkpoint")
+    model.load_state_dict(best_state, strict=True)
     heldout = _evaluate(model, eval_loader, device)
     payload = model.checkpoint_payload()
     payload["tokenizer"] = tokenizer_to_dict(tokenizer)
@@ -219,6 +245,10 @@ def train_v2_supervised(
         "epochs": cfg.epochs,
         "steps": steps,
         "epoch_response_losses": epoch_losses,
+        "epoch_eval_response_losses": epoch_eval_losses,
+        "best_epoch": best_epoch,
+        "stopped_early": stopped_early,
+        "early_stopping_patience": cfg.early_stopping_patience,
         "train_turns": train_data.turn_count,
         "train_response_tokens": train_data.supervised_tokens,
         "train_windows": len(train_data),
