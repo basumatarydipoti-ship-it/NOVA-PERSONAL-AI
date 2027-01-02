@@ -86,12 +86,14 @@ class RehearsalReplayTests(unittest.TestCase):
                         current_stage="instructions", stage_order=self.stages,
                     )
 
-    def test_rejects_future_stage_records(self):
-        with self.assertRaisesRegex(ValueError, "future curriculum"):
-            build_rehearsal_batch(
-                [record("knowledge", "future"), record("language", "current")],
-                current_stage="conversation", stage_order=self.stages,
-            )
+    def test_excludes_future_stage_records_until_their_turn(self):
+        result = build_rehearsal_batch(
+            [record("knowledge", "future"), record("language", "current"),
+             record("conversation", "this stage")],
+            current_stage="conversation", stage_order=self.stages,
+        )
+        self.assertEqual(result["future_records_excluded"], 1)
+        self.assertEqual([row["text"] for row in result["records"]], ["this stage", "current"])
 
     def test_rejects_invalid_ratio_and_stage(self):
         for ratio in (-0.1, 5.1, float("nan"), True):
