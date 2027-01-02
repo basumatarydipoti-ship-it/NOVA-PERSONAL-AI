@@ -22,6 +22,7 @@ on:
       - "nova_core/original_brain/test_virtual_world_multiday.py"
       - "nova_core/original_brain/virtual_world_campaign_learning.py"
       - "nova_core/original_brain/test_virtual_world_campaign_learning.py"
+      - "nova_core/original_brain/test_virtual_world_multiday.py"
       - ".github/workflows/nova-solar-q-learning.yml"
 
 permissions:
@@ -76,7 +77,7 @@ jobs:
           print(json.dumps(result, indent=2))
           print("DIFFICULTY_SWEEP")
           print(json.dumps(sweep, indent=2))
-          from nova_core.original_brain.virtual_world_campaign_learning import train_campaign_and_compare, evaluate_campaign_difficulty_sweep
+          from nova_core.original_brain.virtual_world_campaign_learning import train_campaign_and_compare, evaluate_campaign_difficulty_sweep, evaluate_campaign_stress_profiles
           campaign = train_campaign_and_compare(
               episodes=50000,
               train_seed=20270110,
@@ -99,6 +100,17 @@ jobs:
           )
           print("MULTIDAY_DIFFICULTY_SWEEP")
           print(json.dumps(sweep, indent=2))
+          stress = evaluate_campaign_stress_profiles(
+              policy,
+              seeds=[20289900 + i for i in range(1000)],
+              difficulty=2,
+          )
+          Path("candidate/solar-multiday-stress-sweep.json").write_text(
+              json.dumps(stress, indent=2, sort_keys=True) + "\\n",
+              encoding="utf-8",
+          )
+          print("MULTIDAY_STRESS_SWEEP")
+          print(json.dumps(stress, indent=2))
           PY
       - name: Upload isolated policy and evaluation evidence
         uses: actions/upload-artifact@v4
@@ -110,6 +122,7 @@ jobs:
             candidate/solar-difficulty-sweep.json
             candidate/solar-multiday-report.json
             candidate/solar-multiday-difficulty-sweep.json
+            candidate/solar-multiday-stress-sweep.json
             candidate/solar_multiday_q_table.json
           if-no-files-found: error
           retention-days: 30
