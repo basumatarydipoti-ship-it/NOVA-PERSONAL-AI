@@ -50,7 +50,7 @@ class HeldoutChallengeTests(unittest.TestCase):
         self.assertFalse(report["checkpoint_changed"])
         self.assertFalse(report["isolation_audit_performed"])
         comparison = self.root / "train.jsonl"
-        comparison.write_text(json.dumps({"prompt": "A completely different training prompt."}) + "\\n", encoding="utf-8")
+        comparison.write_text(json.dumps({"prompt": "A completely different training prompt."}) + "\n", encoding="utf-8")
         audited = run_heldout_challenge(
             engine=FakeEngine(["42", "The photovoltaic effect converts sunlight into electrical energy."]),
             dataset_path=self.dataset, report_path=self.root / "audited.json",
@@ -62,7 +62,7 @@ class HeldoutChallengeTests(unittest.TestCase):
 
     def test_overlapping_challenge_dataset_is_rejected(self):
         comparison = self.root / "train.jsonl"
-        comparison.write_text(json.dumps({"prompt": "What is 6 times 7?"}) + "\\n", encoding="utf-8")
+        comparison.write_text(json.dumps({"prompt": "What is 6 times 7?"}) + "\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "overlaps"):
             run_heldout_challenge(
                 engine=FakeEngine(["42", "ok"]), dataset_path=self.dataset,
