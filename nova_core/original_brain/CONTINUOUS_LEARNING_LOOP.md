@@ -120,3 +120,16 @@ print(report)
 The report includes domain, language, and task-type counts plus missing coverage.
 All challenge records remain evaluation-only and must never enter training or
 validation datasets.
+
+
+## Optional semantic review for held-out short answers
+
+The challenge runner now accepts a third grading mode, semantic_rubric. A row must include an owner-curated rubric and reference_context. Without an explicitly supplied evaluator callback, these tasks remain ungraded rather than being counted as failures. If a caller supplies an evaluator, the runner checks its response schema and stores the score, correctness label, feedback, missing points, unsupported claims, and evidence as a review pending owner approval.
+
+Example row:
+
+```json
+{"task_id":"reason-hi-01","domain":"reasoning","language":"hi","task_type":"short_answer","split":"eval","approved_for_evaluation":true,"grading_mode":"semantic_rubric","prompt":"दिए गए प्रमाण से निष्कर्ष समझाओ।","expected_answer":"स्रोत के आधार पर अपेक्षित मुख्य निष्कर्ष।","rubric":"तर्क की वैधता, प्रमाण से जुड़ाव और छूटी हुई शर्तें जांचें।","reference_context":"यहां मालिक द्वारा स्वीकृत स्रोत का प्रासंगिक अंश।"}
+```
+
+The evaluator is an injected callback; no Gemini request or other external call is made by this module itself. Teacher-generated scores are not ground truth, cannot mark a task passed automatically, and cannot approve training data. Every semantic review remains pending_owner_review.
