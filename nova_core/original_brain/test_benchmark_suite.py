@@ -40,7 +40,7 @@ class BenchmarkSuiteTests(unittest.TestCase):
                     "response": f"This is a held out {domain} example.",
                     "text": f"Explain {domain}. This is a held out {domain} example.",
                 })
-            path.write_text("".join(json.dumps(row) + "\\n" for row in rows), encoding="utf-8")
+            path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
             self.datasets[domain] = path
         self.stages = {name: "instruction" for name in DEFAULT_BENCHMARKS}
 
