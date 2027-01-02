@@ -46,8 +46,10 @@ from .reasoning import ReasoningAssessment, ReasoningEngine, ReasoningEvidence, 
 from .reflection import ReflectionResult, SelfReflection
 from .runtime import CognitiveResult, CognitiveRuntime
 from .release_readiness import REQUIRED_EVIDENCE, ReleaseEvidence, ReleaseReadinessReport, evaluate_release_readiness
+from .preflight import run_training_preflight
 
 __all__ = [
+    "run_training_preflight",
     "REQUIRED_EVIDENCE",
     "ReleaseEvidence",
     "ReleaseReadinessReport",
