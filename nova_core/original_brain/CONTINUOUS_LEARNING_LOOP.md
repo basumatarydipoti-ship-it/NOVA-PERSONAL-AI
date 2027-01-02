@@ -183,3 +183,33 @@ test can reflect a flawed prompt or answer key, not just a model weakness.
 Recommendations do not create training labels, alter the held-out dataset,
 change checkpoints, or approve any material. An owner must inspect the task,
 reference and suggested next step before using it to shape practice or training.
+
+
+## Fresh remediation practice variants
+
+`remediation_practice.py` adds a narrow next step after diagnostic failure:
+it creates new arithmetic practice values from explicitly owner-approved
+templates. Each template supplies a prompt format, operation, language and
+domain. Supported operations are addition, subtraction, multiplication and
+integer division. Variants are deterministic for a fixed seed and are marked
+`split: "practice"`, `approved_for_evaluation: false`, and
+`approved_for_training: false`.
+
+Example template:
+
+```json
+{"template_id":"math-en-add-01","practice_template_approved":true,"prompt_template":"Calculate {a} + {b}.","operation":"add","language":"en","domain":"mathematics"}
+```
+
+Generate a local JSONL practice file:
+
+```bash
+python -c 'from nova_core.original_brain.remediation_practice import write_numeric_practice_variants; print(write_numeric_practice_variants("approved-practice-templates.jsonl", "artifacts/remediation-practice.jsonl", variants_per_template=5))'
+```
+
+This is not an automatic answer-learning loop: it generates practice questions
+and answer keys only for the four safe arithmetic operations. It does not
+automatically run the model, grade responses, add examples to training, or
+change evaluation sets/checkpoints. Fresh values reduce direct prompt
+memorisation but do not establish transfer or mastery. Owner review of the
+template remains necessary.
