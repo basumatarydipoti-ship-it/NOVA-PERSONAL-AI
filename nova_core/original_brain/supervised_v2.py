@@ -58,7 +58,8 @@ class SupervisedTurnDataset(Dataset):
                     continue
                 if record.get("split", "train") != split:
                     continue
-                if record.get("training_stage") not in stage_labels:
+                record_stage = record.get("stage") or record.get("training_stage")
+                if record_stage not in stage_labels:
                     continue
                 if stage == "conversation":
                     examples = conversation_pairs(record)
