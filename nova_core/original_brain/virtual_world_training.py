@@ -19,10 +19,12 @@ def build_training_corpus(path: str | Path, *, seed: int = 20270102,
                           tasks_per_cell: int = 100, level: int = 2) -> dict:
     tasks = build_world(seed=seed, tasks_per_cell=tasks_per_cell, level=level)
     rows = []
-    for task in tasks:
-        # Keep each generated task wholly within one split.
-        split = "train" if task.task_id[-1] in "01234567" else (
-            "validation" if task.task_id[-1] == "8" else "eval"
+    for position, task in enumerate(tasks):
+        # build_world orders each domain/language cell contiguously.
+        # Split by the original task index, never by a random task-ID suffix.
+        task_index = position % tasks_per_cell
+        split = "train" if task_index % 10 < 8 else (
+            "validation" if task_index % 10 == 8 else "eval"
         )
         response = task.expected_answer + "\n" + task.explanation
         rows.append({
