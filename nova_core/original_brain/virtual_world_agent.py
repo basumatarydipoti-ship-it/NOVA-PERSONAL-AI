@@ -96,7 +96,7 @@ def run_solar_world_episode(
     run = agent.run(
         "Complete one isolated simulated solar-site operations episode.",
         planner,
-        max_iterations=5,
+        max_iterations=6,
     )
     actions = tuple(
         item.output["action"] for item in run.observations
