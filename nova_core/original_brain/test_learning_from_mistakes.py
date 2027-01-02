@@ -49,6 +49,26 @@ class LearningFromMistakesTests(unittest.TestCase):
                           "Inspection is required before export in this training world.")
         self.assertEqual(memory.penalty(obs, "export_energy"), 0.12)
 
+    def test_recurring_fault_feedback_penalizes_repeated_repairs(self):
+        world = MultiDaySolarWorld(seed=22, stress_profile="repeated_inverter_faults")
+        obs = world.observe()
+        inspected = world.step("inspect")
+        obs = inspected["observation"]
+        result = world.step("repair_inverter")
+        self.assertIn("Recurring inverter fault returned after repair", result["feedback"])
+        memory = MistakeMemory()
+        self.assertEqual(memory.record(obs, "repair_inverter", result["feedback"]),
+                         "recurring_inverter_fault")
+        later = result["observation"]
+        self.assertGreater(memory.penalty(later, "repair_inverter"), 0.0)
+
+    def test_training_can_learn_from_repeated_fault_scenario(self):
+        learner = ReflectiveSolarQLearner(seed=23)
+        report = learner.train(
+            episodes=30, seed=23, stress_profiles=("repeated_inverter_faults",)
+        )
+        self.assertGreater(report["mistake_reasons"].get("recurring_inverter_fault", 0), 0)
+
 
 if __name__ == "__main__":
     unittest.main()
