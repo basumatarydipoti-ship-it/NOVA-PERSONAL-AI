@@ -110,7 +110,7 @@ class MultiDaySolarWorld:
                 reward -= 0.035
                 feedback = "Preventive repair was unnecessary at the current health."
         elif action == "export_energy":
-            if not s.inspected_today:
+            if not s.inspected:
                 reward -= 0.055
                 feedback = "Inspection is required before export in this training world."
             elif not s.grid_available:
