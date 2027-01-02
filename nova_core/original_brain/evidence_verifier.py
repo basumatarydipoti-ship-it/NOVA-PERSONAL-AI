@@ -10,11 +10,11 @@ import unicodedata
 
 def _tokens(value: str) -> list[str]:
     normalized = unicodedata.normalize("NFKC", value).casefold()
-    return re.findall(r"[^\\W_]+", normalized, flags=re.UNICODE)
+    return re.findall(r"[^\W_]+", normalized, flags=re.UNICODE)
 
 
 def _sentences(value: str) -> list[str]:
-    return [part.strip() for part in re.split(r"(?<=[.!?।])\\s+|\\n+", value) if part.strip()]
+    return [part.strip() for part in re.split(r"(?<=[.!?।])\s+|\n+", value) if part.strip()]
 
 
 def _best_evidence(claim: str, source_tokens: list[str], window: int = 36) -> dict:
