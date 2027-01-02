@@ -45,6 +45,10 @@ not guarantees; tune them to the host. The process is 24/7-capable only while
 the host is available and powered.
 
 
+## V2 student inference
+
+The teacher/student cycle now loads `inference_v2.V2InferenceEngine` and requires a `nova_v2_rope_rmsnorm_swiglu` checkpoint. It no longer attempts to load a V1 checkpoint through the V1 inference engine. The V2 engine provides bounded autoregressive sampling with temperature, top-k, top-p, and repetition penalty controls. Unit tests cover V2 checkpoint loading, generation bounds, and rejection of legacy checkpoints. This is an architecture integration fix, not evidence that the untrained student can answer accurately.
+
 ## Isolated teacher/student cycle (opt-in, one cycle)
 
 The separate `teacher_student_cycle.py` module can use a Gemini tutor to create
