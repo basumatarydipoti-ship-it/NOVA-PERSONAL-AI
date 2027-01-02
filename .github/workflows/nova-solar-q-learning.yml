@@ -15,6 +15,8 @@ on:
       - "nova_core/original_brain/virtual_world_environment.py"
       - "nova_core/original_brain/virtual_world_q_learning.py"
       - "nova_core/original_brain/test_virtual_world_q_learning.py"
+      - "nova_core/original_brain/virtual_world_agent.py"
+      - "nova_core/original_brain/test_virtual_world_agent.py"
       - ".github/workflows/nova-solar-q-learning.yml"
 
 permissions:
@@ -35,8 +37,8 @@ jobs:
           python-version: "3.12"
       - name: Verify simulator and learner
         run: |
-          python -m py_compile nova_core/original_brain/virtual_world_environment.py nova_core/original_brain/virtual_world_q_learning.py
-          python -m unittest nova_core.original_brain.test_virtual_world_environment nova_core.original_brain.test_virtual_world_q_learning -v
+          python -m py_compile nova_core/original_brain/virtual_world_environment.py nova_core/original_brain/virtual_world_q_learning.py nova_core/original_brain/virtual_world_agent.py
+          python -m unittest nova_core.original_brain.test_virtual_world_environment nova_core.original_brain.test_virtual_world_q_learning nova_core.original_brain.test_virtual_world_agent -v
       - name: Train policy and compare on unseen seeds
         env:
           EPISODES: ${{ github.event.inputs.episodes || '12000' }}
