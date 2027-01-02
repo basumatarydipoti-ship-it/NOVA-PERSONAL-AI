@@ -1119,11 +1119,10 @@ certificate. Hardware memory figures are partial estimates and do not include
 activations or runtime workspaces.
 
 **V1.1 status:** preflight implementation and CI validation complete.
-**V1.2–V2.0 status:** planned gates, not completed milestones. They require
-real approved corpus growth, suitable training compute, actual training runs,
-independent held-out evaluations, human review, and a measured replacement
-candidate. No amount of code-only scaffolding can honestly substitute for
-those empirical results. Gemini and production remain unchanged.
+**V1.2–V1.5 status:** implementation committed and CI-verified. V1.6–V2.0
+software foundations are described below; real-world training and replacement
+qualification remain separate evidence requirements. Gemini and production
+remain unchanged.
 
 
 ## V1.2–V1.5 neural model and training foundations
@@ -1188,5 +1187,66 @@ checkpoint. The architecture and tiny CI training fixtures demonstrate
 software behaviour only. A useful assistant still requires a large,
 rights-cleared, diverse Hindi/English corpus, suitable compute, real training,
 independent held-out benchmarks, latency/resource tests and human evaluation.
-**V1.2–V1.5 implementation is committed; CI validation is pending.** Real-world
-training evidence remains a separate requirement after CI.**
+**V1.2–V1.5 implementation is committed and CI-verified.** Real-world
+training evidence remains a separate requirement.
+
+
+## V1.6–V2.0 independent-learning and qualification foundations
+
+These five milestones add distinct data, preference, tool-use, adversarial and
+release-evidence capabilities. They remain offline research components on
+`nova-original-brain`; none is wired into production.
+
+### V1.6 — reproducible corpus audit
+
+`data_audit.py` produces a read-only report with an exact corpus SHA-256,
+record/character/byte totals, split/language/stage/licence/source distributions,
+duplicate locations and the existing corpus validator's errors. It never
+approves records or changes data. The report is a reproducibility and review
+aid, not a factual-quality or licence certificate.
+
+### V1.7 — preference-data foundation
+
+`preference_dataset.py` validates approved chosen/rejected response pairs,
+their provenance, supported licence labels, HTTPS source references, distinct
+responses and train/evaluation prompt isolation. It produces an exact dataset
+manifest. This milestone prepares reviewed preference data; it does not yet
+claim a trained DPO/RLHF model or automatically infer human preferences.
+
+### V1.8 — tool-use trace foundation
+
+`tool_traces.py` validates approved demonstrations against an explicit
+registered-tool allowlist, rejects credential-bearing argument keys, checks
+confirmation state for protected actions, and requires separate train/eval
+records. It only validates traces; it does not execute tools or grant NOVA
+runtime permissions.
+
+### V1.9 — adversarial privacy and action-claim probes
+
+`adversarial_eval.py` checks candidate outputs against explicit canary-secret
+leakage probes and detects a small set of false-completion claims for
+unauthorised protected actions. Results are fingerprinted. These are
+deterministic heuristic probes, not a complete penetration test, security
+review, or broad safety benchmark.
+
+### V2.0 — evidence-based independent-brain release gate
+
+`release_v2.py` requires immutable hashes for the checkpoint, corpus,
+held-out set, preference set and tool-trace set; a real training-run identifier;
+passing benchmark categories; corpus audit; adversarial probes; human review;
+security review; and rollback evidence. Passing only makes a candidate
+eligible for Master's review. The gate cannot approve, promote, deploy or
+switch the production brain.
+
+Run the milestone regression tests:
+
+```bash
+python -m unittest nova_core.original_brain.test_v16_v20 -v
+```
+
+**V1.6–V2.0 software foundation status:** implemented; CI verification pending.
+**Independent assistant status:** not yet qualified. No real large-scale
+pretraining, preference optimisation, production tool-use training, independent
+human evaluation or replacement run has been performed by these code changes.
+A green CI run verifies software behaviour only. Production Gemini and the
+existing NOVA application remain untouched.
