@@ -173,6 +173,22 @@ jobs:
           print(json.dumps(results, ensure_ascii=False, indent=2))
           PY
 
+      - name: Run fixed bilingual objective probes
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from nova_core.original_brain.checkpoint_objective_eval import evaluate_checkpoints
+
+          report = evaluate_checkpoints(
+              "candidate/pretrained/nova-v2-seed-checkpoint.pt",
+              "candidate/nova-v2-curriculum-instruction.pt",
+              "candidate/objective-probe-report.json",
+              max_new_tokens=32,
+          )
+          print(json.dumps(report["summary"], ensure_ascii=False, indent=2))
+          PY
+
       - name: Upload isolated candidate and training evidence
         uses: actions/upload-artifact@v4
         with:
@@ -181,4 +197,5 @@ jobs:
             candidate/nova-v2-curriculum-instruction.pt
             candidate/instruction-metrics.json
             candidate/generation-comparison.json
+            candidate/objective-probe-report.json
           retention-days: 30
