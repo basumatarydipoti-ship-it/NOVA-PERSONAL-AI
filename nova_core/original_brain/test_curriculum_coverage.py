@@ -31,6 +31,16 @@ class CurriculumCoverageTests(unittest.TestCase):
         self.assertFalse(stages["reasoning"]["trainer_supported"])
         self.assertFalse(stages["reasoning"]["trainable_now"])
 
+    def test_instruction_curriculum_name_maps_to_supported_trainer_stage(self):
+        report = self.audit([
+            {"approved_for_training": True, "training_stage": "instructions", "split": "train"},
+            {"approved_for_training": True, "training_stage": "instructions", "split": "validation"},
+            {"approved_for_training": True, "training_stage": "instructions", "split": "eval"},
+        ])
+        stages = {item["stage"]: item for item in report["stages"]}
+        self.assertTrue(stages["instructions"]["trainer_supported"])
+        self.assertEqual(stages["instructions"]["trainer_stage"], "instructions")
+        self.assertTrue(stages["instructions"]["trainable_now"])
     def test_unapproved_and_unassigned_records_are_not_silently_used(self):
         report = self.audit([
             {"approved_for_training": False, "training_stage": "conversation", "split": "train"},
