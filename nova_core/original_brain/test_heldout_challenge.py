@@ -101,5 +101,59 @@ class HeldoutChallengeTests(unittest.TestCase):
             load_challenge_set(self.dataset)
 
 
+
+    def test_semantic_rubric_without_evaluator_is_ungraded_not_failed(self):
+        row = {"task_id": "reason-1", "domain": "reasoning", "language": "en",
+               "task_type": "short_answer", "split": "eval",
+               "approved_for_evaluation": True, "grading_mode": "semantic_rubric",
+               "prompt": "Explain the result.", "expected_answer": "A grounded explanation.",
+               "rubric": "Check correctness, reasoning and evidence.",
+               "reference_context": "The source says the result follows from the stated condition."}
+        self.dataset.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        report = run_heldout_challenge(
+            engine=FakeEngine(["It follows from the condition."]),
+            dataset_path=self.dataset, report_path=self.root / "semantic.json",
+        )
+        self.assertEqual(report["ungraded_tasks"], 1)
+        self.assertEqual(report["failed_tasks"], 0)
+        self.assertEqual(report["semantic_reviewed_tasks"], 0)
+
+    def test_semantic_evaluator_review_is_pending_owner_review(self):
+        row = {"task_id": "reason-2", "domain": "reasoning", "language": "hi",
+               "task_type": "short_answer", "split": "eval",
+               "approved_for_evaluation": True, "grading_mode": "semantic_rubric",
+               "prompt": "कारण समझाओ।", "expected_answer": "स्रोत पर आधारित उत्तर।",
+               "rubric": "सही कारण और प्रमाण जांचें।",
+               "reference_context": "दिया गया तथ्य परिणाम का कारण बताता है।"}
+        self.dataset.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+        calls = []
+        def evaluator(*, row, generated_answer):
+            calls.append((row["task_id"], generated_answer))
+            return {"score": 82, "correctness": "partly_correct",
+                    "feedback": "Some evidence is missing.",
+                    "key_missing": ["one condition"],
+                    "unsupported_claims": [], "evidence": ["The source states the condition."]}
+        report = run_heldout_challenge(
+            engine=FakeEngine(["दिया गया तथ्य परिणाम समझाता है।"]),
+            dataset_path=self.dataset, report_path=self.root / "semantic-review.json",
+            semantic_evaluator=evaluator,
+        )
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(report["semantic_reviewed_tasks"], 1)
+        self.assertEqual(report["semantic_reviews_pending_owner"], 1)
+        review = report["results"][0]["semantic_review"]
+        self.assertEqual(review["score"], 82)
+        self.assertEqual(review["review_status"], "pending_owner_review")
+        self.assertFalse(review["approved_for_training"])
+        self.assertIsNone(report["results"][0]["passed"])
+
+    def test_semantic_rubric_requires_context_and_rubric(self):
+        row = {"task_id": "reason-3", "prompt": "Explain.", "expected_answer": "Because.",
+               "grading_mode": "semantic_rubric", "split": "eval",
+               "approved_for_evaluation": True, "rubric": "Check reasoning."}
+        self.dataset.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "reference_context"):
+            load_challenge_set(self.dataset)
+
 if __name__ == "__main__":
     unittest.main()
