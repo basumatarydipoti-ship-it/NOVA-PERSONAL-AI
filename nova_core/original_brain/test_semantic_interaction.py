@@ -18,8 +18,8 @@ class PairInteractionFeatureTests(unittest.TestCase):
 
     def test_negation_conflict_is_detected(self):
         values = pair_interaction_features("solar panels do not work", "solar panels work")
-        self.assertEqual(values[13], 0.0)
-        self.assertEqual(values[13], 0.0)  # negation agreement is false
+        self.assertEqual(values[12], 0.0)  # negation agreement is false
+        self.assertEqual(values[13], 1.0)  # negation conflict is present
 
     def test_hindi_unicode_and_code_switch_are_supported(self):
         values = pair_interaction_features("सौर ऊर्जा useful है", "solar energy useful है")
