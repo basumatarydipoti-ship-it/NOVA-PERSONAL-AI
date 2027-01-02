@@ -196,7 +196,7 @@ class SemanticMemoryEncoder:
                 val = tuple(torch.stack([_features(getattr(row, field), self.config.input_dim) for row in validation]) for field in ("anchor", "positive", "negative"))
             optimizer = torch.optim.AdamW(candidate.parameters(), lr=self.config.learning_rate, weight_decay=self.config.weight_decay)
             generator = torch.Generator(device="cpu").manual_seed(self.config.seed)
-            best_loss = float("inf"); best_state = None; stale = 0; history = []
+            best_loss = float("inf"); best_state = None; stale = 0; history = []; validation_history = []; validation_stale = 0
             for _ in range(self.config.epochs):
                 candidate.train()
                 order = torch.randperm(len(rows), generator=generator)
@@ -220,14 +220,25 @@ class SemanticMemoryEncoder:
                     with torch.no_grad():
                         va, vp, vn = (candidate(tensor) for tensor in val)
                         selected_loss = float(F.triplet_margin_with_distance_loss(va, vp, vn, distance_function=lambda x, y: 1.0 - F.cosine_similarity(x, y), margin=self.config.triplet_margin))
+                    validation_history.append(selected_loss)
+                    if not math.isfinite(selected_loss):
+                        raise RuntimeError("non-finite semantic validation loss")
+                    if len(validation_history) == 1 or validation_history[-2] - selected_loss > self.config.validation_min_delta:
+                        validation_stale = 0
+                    else:
+                        validation_stale += 1
+                    candidate.train()
                 else:
                     selected_loss = train_loss
                 history.append(train_loss)
-                if best_loss - selected_loss > self.config.min_delta:
+                minimum_delta = self.config.validation_min_delta if val else self.config.min_delta
+                if best_loss - selected_loss > minimum_delta:
                     best_loss = selected_loss; best_state = copy.deepcopy(candidate.state_dict()); stale = 0
                 else:
                     stale += 1
                 if self.config.early_stopping_patience and stale >= self.config.early_stopping_patience:
+                    break
+                if val and self.config.validation_patience and validation_stale >= self.config.validation_patience:
                     break
             if best_state is None:
                 raise RuntimeError("semantic triplet training produced no valid checkpoint")
@@ -238,6 +249,8 @@ class SemanticMemoryEncoder:
         self.last_training_report = {
             "training_triplets": len(rows), "validation_triplets": len(validation),
             "epochs_completed": len(history), "best_loss": best_loss,
+            "validation_losses": validation_history,
+            "validation_patience": self.config.validation_patience,
             "selection_metric": "validation_triplet_loss" if validation else "training_triplet_loss",
             "early_stopped": len(history) < self.config.epochs,
         }
