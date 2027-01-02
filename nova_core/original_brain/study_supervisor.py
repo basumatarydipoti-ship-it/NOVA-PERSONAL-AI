@@ -20,6 +20,7 @@ from pathlib import Path
 
 from .learning_loop import ContinuousLearningLoop
 from .practice_runner import run_practice_attempts
+from .practice_evaluator import evaluate_answer
 from .teacher_student_cycle import GeminiTeacher, run_cycle
 
 LOG = logging.getLogger("nova.study_supervisor")
@@ -97,12 +98,17 @@ def run_supervisor(
                     database=database, checkpoint=checkpoint,
                     output_path=reports / f"practice-attempts-{cycle + 1}.json",
                     limit=10,
+                    evaluator=(
+                        (lambda **kwargs: evaluate_answer(teacher=teacher, **kwargs))
+                        if teacher is not None else None
+                    ),
                 )
                 student_result = {
                     "status": "completed",
                     "attempted": student_result["attempted"],
                     "skipped_existing": student_result["skipped_existing"],
-                    "semantic_grading_performed": False,
+                    "semantic_grading_performed": student_result["semantic_grading_performed"],
+                    "semantic_reviews_pending_owner": student_result["semantic_reviews_pending_owner"],
                     "review_required": True,
                 }
             except (OSError, ValueError, RuntimeError) as exc:
@@ -168,7 +174,7 @@ def run_supervisor(
                 "production_changed": False,
             },
             "limitations": [
-                "V2 practice answers are generated only when a checkpoint is supplied; they remain pending semantic review.",
+                "V2 practice answers are generated only when a checkpoint is supplied; they remain pending semantic review or owner review after opt-in teacher grading.",
                 "Generated practice answers are not automatically graded or admitted to training.",
                 "Teacher output remains pending owner review and is never admitted to training automatically.",
                 "Candidate training requires a separate owner-approved dataset manifest and manual pipeline invocation.",
