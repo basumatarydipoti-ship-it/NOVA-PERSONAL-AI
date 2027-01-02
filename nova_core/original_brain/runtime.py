@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterable
 
-from .context import AssembledContext, ContextMessage, assemble_context
+from .context import AssembledContext, ContextMessage, assemble_context, resolve_reference
 from .intent import IntentResult, classify_intent
 from .memory import MemoryMatch, MemoryStore
 from .knowledge import KnowledgeMatch, KnowledgeStore
@@ -75,6 +75,9 @@ class CognitiveRuntime:
     ) -> CognitiveResult:
         history_items = list(history)
         memory_queries = [user_message]
+        resolved_reference = resolve_reference(user_message, history_items)
+        if resolved_reference is not None:
+            memory_queries.append(resolved_reference.content)
         # Recent user turns add retrieval context for short follow-ups such as
         # "what about the cost?" without replacing the current request.
         memory_queries.extend(
@@ -97,7 +100,11 @@ class CognitiveRuntime:
                 assert self.semantic_encoder is not None
                 retrieved = tuple(self.memory_store.retrieve_hybrid(user_message, self.semantic_encoder, limit=self.memory_limit))
         knowledge = tuple(
-            self.knowledge_store.retrieve(user_message, limit=self.knowledge_limit)
+            self.knowledge_store.retrieve(
+                " ".join([user_message, resolved_reference.content])
+                if resolved_reference is not None else user_message,
+                limit=self.knowledge_limit,
+            )
             if self.knowledge_store is not None else ()
         )
         memory_texts = [match.memory.content for match in retrieved]
