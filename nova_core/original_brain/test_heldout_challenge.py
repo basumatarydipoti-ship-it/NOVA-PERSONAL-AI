@@ -195,5 +195,34 @@ class HeldoutChallengeTests(unittest.TestCase):
         self.assertTrue(metric["passed"])
         self.assertFalse(metric["execution_performed"])
 
+
+    def test_python_execution_mode_routes_to_isolated_runner(self):
+        from unittest.mock import patch
+        row = {"task_id": "coding-run", "domain": "coding", "language": "en",
+               "task_type": "objective", "split": "eval", "approved_for_evaluation": True,
+               "grading_mode": "python_execution", "prompt": "Write a program that prints 42.",
+               "expected_answer": "print(42)",
+               "sandbox_image_digest": "python@sha256:" + "a" * 64,
+               "test_cases": [{"input": "", "expected_output": "42"}]}
+        self.dataset.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        fake_result = {"passed": True, "case_accuracy": 1.0, "execution_performed": True,
+                       "sandbox": "docker-isolated-no-network-no-mounts", "results": []}
+        with patch("nova_core.original_brain.heldout_challenge.run_python_io_cases",
+                   return_value=fake_result) as execute:
+            report = run_heldout_challenge(
+                engine=FakeEngine(["print(42)"]), dataset_path=self.dataset,
+                report_path=self.root / "sandbox.json")
+        execute.assert_called_once()
+        self.assertTrue(report["results"][0]["passed"])
+        self.assertTrue(report["results"][0]["metrics"]["execution_performed"])
+
+    def test_python_execution_requires_digest_and_cases(self):
+        row = {"task_id": "coding-run-invalid", "prompt": "Write code.",
+               "expected_answer": "print(1)", "grading_mode": "python_execution",
+               "split": "eval", "approved_for_evaluation": True}
+        self.dataset.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "sandbox_image_digest"):
+            load_challenge_set(self.dataset)
+
 if __name__ == "__main__":
     unittest.main()
