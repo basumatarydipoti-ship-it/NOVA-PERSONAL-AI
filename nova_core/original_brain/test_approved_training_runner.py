@@ -14,6 +14,7 @@ class ApprovedTrainingRunnerTests(unittest.TestCase):
             dataset = root / "data.jsonl"
             dataset.write_text("{}\n", encoding="utf-8")
             manifest = root / "approval.json"
+            (root / "base.pt").write_bytes(b"placeholder")
             manifest.write_text(json.dumps({"owner_approved": False,
                                             "dataset_sha256": hashlib.sha256(dataset.read_bytes()).hexdigest(),
                                             "training_stage": "instruction"}), encoding="utf-8")
