@@ -19,11 +19,12 @@ class GoalDirectedAgentTests(unittest.TestCase):
         def planner(goal, observations):
             if not observations:
                 return AgentPlan(goal, (AgentStep("s1", "lookup", {"query": "x"}),))
-            self.assertEqual(observations[0].output, {"value": 7})
-            return AgentPlan(goal, (AgentStep("s2", "summarize", {"value": 7}),))
+            if len(observations) == 1:
+                self.assertEqual(observations[0].output, {"value": 7})
+                return AgentPlan(goal, (AgentStep("s2", "summarize", {"value": 7}),))
+            return AgentPlan(goal, complete=True, summary="research complete")
         result = self.agent.run("research x", planner, max_iterations=3)
-        self.assertEqual(result.status, "iteration_limit")
-        # Completion is declared by a subsequent planner observation.
+        self.assertEqual(result.status, "completed")
         self.assertEqual([item[0] for item in self.calls], ["lookup", "summarize"])
 
     def test_planner_can_declare_completion(self):
@@ -43,12 +44,14 @@ class GoalDirectedAgentTests(unittest.TestCase):
 
     def test_explicit_confirmation_allows_tool(self):
         result = self.agent.run(
-            "lookup", lambda goal, obs: AgentPlan(
-                goal, (AgentStep("lookup-1", "lookup"),), complete=True
+            "lookup", lambda goal, obs: (
+                AgentPlan(goal, complete=True) if obs
+                else AgentPlan(goal, (AgentStep("lookup-1", "lookup", requires_confirmation=True),))
             ),
             confirmed_step_ids={"lookup-1"},
+            max_iterations=2,
         )
-        self.assertEqual(result.status, "iteration_limit")
+        self.assertEqual(result.status, "completed")
         self.assertEqual(len(self.calls), 1)
 
     def test_unknown_tool_fails_closed(self):
