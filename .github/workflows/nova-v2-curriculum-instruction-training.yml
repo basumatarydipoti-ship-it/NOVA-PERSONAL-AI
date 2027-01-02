@@ -1,7 +1,19 @@
 name: NOVA V2 owner-approved curriculum instruction training
 
 on:
+  push:
+    branches:
+      - nova-original-brain
+    paths:
+      - ".github/workflows/nova-v2-curriculum-instruction-training.yml"
+      - "nova_core/original_brain/curriculum/teacher_expanded_282_approved_v1.jsonl"
+      - "nova_core/original_brain/supervised_v2.py"
+      - "nova_core/original_brain/corpus.py"
   workflow_dispatch:
+
+concurrency:
+  group: nova-v2-curriculum-instruction-training
+  cancel-in-progress: false
 
 permissions:
   actions: read
