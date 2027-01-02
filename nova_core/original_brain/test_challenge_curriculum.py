@@ -37,7 +37,7 @@ class ChallengeCurriculumTests(unittest.TestCase):
         self.assertFalse(report["training_started"])
 
     def test_missing_domain_language_cell_fails(self):
-        self.write_rows([self.row("math", "en", "m-en"), self.row("math", "hi", "m-hi")])
+        self.write_rows([self.row("math", "en", "m-en")])
         report = validate_challenge_curriculum(self.path, required_domains=("math",))
         self.assertFalse(report["passed"])
         self.assertEqual(report["missing_coverage"], [
