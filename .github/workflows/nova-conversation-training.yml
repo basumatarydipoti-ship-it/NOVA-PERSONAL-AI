@@ -32,10 +32,11 @@ jobs:
           cache: pip
       - name: Install CPU PyTorch
         run: python -m pip install --index-url https://download.pytorch.org/whl/cpu -r nova_core/original_brain/requirements-neural.txt
-      - name: Validate approved corpus, pretrain, supervised-tune and evaluate
+      - name: Validate, create deterministic validation split, train and evaluate
         run: |
           python - <<'PY'
           import json
+          from collections import Counter
           from pathlib import Path
           from nova_core.original_brain.corpus import validate_corpus
           from nova_core.original_brain.model_v2 import NovaV2Config
@@ -45,39 +46,57 @@ jobs:
           from nova_core.original_brain.generation_v2 import V2CheckpointGenerator
           from nova_core.original_brain.tokenizer import BPETokenizer
 
-          data = Path("nova_core/original_brain/seed_conversations.jsonl")
+          source = Path("nova_core/original_brain/seed_conversations.jsonl")
+          original_report = validate_corpus(source)
+          if original_report["errors"]:
+              raise SystemExit("Dataset validation failed: " + "; ".join(original_report["errors"][:12]))
+
+          # The source corpus has train/eval but no validation split. Create a
+          # deterministic 10% validation partition from train records only,
+          # stratified by language. Keep the original eval records untouched.
+          records = [json.loads(line) for line in source.read_text(encoding="utf-8").splitlines() if line.strip()]
+          counters = Counter()
+          prepared = []
+          for record in records:
+              item = dict(record)
+              if item.get("approved_for_training") is True and item.get("split", "train") == "train":
+                  language = item.get("language", "unknown")
+                  index = counters[language]
+                  counters[language] += 1
+                  if index % 10 == 0:
+                      item["split"] = "validation"
+              prepared.append(item)
+
+          Path("candidate").mkdir(exist_ok=True)
+          data = Path("candidate/training-corpus.jsonl")
+          data.write_text(
+              "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in prepared),
+              encoding="utf-8",
+          )
           report = validate_corpus(data)
           if report["errors"]:
-              raise SystemExit("Dataset validation failed: " + "; ".join(report["errors"][:12]))
+              raise SystemExit("Prepared corpus validation failed: " + "; ".join(report["errors"][:12]))
 
-          # Tokenizer is fitted only on approved TRAIN records; validation/eval
-          # content is never used to construct the vocabulary.
           training_texts = []
           language_counts = {"en": 0, "hi": 0}
-          for line in data.read_text(encoding="utf-8").splitlines():
-              if not line.strip():
-                  continue
-              record = json.loads(line)
-              if record.get("approved_for_training") is True and record.get("split", "train") == "train":
-                  for message in record.get("messages", []):
-                      if isinstance(message, dict) and isinstance(message.get("content"), str):
-                          training_texts.append(message["content"])
-                  language = record.get("language")
-                  if language in language_counts:
-                      language_counts[language] += 1
+          split_counts = Counter()
+          for record in prepared:
+              if record.get("approved_for_training") is True:
+                  split_counts[record.get("split", "train")] += 1
+                  if record.get("split", "train") == "train":
+                      for message in record.get("messages", []):
+                          if isinstance(message, dict) and isinstance(message.get("content"), str):
+                              training_texts.append(message["content"])
+                      language = record.get("language")
+                      if language in language_counts:
+                          language_counts[language] += 1
 
           tokenizer = BPETokenizer.train(training_texts, vocab_size=512, min_frequency=2)
           config = NovaV2Config(
-              vocab_size=tokenizer.vocab_size,
-              max_sequence_length=256,
-              width=128,
-              layers=4,
-              heads=4,
-              dropout=0.05,
+              vocab_size=tokenizer.vocab_size, max_sequence_length=256,
+              width=128, layers=4, heads=4, dropout=0.05,
           )
-          Path("candidate").mkdir(exist_ok=True)
 
-          # Stage 1: learn text/turn patterns from the same approved corpus.
           pretrain_metrics = train_v2_pretraining(
               data, "candidate/nova-v2-pretrained.pt",
               model_config=config, tokenizer=tokenizer,
@@ -86,8 +105,6 @@ jobs:
                   weight_decay=0.1, seed=20270102, device="cpu",
               ),
           )
-
-          # Stage 2: assistant-only response loss, initialized from stage 1.
           conversation_metrics = train_v2_supervised(
               data, "candidate/nova-v2-hindi-english-conversation.pt",
               model_config=config, tokenizer=tokenizer, stage="conversation",
@@ -98,9 +115,6 @@ jobs:
                   min_delta=0.0005, seed=20270103, device="cpu",
               ),
           )
-
-          # Held-out response loss is measured only after training and is not
-          # used for early stopping or tokenizer construction.
           heldout = evaluate_v2_checkpoint(
               dataset=data, checkpoint="candidate/nova-v2-hindi-english-conversation.pt",
               stage="conversation", batch_size=8, device="cpu",
@@ -118,7 +132,9 @@ jobs:
           ]
           metrics = {
               "status": "completed",
-              "corpus_validation": report,
+              "original_corpus_validation": original_report,
+              "prepared_corpus_validation": report,
+              "split_record_counts": dict(split_counts),
               "training_language_record_counts": language_counts,
               "tokenizer_vocab_size": tokenizer.vocab_size,
               "model": {
@@ -131,8 +147,9 @@ jobs:
               "heldout_response_metrics": heldout,
               "generation_smoke_tests": generations,
               "limitations": [
-                  "This is a small research model trained only on the existing owner-approved seed corpus.",
+                  "Small research model trained only on existing owner-approved seed records.",
                   "Loss and four smoke prompts do not establish general intelligence, factual reliability or safe real-world solar expertise.",
+                  "Validation was carved only from training records; original eval records remain untouched.",
                   "No pending external corpus was auto-approved or included.",
                   "No checkpoint promotion, production change, Gemini removal or deployment occurred.",
               ],
