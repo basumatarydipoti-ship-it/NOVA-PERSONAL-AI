@@ -20,7 +20,7 @@ class ApprovedTrainingRunnerTests(unittest.TestCase):
                                             "training_stage": "instruction"}), encoding="utf-8")
             with self.assertRaises(PermissionError):
                 run_approved_candidate_training(
-                    dataset=dataset, manifest=manifest, base_checkpoint=root / "missing.pt",
+                    dataset=dataset, manifest=manifest, base_checkpoint=root / "base.pt",
                     candidate_checkpoint=root / "candidate.pt", report_path=root / "report.json",
                 )
 
