@@ -54,7 +54,16 @@ def _api(language: str, params: dict, *, timeout: int = 20) -> dict:
     if language not in API:
         raise ValueError("language must be en or hi")
     url = API[language] + "?" + urlencode({"format": "json", "formatversion": 2, **params})
-    return _request_json(url, timeout=timeout)
+    # Wikimedia search can temporarily return cirrussearch-too-busy-error.
+    # Retry only this transient condition; preserve all other API failures.
+    for attempt in range(4):
+        try:
+            return _request_json(url, timeout=timeout)
+        except RuntimeError as exc:
+            if "cirrussearch-too-busy-error" not in str(exc) or attempt == 3:
+                raise
+            time.sleep(2 ** (attempt + 1))
+    raise RuntimeError("Wikimedia API retry loop exhausted")
 
 
 def _attribution(language: str, title: str, *, timeout: int = 20) -> dict:
