@@ -140,3 +140,14 @@ The evaluator is an injected callback; no Gemini request or other external call 
 The held-out runner supports three additional objective modes. `numeric_tolerance` extracts a finite numeric answer and checks it against an owner-provided expected value with explicit absolute/relative tolerances. `multiple_choice` checks a clearly labelled A–Z response against the owner-provided correct option. `io_cases` compares predicted output lines against fixed expected outputs for owner-provided input/output examples. The latter does not execute generated code; it evaluates tracing and predicted outputs only. For actual code execution, use a separately hardened sandbox with strict resource and network isolation rather than running untrusted generated code in the evaluator process.
 
 Each task still requires `approved_for_evaluation: true` and `split: eval`. Numeric tasks require `expected_numeric`; multiple-choice tasks require `options` and `expected_option`; I/O tasks require `test_cases` with expected_output strings. The grader reports transparent mechanical scores; these are not proof of broad competence.
+
+
+## Isolated Python code execution
+
+The optional python_execution grading mode runs each fixed input in a fresh Docker container through sandbox_execution.py. It requires an immutable preloaded image reference such as python@sha256:<64 lowercase hex characters> and a working Docker daemon. The runner refuses mutable tags and uses no network, no host mounts, a read-only root filesystem, a small temporary filesystem, memory/CPU/process limits, a non-root UID, dropped Linux capabilities, and no-new-privileges. A wall-clock timeout is enforced by the host runner. The evaluator does not install or pull images (--pull=never).
+
+Example challenge fields (replace the digest placeholder with a verified immutable digest already present on the execution host):
+
+    {"task_id":"coding-run-01","domain":"coding","language":"en","task_type":"objective","split":"eval","approved_for_evaluation":true,"grading_mode":"python_execution","prompt":"Write a Python program that reads two integers and prints their sum.","expected_answer":"A Python program that prints the sum.","sandbox_image_digest":"python@sha256:REPLACE_WITH_VERIFIED_64_HEX_DIGEST","test_cases":[{"input":"2 3\n","expected_output":"5"},{"input":"-4 9\n","expected_output":"5"}]}
+
+This repository change does not provision Docker, download an image, start a daemon, or run untrusted code. The unit tests mock Docker; they verify command construction and timeout handling, not the security of a live host. Docker is an additional isolation layer, not a formal security proof; use a dedicated disposable host/VM for real submissions and keep the Docker daemon inaccessible to untrusted users.
