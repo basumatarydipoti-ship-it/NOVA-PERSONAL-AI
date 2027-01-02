@@ -10,6 +10,7 @@ on:
       - "nova_core/original_brain/supervised_v2.py"
       - "nova_core/original_brain/model_v2.py"
       - "nova_core/original_brain/generation_v2.py"
+      - "nova_core/original_brain/corpus.py"
   workflow_dispatch:
 
 permissions:
