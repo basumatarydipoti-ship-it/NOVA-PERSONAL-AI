@@ -103,7 +103,7 @@ def validate_corpus(path: str | Path) -> dict[str, int | list[str]]:
                 content = message.get("content")
                 if not isinstance(content, str) or not content.strip():
                     continue
-                fingerprint = re.sub(r"[^\\w\\s]", " ", content.casefold(), flags=re.UNICODE)
+                fingerprint = re.sub(r"[^\w\s]", " ", content.casefold(), flags=re.UNICODE)
                 fingerprint = " ".join(fingerprint.split())
                 if fingerprint:
                     prompt_splits.setdefault(fingerprint, set()).add(split)
