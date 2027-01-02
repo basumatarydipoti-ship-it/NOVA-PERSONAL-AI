@@ -151,3 +151,20 @@ Example challenge fields (replace the digest placeholder with a verified immutab
     {"task_id":"coding-run-01","domain":"coding","language":"en","task_type":"objective","split":"eval","approved_for_evaluation":true,"grading_mode":"python_execution","prompt":"Write a Python program that reads two integers and prints their sum.","expected_answer":"A Python program that prints the sum.","sandbox_image_digest":"python@sha256:REPLACE_WITH_VERIFIED_64_HEX_DIGEST","test_cases":[{"input":"2 3\n","expected_output":"5"},{"input":"-4 9\n","expected_output":"5"}]}
 
 This repository change does not provision Docker, download an image, start a daemon, or run untrusted code. The unit tests mock Docker; they verify command construction and timeout handling, not the security of a live host. Docker is an additional isolation layer, not a formal security proof; use a dedicated disposable host/VM for real submissions and keep the Docker daemon inaccessible to untrusted users.
+
+
+## Challenge analytics by domain and language
+
+The held-out challenge report now includes transparent summaries grouped by
+`domain/language` and by grading mode. Mechanical pass rate and mean score
+include only tasks with deterministic mechanical outcomes. Semantic teacher
+scores are reported separately on a 0–100 scale and explicitly labelled as
+pending owner review; they are never blended into mechanical pass rates.
+
+This makes weak or missing coverage easier to spot without turning a small
+sample into a claim of mastery. Empty groups have null rates rather than a
+misleading zero. The report also preserves task-level outputs for inspection.
+
+The analytics are diagnostics only: they do not generate tasks, approve data,
+train weights, alter checkpoints, promote a model, or touch production. Small
+samples, uneven task difficulty, and imperfect answer keys can distort scores.
