@@ -14,6 +14,13 @@ class MultiDaySolarLearningTests(unittest.TestCase):
         obs = MultiDaySolarWorld(seed=1).observe()
         self.assertIn("unknown", campaign_state_key(obs))
 
+    def test_state_key_buckets_weather_for_generalization(self):
+        obs = MultiDaySolarWorld(seed=1).observe()
+        other = dict(obs)
+        obs["weather_today"] = 0.501
+        other["weather_today"] = 0.699
+        self.assertEqual(campaign_state_key(obs), campaign_state_key(other))
+
     def test_training_is_reproducible(self):
         a = MultiDaySolarQLearner(seed=9)
         b = MultiDaySolarQLearner(seed=9)
