@@ -53,18 +53,23 @@ class MultiDaySolarQLearner:
         return max(ACTIONS, key=lambda action: values[action])
 
     def train(self, *, episodes: int = 50000, seed: int = 20270110,
-              difficulty: int = 2, alpha: float = 0.16, gamma: float = 0.94) -> dict[str, Any]:
+              difficulty: int = 2, alpha: float = 0.16, gamma: float = 0.94,
+              stress_profiles: tuple[str, ...] = ("baseline",)) -> dict[str, Any]:
         if isinstance(episodes, bool) or not isinstance(episodes, int) or episodes < 1:
             raise ValueError("episodes must be a positive integer")
         if not 0 < alpha <= 1 or not 0 <= gamma <= 1:
             raise ValueError("invalid learning rate or discount")
         if not 1 <= difficulty <= 5:
             raise ValueError("difficulty must be between 1 and 5")
+        allowed_profiles = {"baseline", "severe_weather", "prolonged_grid_outage", "repeated_inverter_faults", "compound_stress"}
+        if not stress_profiles or any(profile not in allowed_profiles for profile in stress_profiles):
+            raise ValueError("stress_profiles must contain supported simulator profiles")
         self.rng.seed(seed)
         rewards: list[float] = []
         for episode in range(episodes):
             epsilon = max(0.04, 1.0 - 0.96 * episode / max(1, episodes - 1))
-            world = MultiDaySolarWorld(seed=seed + episode, difficulty=difficulty)
+            world = MultiDaySolarWorld(seed=seed + episode, difficulty=difficulty,
+                                       stress_profile=self.rng.choice(stress_profiles))
             obs = world.observe()
             total = 0.0
             while not obs["ended"]:
