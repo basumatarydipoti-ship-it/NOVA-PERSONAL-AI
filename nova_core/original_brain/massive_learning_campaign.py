@@ -54,7 +54,10 @@ def main() -> None:
         initial_checkpoint_path=str(out / "nova-massive-pretrained.pt"),
         training_config=SupervisedTrainingConfig(epochs=80, batch_size=8, learning_rate=0.000035,
             weight_decay=0.04, early_stopping_patience=12, min_delta=0.0003, seed=20270103, device="cpu"))
-    heldout = evaluate_v2_checkpoint(dataset, str(out / "nova-massive-conversation.pt"), stage="conversation", batch_size=8, device="cpu")
+    heldout = evaluate_v2_checkpoint(
+        dataset=dataset, checkpoint=str(out / "nova-massive-conversation.pt"),
+        stage="conversation", batch_size=8, device="cpu",
+    )
     gen = V2CheckpointGenerator(str(out / "nova-massive-conversation.pt"))
     prompts = [
         "<user>\nMaster: Introduce yourself and explain your role.\n<assistant>\n",
