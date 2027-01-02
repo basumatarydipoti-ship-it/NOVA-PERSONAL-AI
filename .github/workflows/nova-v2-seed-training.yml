@@ -1,0 +1,61 @@
+name: NOVA V2 Seed Training Experiment
+
+on:
+  push:
+    branches:
+      - nova-original-brain
+    paths:
+      - "nova_core/original_brain/train_seed_v2.py"
+      - ".github/workflows/nova-v2-seed-training.yml"
+  workflow_dispatch:
+    inputs:
+      epochs:
+        description: "Training epochs (1-30)"
+        required: false
+        default: "10"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  train-isolated-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out isolated original brain
+        uses: actions/checkout@v4
+        with:
+          ref: nova-original-brain
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install CPU-only PyTorch
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu -r nova_core/original_brain/requirements-neural.txt
+      - name: Validate approved seed corpus
+        run: python -m nova_core.original_brain.corpus nova_core/original_brain/seed_conversations.jsonl
+      - name: Train isolated V2 model from scratch
+        env:
+          EPOCHS: ${{ github.event.inputs.epochs || '10' }}
+        run: |
+          python - <<'PY'
+          import os
+          epochs = int(os.environ["EPOCHS"])
+          if not 1 <= epochs <= 30:
+              raise SystemExit("epochs must be between 1 and 30")
+          PY
+          python -m nova_core.original_brain.train_seed_v2 \
+            --dataset nova_core/original_brain/seed_conversations.jsonl \
+            --output nova-v2-seed-checkpoint.pt \
+            --report nova-v2-seed-training-report.json \
+            --epochs "$EPOCHS" --batch-size 8 --device cpu
+      - name: Upload isolated checkpoint and training report
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-v2-seed-training-candidate
+          path: |
+            nova-v2-seed-checkpoint.pt
+            nova-v2-seed-training-report.json
+          retention-days: 30
