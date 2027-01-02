@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from .challenge_integrity import audit_heldout_isolation
+from .objective_grading import grade_objective_row
 
 
 class Generator(Protocol):
@@ -56,7 +57,7 @@ def load_challenge_set(path: str | Path) -> tuple[list[dict], str]:
         if task_id in seen:
             raise ValueError(f"line {line_no}: duplicate task_id")
         seen.add(task_id)
-        if mode not in {"exact_match", "required_terms", "semantic_rubric"}:
+        if mode not in {"exact_match", "required_terms", "semantic_rubric", "numeric_tolerance", "multiple_choice", "io_cases"}:
             raise ValueError(f"line {line_no}: unsupported grading_mode")
         terms = row.get("required_terms", [])
         if mode == "required_terms" and (
@@ -71,6 +72,22 @@ def load_challenge_set(path: str | Path) -> tuple[list[dict], str]:
                 raise ValueError(f"line {line_no}: semantic_rubric needs a non-empty rubric")
             if not isinstance(row.get("reference_context"), str) or not row["reference_context"].strip():
                 raise ValueError(f"line {line_no}: semantic_rubric needs reference_context")
+        if mode == "numeric_tolerance":
+            value = row.get("expected_numeric")
+            if not isinstance(value, (int, float)) or isinstance(value, bool):
+                raise ValueError(f"line {line_no}: numeric_tolerance needs expected_numeric")
+        if mode == "multiple_choice":
+            options = row.get("options")
+            expected_option = row.get("expected_option")
+            if not isinstance(options, list) or len(options) < 2 or not isinstance(expected_option, str):
+                raise ValueError(f"line {line_no}: multiple_choice needs options and expected_option")
+        if mode == "io_cases":
+            cases = row.get("test_cases")
+            if not isinstance(cases, list) or not cases or any(
+                not isinstance(case, dict) or not isinstance(case.get("expected_output"), str)
+                for case in cases
+            ):
+                raise ValueError(f"line {line_no}: io_cases needs test_cases with expected_output strings")
         rows.append(row)
     if not rows:
         raise ValueError("challenge set is empty")
@@ -111,6 +128,11 @@ def run_heldout_challenge(*, engine: Generator, dataset_path: str | Path,
             passed = score == 1.0
             metric = {"required_terms": terms, "matched_terms": matches,
                       "term_recall": round(score, 4)}
+        elif row["grading_mode"] in {"numeric_tolerance", "multiple_choice", "io_cases"}:
+            objective = grade_objective_row(row, answer)
+            passed = objective["passed"]
+            score = objective.get("case_accuracy", 1.0 if passed else 0.0)
+            metric = objective
         elif semantic_evaluator is None:
             score = None
             passed = None
