@@ -8,7 +8,7 @@ from pathlib import Path
 from .curriculum import CURRICULUM_STAGES
 
 # The supervised trainer currently implements only these exact stage identifiers.
-SUPPORTED_SUPERVISED_STAGES = {"conversation", "instruction"}
+SUPERVISED_STAGE_MAPPING = {"conversation": "conversation", "instructions": "instructions"}
 
 
 def audit_curriculum_coverage(path: str | Path, *, minimum_train: int = 1,
@@ -50,7 +50,8 @@ def audit_curriculum_coverage(path: str | Path, *, minimum_train: int = 1,
     stages = []
     for stage, description in CURRICULUM_STAGES:
         values = counts[stage]
-        supported = stage in SUPPORTED_SUPERVISED_STAGES
+        trainer_stage = SUPERVISED_STAGE_MAPPING.get(stage)
+        supported = trainer_stage is not None
         enough = (values["train"] >= minimum_train
                   and values["validation"] >= minimum_validation
                   and values["eval"] >= minimum_eval)
@@ -61,6 +62,7 @@ def audit_curriculum_coverage(path: str | Path, *, minimum_train: int = 1,
             "validation_records": values["validation"],
             "eval_records": values["eval"],
             "trainer_supported": supported,
+            "trainer_stage": trainer_stage,
             "coverage_ready": enough,
             "trainable_now": supported and enough,
             "missing_splits": [
@@ -87,4 +89,4 @@ def audit_curriculum_coverage(path: str | Path, *, minimum_train: int = 1,
     }
 
 
-__all__ = ["SUPPORTED_SUPERVISED_STAGES", "audit_curriculum_coverage"]
+__all__ = ["SUPERVISED_STAGE_MAPPING", "audit_curriculum_coverage"]
