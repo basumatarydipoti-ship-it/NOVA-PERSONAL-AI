@@ -19,14 +19,14 @@ def build_adaptive_plan(*, database: str | Path, limit: int = 20) -> dict:
     with loop._connect() as db:
         rows = db.execute("""
             SELECT t.task_id, t.objective, t.question, m.title, m.source_url,
-                   r.status AS review_status, r.reviewer_score,
+                   r.review_status, r.reviewer_score,
                    (SELECT COUNT(*) FROM generated_practice_attempts a
                     WHERE a.task_id=t.task_id) AS attempts
             FROM study_tasks t
             JOIN study_material m USING(material_id)
-            LEFT JOIN generated_practice_review r ON r.task_id=t.task_id
+            LEFT JOIN (\n                SELECT task_id, 'approved' AS review_status, MAX(reviewer_score) AS reviewer_score\n                FROM generated_practice_review WHERE status='approved'\n                GROUP BY task_id\n            ) r ON r.task_id=t.task_id
             ORDER BY
-              CASE WHEN r.status='approved' AND r.reviewer_score IS NOT NULL
+              CASE WHEN r.review_status='approved' AND r.reviewer_score IS NOT NULL
                    THEN r.reviewer_score ELSE -1 END ASC,
               attempts ASC, t.task_id ASC
             LIMIT ?
