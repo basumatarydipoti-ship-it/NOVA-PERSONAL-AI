@@ -897,3 +897,22 @@ The calibration report evaluates probabilities supplied by the caller; it does n
 - A deterministic weight fingerprint supports experiment identity checks.
 
 The feature extractor is deliberately transparent and heuristic. It does not perform full Hindi morphology, translation, deep syntactic parsing or human-level semantic understanding. Hashed features can collide, and learned view weights are not evidence that one language or feature family is intrinsically more important. Train and validate only on reviewed, provenance-tracked examples; keep the final benchmark held out. This encoder is not wired into production retrieval.
+
+
+## Pairwise semantic interaction experiment
+
+`semantic_interaction.py` adds a separate supervised reranker that learns
+whether two texts express the same meaning from twenty explicit interaction
+signals: token Jaccard, left/right coverage, Dice overlap, content-word
+overlap, ordered bigrams, longest-common-subsequence order, shared prefix and
+suffix, character trigrams, token and character length ratios, negation
+agreement and conflict, numeric agreement, number-presence agreement, script
+overlap, question-form agreement, emphasis agreement, and containment.
+
+The small MLP is trained only from approved `SemanticPair` labels. It supports
+disjoint validation, deterministic training, early stopping, finite-value
+checks, stable candidate ranking, confusion-matrix metrics, and verified
+checkpoint loading. Its probability is a model score, not a calibrated
+real-world probability; calibrate and validate separately before using it for
+retrieval decisions. The reranker remains research-only and is not connected
+to production NOVA.
