@@ -16,6 +16,22 @@ class MemoryStoreTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_add_rejects_boolean_or_non_integer_importance(self):
+        for value in (True, False, 2.5, "3"):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    self.store.add("Invalid importance.", importance=value)
+
+    def test_add_rejects_non_text_metadata_and_malformed_tags(self):
+        with self.assertRaises(ValueError):
+            self.store.add("Invalid category.", category=7)
+        with self.assertRaises(ValueError):
+            self.store.add("Invalid source.", source=None)
+        with self.assertRaises(ValueError):
+            self.store.add("Tags must be a collection.", tags="not-a-tag-list")
+        with self.assertRaises(ValueError):
+            self.store.add("Tags must be text.", tags=["valid", 9])
+
     def test_memory_persists_across_store_instances(self):
         saved = self.store.add("NOVA uses Hindi and English.", category="identity", importance=5)
         reopened = MemoryStore(self.db_path)
