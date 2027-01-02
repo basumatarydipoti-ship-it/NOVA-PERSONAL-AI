@@ -39,7 +39,7 @@ class CurriculumCoverageTests(unittest.TestCase):
         ])
         stages = {item["stage"]: item for item in report["stages"]}
         self.assertTrue(stages["instructions"]["trainer_supported"])
-        self.assertEqual(stages["instructions"]["trainer_stage"], "instructions")
+        self.assertEqual(stages["instructions"]["trainer_stage"], "instruction")
         self.assertTrue(stages["instructions"]["trainable_now"])
     def test_unapproved_and_unassigned_records_are_not_silently_used(self):
         report = self.audit([
