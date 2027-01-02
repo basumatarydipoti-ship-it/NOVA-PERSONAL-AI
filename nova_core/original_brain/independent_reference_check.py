@@ -3,6 +3,7 @@
 This is cross-source corroboration of wording only, not truth verification.
 """
 from __future__ import annotations
+import re
 from urllib.parse import urlparse
 from .evidence_verifier import verify_answer_evidence
 
@@ -37,7 +38,7 @@ def verify_against_independent_sources(*, answer: str, sources: list[dict],
                                         support_threshold=support_threshold)
         usable.append({"domain": domain, "title": str(source.get("title", ""))[:200],
                        "source_url": url, "report": report})
-    claim_count = max((item["report"]["claim_count"] for item in usable), default=0)
+    claim_count = len([part for part in re.split(r"(?<=[.!?।])\\s+|\\n+", answer) if part.strip()])
     claims = []
     for index in range(claim_count):
         evidence = []
