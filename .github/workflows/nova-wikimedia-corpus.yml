@@ -27,6 +27,13 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Importing the package initialises the brain modules, which require PyTorch.
+      # Use the CPU wheel because this workflow only curates metadata/text; it does not train.
+      - name: Install CPU PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+
       - name: Collect English candidates
         run: |
           python -m nova_core.original_brain.wikimedia_corpus \
@@ -53,7 +60,7 @@ jobs:
           out.mkdir(exist_ok=True)
           with (out / "pending-candidates.jsonl").open("w", encoding="utf-8") as f:
               for row in rows:
-                  f.write(json.dumps(dict(row), ensure_ascii=False) + "\n")
+                  f.write(json.dumps(dict(row), ensure_ascii=False) + "\\n")
           summary = {
               "pending_candidates": len(rows),
               "by_language": {
