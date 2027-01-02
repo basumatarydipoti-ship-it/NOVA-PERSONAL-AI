@@ -78,7 +78,7 @@ jobs:
           print(json.dumps(sweep, indent=2))
           from nova_core.original_brain.virtual_world_campaign_learning import train_campaign_and_compare
           campaign = train_campaign_and_compare(
-              episodes=10000,
+              episodes=50000,
               train_seed=20270110,
               eval_seed=20279900,
               eval_episodes=1000,
