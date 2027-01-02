@@ -1,0 +1,172 @@
+name: NOVA V2 owner-approved curriculum instruction training
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  train-isolated-instruction-candidate:
+    name: Train isolated Hindi-English instruction candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out isolated original brain
+        uses: actions/checkout@v4
+        with:
+          ref: nova-original-brain
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install CPU PyTorch and project requirements
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu -r nova_core/original_brain/requirements-neural.txt
+
+      - name: Download the verified V2 pretraining checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 53254440229
+          name: nova-v2-seed-training-candidate
+          path: candidate/pretrained
+
+      - name: Validate approved curriculum and split integrity
+        run: |
+          python - <<'PY'
+          import json
+          from collections import Counter, defaultdict
+          from pathlib import Path
+          from nova_core.original_brain.corpus import validate_corpus
+
+          dataset = Path("nova_core/original_brain/curriculum/teacher_expanded_282_approved_v1.jsonl")
+          rows = [json.loads(line) for line in dataset.read_text(encoding="utf-8").splitlines() if line.strip()]
+          if len(rows) != 282:
+              raise SystemExit(f"Expected 282 approved examples, found {len(rows)}")
+          if any(row.get("approved_for_training") is not True for row in rows):
+              raise SystemExit("Unapproved record found in the approved snapshot")
+          if any(row.get("training_stage") != "instruction" for row in rows):
+              raise SystemExit("Unexpected training stage in curriculum snapshot")
+          if any(row.get("approved_for_evaluation") is not False for row in rows):
+              raise SystemExit("Curriculum examples must not be marked as final evaluation data")
+          splits = Counter(row["split"] for row in rows)
+          if dict(splits) != {"train": 198, "validation": 42, "eval": 42}:
+              raise SystemExit(f"Unexpected split counts: {dict(splits)}")
+          lesson_splits = defaultdict(set)
+          for row in rows:
+              lesson_splits[row["source_lesson_id"]].add(row["split"])
+          leaked = [lesson for lesson, values in lesson_splits.items() if len(values) != 1]
+          if leaked:
+              raise SystemExit("Source lesson leakage across splits: " + ", ".join(leaked[:10]))
+          report = validate_corpus(dataset)
+          if report["errors"]:
+              raise SystemExit("Corpus validation failed: " + "; ".join(report["errors"][:20]))
+          print("Validated curriculum:", json.dumps({
+              "records": len(rows),
+              "splits": dict(splits),
+              "languages": dict(Counter(row["language"] for row in rows)),
+              "domains": dict(Counter(row["domain"] for row in rows)),
+              "task_types": dict(Counter(row["task_type"] for row in rows)),
+              "source_lessons": len(lesson_splits),
+              "corpus_validation": report,
+          }, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Continue pretrained checkpoint with owner-approved instruction examples
+        run: |
+          python - <<'PY'
+          import json
+          from collections import Counter
+          from pathlib import Path
+          import torch
+
+          from nova_core.original_brain.model_v2 import NovaV2Config
+          from nova_core.original_brain.supervised_v2 import SupervisedTrainingConfig, train_v2_supervised
+          from nova_core.original_brain.tokenizer import tokenizer_from_dict
+
+          dataset = Path("nova_core/original_brain/curriculum/teacher_expanded_282_approved_v1.jsonl")
+          base = Path("candidate/pretrained/nova-v2-seed-checkpoint.pt")
+          if not base.is_file():
+              raise SystemExit(f"Pretrained checkpoint missing: {base}")
+          payload = torch.load(base, map_location="cpu", weights_only=True)
+          if payload.get("architecture") != "nova_v2_rope_rmsnorm_swiglu":
+              raise SystemExit("Downloaded base checkpoint has the wrong architecture")
+          config = NovaV2Config(**payload["config"])
+          tokenizer = tokenizer_from_dict(payload.get("tokenizer"))
+          if tokenizer.vocab_size != config.vocab_size:
+              raise SystemExit("Base checkpoint tokenizer/model vocabulary mismatch")
+
+          metrics = train_v2_supervised(
+              dataset,
+              "candidate/nova-v2-curriculum-instruction.pt",
+              model_config=config,
+              tokenizer=tokenizer,
+              stage="instruction",
+              initial_checkpoint_path=base,
+              training_config=SupervisedTrainingConfig(
+                  epochs=20,
+                  batch_size=4,
+                  learning_rate=0.00003,
+                  weight_decay=0.01,
+                  max_grad_norm=1.0,
+                  seed=20270102,
+                  device="cpu",
+                  early_stopping_patience=5,
+                  min_delta=0.001,
+              ),
+          )
+          rows = [json.loads(line) for line in dataset.read_text(encoding="utf-8").splitlines() if line.strip()]
+          metrics["base_checkpoint"] = base.name
+          metrics["base_training_run_id"] = 53254440229
+          metrics["dataset"] = dataset.name
+          metrics["dataset_records"] = len(rows)
+          metrics["dataset_split_counts"] = dict(Counter(row["split"] for row in rows))
+          metrics["dataset_sha256"] = __import__("hashlib").sha256(dataset.read_bytes()).hexdigest()
+          metrics["production_changed"] = False
+          metrics["promotion_attempted"] = False
+          Path("candidate/instruction-metrics.json").write_text(
+              json.dumps(metrics, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(metrics, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Compare base and candidate generation in Hindi and English
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from nova_core.original_brain.generation_v2 import V2CheckpointGenerator
+
+          prompts = [
+              "<user>\nMaster: Explain why a nearby power line does not guarantee grid connection.\n<assistant>\n",
+              "<user>\nMaster: 12 solar modules rated 450 W each hain. Total DC capacity kW mein batao.\n<assistant>\n",
+          ]
+          base = V2CheckpointGenerator("candidate/pretrained/nova-v2-seed-checkpoint.pt")
+          candidate = V2CheckpointGenerator("candidate/nova-v2-curriculum-instruction.pt")
+          results = []
+          for prompt in prompts:
+              results.append({
+                  "prompt": prompt,
+                  "base_response": base.generate(prompt, max_new_tokens=100),
+                  "candidate_response": candidate.generate(prompt, max_new_tokens=100),
+              })
+          Path("candidate/generation-comparison.json").write_text(
+              json.dumps(results, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(results, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Upload isolated candidate and training evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-v2-curriculum-instruction-candidate
+          path: |
+            candidate/nova-v2-curriculum-instruction.pt
+            candidate/instruction-metrics.json
+            candidate/generation-comparison.json
+          retention-days: 30
