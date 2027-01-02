@@ -945,3 +945,22 @@ The full original-brain CI suite passed **399 tests** on the V0.4 implementation
 
 V0.4 remains isolated from production. No production UI, backend, Gemini integration, or live NOVA behaviour was changed.
 
+
+
+## V0.5 advanced learning milestone
+
+**Status: implementation and original-brain CI validation complete on the isolated `nova-original-brain` branch.**
+
+The curriculum trainer now uses deterministic, stage-balanced rehearsal replay to reduce forgetting when NOVA advances to a new learning stage:
+
+- `replay.py` selects a bounded rehearsal sample from earlier approved training stages. Earlier stages receive round-robin representation so a large corpus from one stage cannot automatically crowd out smaller stages.
+- Replay is reproducible through an explicit seed and configurable replay ratio. The default ratio is 0.25 of the current stage's record count; the replay budget is capped by available earlier-stage records.
+- Only records explicitly approved for training and assigned to the training split can enter rehearsal. Evaluation records are never replayed or used for gradient updates.
+- Future-stage records are explicitly excluded until their stage is reached. Original provenance fields are retained in the generated temporary training corpus.
+- The curriculum pipeline reports current-stage count, replay count, replay distribution, ratio, seed and excluded future-stage count for each stage.
+- Existing held-out retention evaluation and rollback gates remain in place. Rehearsal supplements those checks; it does not replace them.
+- The `curriculum-train` CLI exposes `--replay-ratio` and `--replay-seed` for controlled experiments.
+
+The original-brain CI suite passed **406 tests** on the V0.5 implementation commit. Rehearsal replay is a training-data strategy, not proof that catastrophic forgetting has been eliminated; actual retention still depends on corpus quality, model capacity, training settings and held-out measurements.
+
+V0.5 remains isolated from production. It does not alter the live Gemini-backed assistant, production UI, backend, or deploy any candidate checkpoint.
