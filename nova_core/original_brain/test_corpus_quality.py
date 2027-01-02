@@ -34,7 +34,7 @@ class CorpusQualityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = self.write_rows(Path(directory), [
                 record("नमस्ते दुनिया", split="train", source_url="https://example.org/hi"),
-                record("Hello world", split="train", source_url="https://example.org/en"),
+                record("Hello world", split="validation", source_url="https://example.org/en"),
                 record("Hello नमस्ते", split="eval", source_url="https://example.org/mix"),
             ])
             report = analyze_corpus(path)
@@ -42,6 +42,7 @@ class CorpusQualityTests(unittest.TestCase):
             self.assertEqual(report["script_profiles"]["devanagari"], 1)
             self.assertEqual(report["script_profiles"]["latin"], 1)
             self.assertEqual(report["script_profiles"]["mixed"], 1)
+            self.assertEqual(report["split_script_profiles"]["validation"]["latin"], 1)
             self.assertEqual(report["split_script_profiles"]["eval"]["mixed"], 1)
             self.assertGreater(report["utf8_bytes"], report["characters"])
 
@@ -53,7 +54,7 @@ class CorpusQualityTests(unittest.TestCase):
             ])
             errors = validate_corpus(path)["errors"]
             self.assertTrue(any("duplicate text detected" in error for error in errors))
-            self.assertTrue(any("both train and eval" in error for error in errors))
+            self.assertTrue(any("across multiple data splits" in error for error in errors))
 
     def test_validator_rejects_user_prompt_leakage_across_splits(self):
         with tempfile.TemporaryDirectory() as directory:
