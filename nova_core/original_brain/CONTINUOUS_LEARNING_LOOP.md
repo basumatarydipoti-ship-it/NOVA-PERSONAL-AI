@@ -133,3 +133,10 @@ Example row:
 ```
 
 The evaluator is an injected callback; no Gemini request or other external call is made by this module itself. Teacher-generated scores are not ground truth, cannot mark a task passed automatically, and cannot approve training data. Every semantic review remains pending_owner_review.
+
+
+## Deterministic objective challenge grading
+
+The held-out runner supports three additional objective modes. `numeric_tolerance` extracts a finite numeric answer and checks it against an owner-provided expected value with explicit absolute/relative tolerances. `multiple_choice` checks a clearly labelled A–Z response against the owner-provided correct option. `io_cases` compares predicted output lines against fixed expected outputs for owner-provided input/output examples. The latter does not execute generated code; it evaluates tracing and predicted outputs only. For actual code execution, use a separately hardened sandbox with strict resource and network isolation rather than running untrusted generated code in the evaluator process.
+
+Each task still requires `approved_for_evaluation: true` and `split: eval`. Numeric tasks require `expected_numeric`; multiple-choice tasks require `options` and `expected_option`; I/O tasks require `test_cases` with expected_output strings. The grader reports transparent mechanical scores; these are not proof of broad competence.
