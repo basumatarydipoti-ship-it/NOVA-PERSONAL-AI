@@ -188,7 +188,38 @@ def train_and_compare(*, episodes: int = 12000, train_seed: int = 20270102,
     return result
 
 
+def evaluate_difficulty_sweep(
+    policy: TabularSolarQLearner, *, seeds: list[int]
+) -> dict[str, Any]:
+    """Evaluate one frozen policy against random actions across difficulties 1–5."""
+    if not seeds:
+        raise ValueError("at least one evaluation seed is required")
+    results: dict[str, Any] = {
+        "policy_frozen_across_difficulties": True,
+        "training_per_difficulty": False,
+        "heldout_seed_count_per_difficulty": len(seeds),
+        "difficulties": {},
+        "real_world_controller": False,
+    }
+    for difficulty in range(1, 6):
+        learned = evaluate_policy(policy, seeds=seeds, difficulty=difficulty)
+        baseline = evaluate_policy(
+            TabularSolarQLearner(seed=seeds[0]),
+            seeds=seeds,
+            difficulty=difficulty,
+            random_policy=True,
+        )
+        results["difficulties"][str(difficulty)] = {
+            "learned_policy": learned,
+            "random_baseline": baseline,
+            "success_rate_delta": round(
+                learned["success_rate"] - baseline["success_rate"], 5
+            ),
+        }
+    return results
+
+
 __all__ = [
     "TrainingConfig", "TabularSolarQLearner", "observation_key",
-    "evaluate_policy", "train_and_compare",
+    "evaluate_policy", "train_and_compare", "evaluate_difficulty_sweep",
 ]
