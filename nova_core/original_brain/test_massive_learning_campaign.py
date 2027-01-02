@@ -38,6 +38,25 @@ class MassiveCampaignSplitTests(unittest.TestCase):
         second = "https://example.org/lesson#part-b"
         self.assertEqual(_source_group_key(first), _source_group_key(second))
 
+    def test_duplicate_normalized_prompts_stay_in_one_split(self):
+        rows = [
+            {"id": "a", "source_url": "https://example.org/a",
+             "approved_for_training": True, "language": "en", "split": "train",
+             "messages": [{"role": "user", "content": "Master: What is solar energy?"}]},
+            {"id": "b", "source_url": "https://example.org/b",
+             "approved_for_training": True, "language": "hi", "split": "train",
+             "messages": [{"role": "user", "content": "MASTER what is solar energy"}]},
+            {"id": "c", "source_url": "https://example.org/c",
+             "approved_for_training": True, "language": "en", "split": "train",
+             "messages": [{"role": "user", "content": "Explain battery storage"}]},
+            {"id": "d", "source_url": "https://example.org/d",
+             "approved_for_training": True, "language": "hi", "split": "train",
+             "messages": [{"role": "user", "content": "Explain battery storage!"}]},
+        ]
+        prepared = prepare_training_records(rows, validation_fraction=0.5)
+        self.assertEqual(prepared[0]["split"], prepared[1]["split"])
+        self.assertEqual(prepared[2]["split"], prepared[3]["split"])
+
     def test_validation_split_keeps_both_languages_and_training_examples(self):
         rows = [
             {"id": f"en-{i}", "source_url": f"https://example.org/en/{i}",
