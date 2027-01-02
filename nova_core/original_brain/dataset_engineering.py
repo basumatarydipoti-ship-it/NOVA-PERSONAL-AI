@@ -227,7 +227,7 @@ def build_dataset_manifest(path: str | Path, tokenizer=None) -> dict:
         "validation_passed": True,
         "tokenizer_fingerprint": (
             hashlib.sha256(json.dumps(tokenizer_to_dict(tokenizer), sort_keys=True).encode("utf-8")).hexdigest()
-            if tokenizer is not None and hasattr(tokenizer, "to_dict") else None
+            if tokenizer is not None else None
         ),
     }
 
