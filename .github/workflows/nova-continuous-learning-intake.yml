@@ -5,6 +5,11 @@ name: NOVA Continuous Learning Intake
 # It does not modify source branches, train on pending data, or deploy anything.
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/nova-continuous-learning-intake.yml"
   schedule:
     - cron: "17 3 * * 0"
   workflow_dispatch:
