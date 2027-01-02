@@ -109,7 +109,7 @@ jobs:
               "production_changed": False,
               "interpretation": "A positive delta on this narrow synthetic benchmark is evidence of improvement on these tasks only, not general intelligence."
           }
-          Path("candidate/heldout-comparison.json").write_text(json.dumps(summary, indent=2) + "\\n", encoding="utf-8")
+          Path("candidate/heldout-comparison.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
           print(json.dumps(summary, indent=2))
           PY
 
