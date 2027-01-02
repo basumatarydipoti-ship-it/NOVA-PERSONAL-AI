@@ -1118,7 +1118,7 @@ Hindi/English label profile is a data-readiness signal, not a language-quality
 certificate. Hardware memory figures are partial estimates and do not include
 activations or runtime workspaces.
 
-**V1.1 status:** preflight implementation committed; CI validation pending.
+**V1.1 status:** preflight implementation and CI validation complete.
 **V1.2–V2.0 status:** planned gates, not completed milestones. They require
 real approved corpus growth, suitable training compute, actual training runs,
 independent held-out evaluations, human review, and a measured replacement
@@ -1188,5 +1188,5 @@ checkpoint. The architecture and tiny CI training fixtures demonstrate
 software behaviour only. A useful assistant still requires a large,
 rights-cleared, diverse Hindi/English corpus, suitable compute, real training,
 independent held-out benchmarks, latency/resource tests and human evaluation.
-**V1.2–V1.5 implementation is committed; CI and real-world training evidence
-must pass before any milestone is called fully green.**
+**V1.2–V1.5 implementation is committed; CI validation is pending.** Real-world
+training evidence remains a separate requirement after CI.**
