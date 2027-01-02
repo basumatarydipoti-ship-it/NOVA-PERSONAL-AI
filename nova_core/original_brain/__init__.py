@@ -5,6 +5,7 @@ components have been implemented, tested, and deliberately integrated.
 """
 
 from .assistant import AssistantResponse, CognitiveAssistant, format_cognitive_prompt
+from .agent import AgentObservation, AgentPlan, AgentRun, AgentStep, AgentTool, AgentToolRegistry, GoalDirectedAgent
 from .brain import BrainHealth, IntegratedBrain
 from .benchmark import load_benchmark, run_benchmark
 from .config import BrainConfig
@@ -43,6 +44,13 @@ from .reflection import ReflectionResult, SelfReflection
 from .runtime import CognitiveResult, CognitiveRuntime
 
 __all__ = [
+    "AgentObservation",
+    "AgentPlan",
+    "AgentRun",
+    "AgentStep",
+    "AgentTool",
+    "AgentToolRegistry",
+    "GoalDirectedAgent",
     "BrainConfig",
     "BrainHealth",
     "IntegratedBrain",
