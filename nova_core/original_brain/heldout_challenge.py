@@ -94,15 +94,17 @@ def load_challenge_set(path: str | Path) -> tuple[list[dict], str]:
         if mode == "python_execution":
             cases = row.get("test_cases")
             digest = row.get("sandbox_image_digest")
+            # Validate the pinned execution image first so missing security
+            # configuration is reported before any test-case schema issue.
+            if not isinstance(digest, str) or not re.fullmatch(r"[^@\\s]+@sha256:[0-9a-f]{64}", digest):
+                raise ValueError(f"line {line_no}: python_execution needs an immutable sandbox_image_digest")
             if not isinstance(cases, list) or not cases or any(
                 not isinstance(case, dict)
-                or not isinstance(case.get("input", ""), str)
+                or not isinstance(case.get("input"), str)
                 or not isinstance(case.get("expected_output"), str)
                 for case in cases
             ):
                 raise ValueError(f"line {line_no}: python_execution needs valid input/output test_cases")
-            if not isinstance(digest, str) or "@sha256:" not in digest:
-                raise ValueError(f"line {line_no}: python_execution needs an immutable sandbox_image_digest")
         rows.append(row)
     if not rows:
         raise ValueError("challenge set is empty")
