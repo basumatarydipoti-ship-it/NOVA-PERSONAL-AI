@@ -68,6 +68,40 @@ class CognitiveAssistantTests(unittest.TestCase):
             self.assertIn("reviewed project record", prompt)
             self.assertIn("Which languages does NOVA support?", prompt)
 
+
+    def test_approved_library_documents_are_retrieved_into_prompt(self):
+        from .knowledge_library import KnowledgeLibrary
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            library = KnowledgeLibrary(Path(directory) / "library.sqlite3")
+            document = library.add_document(
+                "Python functions",
+                "Python functions are defined with the def keyword. Functions group reusable statements and can accept parameters.",
+                source_url="https://docs.example.org/python/functions",
+                license_name="CC-BY-4.0",
+                license_url="https://creativecommons.org/licenses/by/4.0/",
+                language="en",
+                category="programming",
+            )
+            # Pending material must not leak into NOVA's prompt.
+            pending_generator = FakeGenerator()
+            CognitiveAssistant(
+                pending_generator, knowledge_library=library
+            ).respond("How do Python functions work?")
+            self.assertNotIn("Python functions are defined", pending_generator.prompt)
+
+            library.review(document.document_id, approve=True)
+            generator = FakeGenerator()
+            result = CognitiveAssistant(
+                generator, knowledge_library=library
+            ).respond("How do Python functions work?")
+            self.assertIn("[APPROVED KNOWLEDGE LIBRARY", generator.prompt)
+            self.assertIn("Python functions are defined", generator.prompt)
+            self.assertIn("https://docs.example.org/python/functions", generator.prompt)
+            self.assertEqual(result.response, "Hello from the test model")
+
     def test_invalid_generator_is_rejected(self):
         with self.assertRaises(TypeError):
             CognitiveAssistant(object())
