@@ -17,9 +17,9 @@ from .corpus import ALLOWED_LICENSES
 from .curation import MaterialCuration
 
 API = {"en": "https://en.wikipedia.org/w/api.php", "hi": "https://hi.wikipedia.org/w/api.php"}
-ATTRIBUTION_API = {
-    "en": "https://en.wikipedia.org/w/rest.php/attribution/v0-beta/pages/",
-    "hi": "https://hi.wikipedia.org/w/rest.php/attribution/v0-beta/pages/",
+PAGE_METADATA_API = {
+    "en": "https://en.wikipedia.org/w/rest.php/v1/page/",
+    "hi": "https://hi.wikipedia.org/w/rest.php/v1/page/",
 }
 USER_AGENT = "NOVA-PrivateResearchCorpus/1.1 (https://github.com/basumatarydipoti-ship-it/NOVA-PERSONAL-AI)"
 LICENSE_ALIASES = {
@@ -27,6 +27,8 @@ LICENSE_ALIASES = {
     "CC-BY-SA-4.0": "CC-BY-SA-4.0",
     "Creative Commons Attribution-ShareAlike 4.0": "CC-BY-SA-4.0",
     "Creative Commons Attribution-ShareAlike 4.0 International": "CC-BY-SA-4.0",
+    "Creative Commons Attribution-Share Alike 4.0": "CC-BY-SA-4.0",
+    "Creative Commons Attribution-Share Alike 4.0 International": "CC-BY-SA-4.0",
     "CC BY 4.0": "CC-BY-4.0",
     "CC-BY-4.0": "CC-BY-4.0",
     "Creative Commons Attribution 4.0": "CC-BY-4.0",
@@ -69,9 +71,15 @@ def _api(language: str, params: dict, *, timeout: int = 20) -> dict:
 
 
 def _attribution(language: str, title: str, *, timeout: int = 20) -> dict:
-    if language not in ATTRIBUTION_API:
+    """Read explicit licence metadata from MediaWiki REST v1.
+
+    The beta attribution endpoint returned no accepted licence in the first
+    collection run. The page metadata endpoint exposes a documented license
+    object with title and URL; unknown or non-HTTPS values still fail closed.
+    """
+    if language not in PAGE_METADATA_API:
         raise ValueError("language must be en or hi")
-    url = ATTRIBUTION_API[language] + quote(title.replace(" ", "_"), safe="") + "/signals"
+    url = PAGE_METADATA_API[language] + quote(title.replace(" ", "_"), safe="") + "/bare"
     return _request_json(url, timeout=timeout)
 
 
