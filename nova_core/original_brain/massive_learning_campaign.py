@@ -104,9 +104,18 @@ def main() -> None:
         initial_checkpoint_path=str(out / "nova-massive-pretrained.pt"),
         training_config=SupervisedTrainingConfig(epochs=80, batch_size=8, learning_rate=0.000035,
             weight_decay=0.04, early_stopping_patience=12, min_delta=0.0003, seed=20270103, device="cpu"))
+    pretraining_baseline = evaluate_v2_checkpoint(
+        dataset=dataset, checkpoint=str(out / "nova-massive-pretrained.pt"),
+        stage="conversation", batch_size=8, device="cpu",
+    )
     heldout = evaluate_v2_checkpoint(
         dataset=dataset, checkpoint=str(out / "nova-massive-conversation.pt"),
         stage="conversation", batch_size=8, device="cpu",
+    )
+    supervised_loss_delta = heldout["loss"] - pretraining_baseline["loss"]
+    supervised_loss_change_pct = (
+        100.0 * supervised_loss_delta / pretraining_baseline["loss"]
+        if pretraining_baseline["loss"] else None
     )
     gen = V2CheckpointGenerator(str(out / "nova-massive-conversation.pt"))
     prompts = [
@@ -124,7 +133,12 @@ def main() -> None:
         "split_counts":dict(split_counts),"training_language_counts":dict(languages),
         "tokenizer_vocab_size":tokenizer.vocab_size,
         "model_parameters":sum(p.numel() for p in gen.model.parameters()),
-        "pretraining":pre,"supervised_training":sft,"heldout_metrics":heldout,
+        "pretraining":pre,"supervised_training":sft,
+        "pretraining_conversation_baseline":pretraining_baseline,
+        "heldout_metrics":heldout,
+        "supervised_heldout_loss_delta":supervised_loss_delta,
+        "supervised_heldout_loss_change_pct":supervised_loss_change_pct,
+        "supervised_stage_improved_heldout_loss":supervised_loss_delta < 0,
         "generation_smoke_tests":generations,"promotion_attempted":False,
         "production_changed":False,"gemini_removed":False}
     (out / "massive-learning-report.json").write_text(json.dumps(metrics, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
