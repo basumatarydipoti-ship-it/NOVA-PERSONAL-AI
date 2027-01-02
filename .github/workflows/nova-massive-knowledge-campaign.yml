@@ -23,6 +23,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install CPU PyTorch required by package imports
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu -r nova_core/original_brain/requirements-neural.txt
       - name: Collect English knowledge candidates
         run: |
           python -m nova_core.original_brain.wikimedia_corpus \
