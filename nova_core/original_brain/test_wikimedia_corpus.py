@@ -8,34 +8,55 @@ from .wikimedia_corpus import collect_candidates
 
 
 class WikimediaCorpusTests(unittest.TestCase):
-    def test_articles_enter_pending_inbox_without_approval_or_training(self):
+    def test_articles_enter_pending_inbox_with_revision_and_verified_licence(self):
         page_text = "This is a reviewed-looking encyclopaedia extract. " * 20
         responses = [
             {"query": {"search": [{"pageid": 7}]}},
             {"query": {"pages": [{
                 "pageid": 7, "title": "Example article",
                 "fullurl": "https://en.wikipedia.org/wiki/Example_article",
-                "extract": page_text,
+                "extract": page_text, "revisions": [{"revid": 12345}],
+            }]}},
+        ]
+        attribution = {"license": {"name": "CC BY-SA 4.0", "url": "https://creativecommons.org/licenses/by-sa/4.0/"}}
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "inbox.sqlite3"
+            with patch("nova_core.original_brain.wikimedia_corpus._api", side_effect=responses), patch(
+                "nova_core.original_brain.wikimedia_corpus._attribution", return_value=attribution
+            ):
+                result = collect_candidates(database, language="en", queries=["science"], pause_seconds=0)
+            items = MaterialCuration(database).list("pending")
+            self.assertEqual(result["pages_added_pending"], 1)
+            self.assertFalse(result["training_started"])
+            self.assertEqual(len(items), 1)
+            self.assertEqual(items[0].status, "pending")
+            self.assertEqual(items[0].license_name, "CC-BY-SA-4.0")
+            self.assertIn("oldid=12345", items[0].source_url)
+
+    def test_unknown_licence_is_skipped(self):
+        page_text = "This is a reviewed-looking encyclopaedia extract. " * 20
+        responses = [
+            {"query": {"search": [{"pageid": 8}]}},
+            {"query": {"pages": [{
+                "pageid": 8, "title": "Unknown licence",
+                "fullurl": "https://en.wikipedia.org/wiki/Unknown_licence",
+                "extract": page_text, "revisions": [{"revid": 99}],
             }]}},
         ]
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "inbox.sqlite3"
-            with patch("nova_core.original_brain.wikimedia_corpus._api", side_effect=responses):
-                result = collect_candidates(
-                    database, language="en", queries=["science"], pause_seconds=0,
-                )
-            items = MaterialCuration(database).list("pending")
-            self.assertEqual(result["pages_added_pending"], 1)
-            self.assertEqual(result["training_started"], False)
-            self.assertEqual(len(items), 1)
-            self.assertEqual(items[0].status, "pending")
-            self.assertEqual(items[0].license_name, "CC-BY-SA-4.0")
+            with patch("nova_core.original_brain.wikimedia_corpus._api", side_effect=responses), patch(
+                "nova_core.original_brain.wikimedia_corpus._attribution",
+                return_value={"license": {"name": "Unknown", "url": "https://example.com/license"}},
+            ):
+                result = collect_candidates(database, language="en", queries=["science"], pause_seconds=0)
+            self.assertEqual(result["licence_not_accepted_skipped"], 1)
+            self.assertEqual(MaterialCuration(database).list("pending"), [])
 
     def test_rejects_unsupported_language(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(ValueError):
-                collect_candidates(Path(directory) / "inbox.sqlite3",
-                                   language="as", queries=["science"])
+                collect_candidates(Path(directory) / "inbox.sqlite3", language="as", queries=["science"])
 
 
 if __name__ == "__main__":
