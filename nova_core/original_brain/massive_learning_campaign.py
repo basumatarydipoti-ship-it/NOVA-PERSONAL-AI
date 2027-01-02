@@ -1,7 +1,9 @@
 """Run a bounded bilingual original-brain research candidate campaign."""
 from __future__ import annotations
+import hashlib
 import json
 from collections import Counter
+from urllib.parse import urlsplit, urlunsplit
 from pathlib import Path
 from .candidate_pipeline import evaluate_v2_checkpoint
 from .corpus import validate_corpus
@@ -11,23 +13,43 @@ from .pretraining_v2 import PretrainingConfig, train_v2_pretraining
 from .supervised_v2 import SupervisedTrainingConfig, train_v2_supervised
 from .tokenizer import BPETokenizer
 
+def _source_group_key(source_url: str) -> str:
+    """Group records from the same source page, ignoring record-level fragments."""
+    parsed = urlsplit(source_url.strip())
+    return urlunsplit((parsed.scheme.lower(), parsed.netloc.lower(), parsed.path, parsed.query, ""))
+
+
+def prepare_training_records(records: list[dict], *, validation_fraction: float = 0.1) -> list[dict]:
+    """Create a deterministic source-grouped validation split without moving eval data."""
+    if not 0.0 < validation_fraction < 1.0:
+        raise ValueError("validation_fraction must be between 0 and 1")
+    threshold = int(validation_fraction * (2 ** 64))
+    prepared = []
+    for row in records:
+        item = dict(row)
+        if item.get("approved_for_training") is True and item.get("split", "train") == "train":
+            source_url = item.get("source_url")
+            if not isinstance(source_url, str) or not source_url.strip():
+                raise ValueError("approved training records require a source_url")
+            group = _source_group_key(source_url)
+            digest = hashlib.sha256(group.encode("utf-8")).digest()
+            bucket = int.from_bytes(digest[:8], "big")
+            item["split"] = "validation" if bucket < threshold else "train"
+        prepared.append(item)
+    for language in ("en", "hi"):
+        if not any(row.get("approved_for_training") is True and row.get("language") == language
+                   and row.get("split") == "validation" for row in prepared):
+            raise ValueError(f"deterministic split produced no {language} validation records")
+    return prepared
+
+
 def main() -> None:
     source = Path("nova_core/original_brain/seed_conversations.jsonl")
     report = validate_corpus(source)
     if report.get("errors"):
         raise SystemExit("Seed corpus invalid: " + "; ".join(report["errors"][:10]))
     records = [json.loads(line) for line in source.read_text(encoding="utf-8").splitlines() if line.strip()]
-    counters: Counter[str] = Counter()
-    prepared = []
-    for row in records:
-        item = dict(row)
-        if item.get("approved_for_training") is True and item.get("split", "train") == "train":
-            lang = item.get("language", "unknown")
-            index = counters[lang]
-            counters[lang] += 1
-            if index % 10 == 0:
-                item["split"] = "validation"
-        prepared.append(item)
+    prepared = prepare_training_records(records)
     out = Path("candidate")
     out.mkdir(exist_ok=True)
     dataset = out / "training-corpus.jsonl"
