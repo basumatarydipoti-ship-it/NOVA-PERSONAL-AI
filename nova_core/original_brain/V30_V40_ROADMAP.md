@@ -9,7 +9,7 @@ that NOVA has been trained or is ready to replace Gemini.
 | Version / item | Status | What is actually finished |
 | --- | --- | --- |
 | V3.0 | 🟢 GREEN | Software milestone acceptance suite passed (run 53230353527). This validates integration tests, not trained-model readiness. |
-| V3.1 | ⚪ NOT COMPLETE | Architecture-freeze work is still to be completed and evidenced as a distinct milestone. |
+| V3.1 | 🟡 IMPLEMENTED; CI PENDING | Architecture/config/tokenizer/data contracts and checkpoint compatibility freeze are implemented with deterministic fingerprints and tests. Mark GREEN only after the full CI run passes. |
 | V3.2 | ⚪ NOT COMPLETE | A real, reviewed Hindi-English training corpus and its provenance/licence/leakage audit are still required. |
 | V3.3 | ⚪ NOT COMPLETE | No real independent base-model training run is evidenced yet. |
 | V3.4 | ⚪ NOT COMPLETE | Real conversation/instruction fine-tuning and quality evaluation remain. |
@@ -20,6 +20,18 @@ that NOVA has been trained or is ready to replace Gemini.
 | V3.9 | ⚪ NOT COMPLETE | Real shadow-mode comparisons and rollback rehearsal remain. |
 | V4.0 release-gate code | 🟢 GREEN | Evidence-gate implementation and its unit tests are committed; Original Brain CI run 53230662570 completed successfully. |
 | V4.0 independent production candidate | 🔴 NOT READY | Real training, benchmark results, reviews, and explicit owner approval have not been supplied. Gemini remains in production. |
+
+## V3.1 implementation
+
+`architecture_freeze.py` now defines the V2 decoder architecture identifier,
+reproducible model configuration, byte/BPE tokenizer definition and policy,
+Hindi-English language scope, and approved-corpus contract. It generates
+canonical SHA-256 fingerprints, validates tamper/schema/compatibility rules,
+atomically persists a freeze manifest without overwriting by default, and
+verifies checkpoint architecture/config/tokenizer compatibility. Tests cover
+these contracts. This is an architecture/configuration freeze for the current
+research reference profile; it is not a claim that model dimensions are the
+final trained scale or that a trained checkpoint exists.
 
 ## Milestones and required evidence
 
