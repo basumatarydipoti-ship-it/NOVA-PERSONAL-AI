@@ -84,7 +84,7 @@ class V2SupervisedTests(unittest.TestCase):
             for row in rows:
                 if row.get("training_stage") == "instruction":
                     row["stage"] = row.pop("training_stage")
-            path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in rows), encoding="utf-8")
+            path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
             dataset = SupervisedTurnDataset(path, ByteTokenizer(), sequence_length=128,
                                             split="train", stage="instruction")
         self.assertEqual(dataset.turn_count, 1)
