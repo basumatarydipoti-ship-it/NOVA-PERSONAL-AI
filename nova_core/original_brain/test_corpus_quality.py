@@ -65,6 +65,16 @@ class CorpusQualityTests(unittest.TestCase):
             errors = validate_corpus(path)["errors"]
             self.assertTrue(any("normalized user prompt" in error for error in errors))
 
+    def test_validator_normalizes_hindi_prompt_punctuation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            train = record("Hindi training response.", split="train", source_url="https://example.org/train-hi")
+            evaluation = record("Hindi evaluation response.", split="eval", source_url="https://example.org/eval-hi")
+            train["messages"] = [{"role": "user", "content": "Mujhe गणित समझाओ!"}, {"role": "assistant", "content": "Theek hai."}]
+            evaluation["messages"] = [{"role": "user", "content": "mujhe गणित समझाओ"}, {"role": "assistant", "content": "Chalo."}]
+            path = self.write_rows(Path(directory), [train, evaluation])
+            errors = validate_corpus(path)["errors"]
+            self.assertTrue(any("normalized user prompt" in error for error in errors))
+
     def test_distinct_prompts_across_splits_pass_validation(self):
         with tempfile.TemporaryDirectory() as directory:
             train = record("Training text about arithmetic.", split="train", source_url="https://example.org/train")
