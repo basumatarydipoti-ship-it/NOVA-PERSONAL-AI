@@ -9,13 +9,31 @@ from typing import Any
 from .virtual_world_multiday import ACTIONS, MultiDaySolarWorld
 
 
+def _weather_band(value: Any) -> str:
+    try:
+        level = float(value)
+    except (TypeError, ValueError):
+        return "unknown"
+    if level < 0.48:
+        return "low"
+    if level < 0.74:
+        return "medium"
+    return "high"
+
+
 def campaign_state_key(obs: dict[str, Any]) -> str:
+    # Generalize across episodes: exact weather decimals create nearly unique states.
     fields = (
-        "day", "weather_today", "weather_tomorrow_forecast",
-        "inverter_health_band", "inverter_status", "grid_status",
-        "soiling_band", "inspected",
+        str(obs.get("day")),
+        _weather_band(obs.get("weather_today")),
+        _weather_band(obs.get("weather_tomorrow_forecast")),
+        str(obs.get("inverter_health_band")),
+        str(obs.get("inverter_status")),
+        str(obs.get("grid_status")),
+        str(obs.get("soiling_band")),
+        str(bool(obs.get("inspected"))),
     )
-    return "|".join(str(obs.get(k)) for k in fields)
+    return "|".join(fields)
 
 
 class MultiDaySolarQLearner:
@@ -34,7 +52,7 @@ class MultiDaySolarQLearner:
         values = self.values(campaign_state_key(obs))
         return max(ACTIONS, key=lambda action: values[action])
 
-    def train(self, *, episodes: int = 10000, seed: int = 20270110,
+    def train(self, *, episodes: int = 50000, seed: int = 20270110,
               difficulty: int = 2, alpha: float = 0.16, gamma: float = 0.94) -> dict[str, Any]:
         if isinstance(episodes, bool) or not isinstance(episodes, int) or episodes < 1:
             raise ValueError("episodes must be a positive integer")
@@ -93,12 +111,17 @@ def evaluate_campaign(policy: MultiDaySolarQLearner, *, seeds: list[int],
     if not seeds:
         raise ValueError("at least one held-out seed is required")
     rewards, energy, costs = [], [], []
+    action_counts = {action: 0 for action in ACTIONS}
+    export_attempts = 0
     for seed in seeds:
         world = MultiDaySolarWorld(seed=seed, difficulty=difficulty)
         obs = world.observe()
         total = 0.0
         while not obs["ended"]:
             action = policy.rng.choice(ACTIONS) if random_policy else policy.choose(obs)
+            action_counts[action] += 1
+            if action == "export_energy":
+                export_attempts += 1
             result = world.step(action)
             total += float(result["reward"])
             obs = result["observation"]
@@ -112,6 +135,8 @@ def evaluate_campaign(policy: MultiDaySolarQLearner, *, seeds: list[int],
         "mean_exported_kwh": round(sum(energy) / len(energy), 3),
         "mean_maintenance_cost": round(sum(costs) / len(costs), 3),
         "successful_campaigns": sum(x > 0 for x in energy),
+        "export_attempts": export_attempts,
+        "action_counts": action_counts,
         "success_rate": round(sum(x > 0 for x in energy) / len(energy), 5),
         "difficulty": difficulty,
         "random_policy": random_policy,
