@@ -83,6 +83,33 @@ def validate_corpus(path: str | Path) -> dict[str, int | list[str]]:
     for source_url, splits in source_splits.items():
         if len(splits) > 1:
             errors.append(f"source URL appears in both train and eval: {source_url}")
+    # Keep identical user prompts out of both sides of the split.
+    prompt_splits: dict[str, set[str]] = {}
+    with Path(path).open("r", encoding="utf-8") as stream:
+        for line in stream:
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            split = row.get("split") if isinstance(row, dict) else None
+            messages = row.get("messages") if isinstance(row, dict) else None
+            if split not in counts or not isinstance(messages, list):
+                continue
+            for message in messages:
+                if not isinstance(message, dict) or message.get("role") != "user":
+                    continue
+                content = message.get("content")
+                if not isinstance(content, str) or not content.strip():
+                    continue
+                fingerprint = re.sub(r"[^\\w\\s]", " ", content.casefold(), flags=re.UNICODE)
+                fingerprint = " ".join(fingerprint.split())
+                if fingerprint:
+                    prompt_splits.setdefault(fingerprint, set()).add(split)
+    leaked_prompts = sum(1 for splits in prompt_splits.values() if len(splits) > 1)
+    if leaked_prompts:
+        errors.append(f"{leaked_prompts} normalized user prompt(s) appear in both train and eval")
     if counts["train"] == 0:
         errors.append("corpus has no training records")
     if counts["eval"] == 0:
