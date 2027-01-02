@@ -28,7 +28,7 @@ class PendingCurriculumGateTests(unittest.TestCase):
         rows[0]["approved_for_training"] = True
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "bad.jsonl"
-            path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in rows), encoding="utf-8")
+            path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
             report = validate_pending_batch(path)
         self.assertTrue(any("must remain unapproved" in error for error in report["errors"]))
 
@@ -37,7 +37,7 @@ class PendingCurriculumGateTests(unittest.TestCase):
         rows[0]["split"] = "train"
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "bad.jsonl"
-            path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in rows), encoding="utf-8")
+            path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
             report = validate_pending_batch(path)
         self.assertTrue(any("cannot enter a data split" in error for error in report["errors"]))
 
