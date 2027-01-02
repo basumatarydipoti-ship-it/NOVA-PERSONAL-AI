@@ -4,7 +4,10 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
+import random
 import sqlite3
+import tempfile
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -212,5 +215,71 @@ class TrainingRunLedger:
         return result
 
 
+def save_training_snapshot(
+    path: str | Path, *, model, optimizer, stage: str,
+    dataset_sha256: str, step: int, config: dict, scheduler=None,
+) -> dict:
+    """Atomically save model/optimizer/scheduler/RNG state for exact-run resumption."""
+    if not stage or not isinstance(stage, str):
+        raise ValueError("snapshot stage is required")
+    if not isinstance(dataset_sha256, str) or len(dataset_sha256) != 64:
+        raise ValueError("dataset_sha256 must be a 64-character SHA-256 digest")
+    try:
+        int(dataset_sha256, 16)
+    except ValueError as exc:
+        raise ValueError("dataset_sha256 must be hexadecimal") from exc
+    if step < 0 or not isinstance(config, dict):
+        raise ValueError("step must be non-negative and config must be a mapping")
+    payload = {
+        "snapshot_version": 1, "stage": stage, "dataset_sha256": dataset_sha256,
+        "step": step, "config": config, "model_state": model.state_dict(),
+        "optimizer_state": optimizer.state_dict(),
+        "scheduler_state": scheduler.state_dict() if scheduler is not None else None,
+        "python_rng_state": random.getstate(), "torch_rng_state": torch.get_rng_state(),
+        "cuda_rng_state": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else [],
+    }
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=destination.name, suffix=".tmp", dir=destination.parent)
+    os.close(fd)
+    try:
+        torch.save(payload, temporary)
+        verified = torch.load(temporary, map_location="cpu", weights_only=True)
+        if verified.get("snapshot_version") != 1 or verified.get("dataset_sha256") != dataset_sha256:
+            raise RuntimeError("training snapshot verification failed")
+        os.replace(temporary, destination)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    return {"path": str(destination), "dataset_sha256": dataset_sha256, "step": step,
+            "snapshot_saved": True}
+
+
+def restore_training_snapshot(
+    path: str | Path, *, model, optimizer, expected_stage: str,
+    expected_dataset_sha256: str, scheduler=None, map_location: str = "cpu",
+) -> dict:
+    """Restore only when stage and exact dataset hash match the saved run."""
+    payload = torch.load(path, map_location=map_location, weights_only=True)
+    if not isinstance(payload, dict) or payload.get("snapshot_version") != 1:
+        raise ValueError("unsupported or invalid training snapshot")
+    if payload.get("stage") != expected_stage:
+        raise ValueError("snapshot training stage does not match")
+    if payload.get("dataset_sha256") != expected_dataset_sha256:
+        raise ValueError("snapshot dataset hash does not match")
+    if (payload.get("scheduler_state") is None) != (scheduler is None):
+        raise ValueError("snapshot scheduler configuration does not match")
+    model.load_state_dict(payload["model_state"], strict=True)
+    optimizer.load_state_dict(payload["optimizer_state"])
+    if scheduler is not None:
+        scheduler.load_state_dict(payload["scheduler_state"])
+    random.setstate(payload["python_rng_state"])
+    torch.set_rng_state(payload["torch_rng_state"].cpu())
+    if torch.cuda.is_available() and payload.get("cuda_rng_state"):
+        torch.cuda.set_rng_state_all(payload["cuda_rng_state"])
+    return {"stage": payload["stage"], "step": payload["step"],
+            "dataset_sha256": payload["dataset_sha256"], "resumed": True}
+
+
 __all__ = ["TrainingPlan", "inspect_hardware", "build_training_plan",
-           "sha256_file", "inspect_v2_checkpoint", "TrainingRunLedger"]
+           "sha256_file", "inspect_v2_checkpoint", "TrainingRunLedger", "save_training_snapshot", "restore_training_snapshot"]

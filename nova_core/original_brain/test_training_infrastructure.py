@@ -2,7 +2,7 @@
 import json,tempfile,unittest
 from pathlib import Path
 import torch
-from .training_infrastructure import TrainingPlan,build_training_plan,TrainingRunLedger,inspect_v2_checkpoint
+from .training_infrastructure import TrainingPlan,build_training_plan,TrainingRunLedger,inspect_v2_checkpoint,save_training_snapshot,restore_training_snapshot,sha256_file
 from .model_v2 import NovaV2Config,NovaLanguageModelV2
 from .tokenizer import ByteTokenizer,tokenizer_to_dict
 from .preference_training_v2 import PreferenceTurnDataset,DPOConfig,train_v2_preference_candidate
@@ -43,6 +43,22 @@ class TrainingInfrastructureTests(unittest.TestCase):
         run=ledger.start(stage="sft",dataset_path=data,config={})
         self.assertEqual(ledger.fail(run["run_id"],"synthetic failure")["status"],"failed")
         with self.assertRaises(ValueError):ledger.finish(run["run_id"],checkpoint_path=data,metrics={})
+    def test_training_snapshot_round_trip_and_dataset_guard(self):
+        config=NovaV2Config(vocab_size=260,max_sequence_length=32,width=16,layers=1,heads=2)
+        model=NovaLanguageModelV2(config)
+        optimizer=torch.optim.AdamW(model.parameters(),lr=1e-4)
+        data=self.root/"data.jsonl";data.write_text("approved training bytes")
+        digest=sha256_file(data)
+        snapshot=self.root/"resume.pt"
+        saved=save_training_snapshot(snapshot,model=model,optimizer=optimizer,stage="pretraining",dataset_sha256=digest,step=7,config={"seed":9})
+        self.assertTrue(saved["snapshot_saved"])
+        restored=restore_training_snapshot(snapshot,model=model,optimizer=optimizer,expected_stage="pretraining",expected_dataset_sha256=digest)
+        self.assertEqual(restored["step"],7)
+        with self.assertRaises(ValueError):
+            restore_training_snapshot(snapshot,model=model,optimizer=optimizer,expected_stage="conversation",expected_dataset_sha256=digest)
+        with self.assertRaises(ValueError):
+            restore_training_snapshot(snapshot,model=model,optimizer=optimizer,expected_stage="pretraining",expected_dataset_sha256="0"*64)
+
     def test_checkpoint_inspection_checks_architecture_and_weights(self):
         config=NovaV2Config(vocab_size=260,max_sequence_length=32,width=16,layers=1,heads=2)
         model=NovaLanguageModelV2(config)
