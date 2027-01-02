@@ -53,6 +53,22 @@ class WikimediaCorpusTests(unittest.TestCase):
             self.assertEqual(result["licence_not_accepted_skipped"], 1)
             self.assertEqual(MaterialCuration(database).list("pending"), [])
 
+
+    def test_search_retries_transient_wikimedia_busy_error(self):
+        from .wikimedia_corpus import _api
+
+        with patch(
+            "nova_core.original_brain.wikimedia_corpus._request_json",
+            side_effect=[
+                RuntimeError("Wikimedia API error cirrussearch-too-busy-error: busy"),
+                {"query": {"search": []}},
+            ],
+        ) as request, patch("nova_core.original_brain.wikimedia_corpus.time.sleep") as sleep:
+            result = _api("en", {"action": "query", "list": "search"})
+        self.assertEqual(result, {"query": {"search": []}})
+        self.assertEqual(request.call_count, 2)
+        sleep.assert_called_once_with(2)
+
     def test_rejects_unsupported_language(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(ValueError):
