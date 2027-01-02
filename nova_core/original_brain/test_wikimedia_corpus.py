@@ -48,6 +48,29 @@ class WikimediaCorpusTests(unittest.TestCase):
             ("CC-BY-SA-4.0", "https://creativecommons.org/licenses/by-sa/4.0/"),
         )
 
+
+    def test_page_metadata_endpoint_license_shape_is_supported(self):
+        from .wikimedia_corpus import _attribution, _license_details
+
+        payload = {
+            "title": "Earth",
+            "license": {
+                "title": "Creative Commons Attribution-Share Alike 4.0",
+                "url": "https://creativecommons.org/licenses/by-sa/4.0/deed.en",
+            },
+        }
+        with patch("nova_core.original_brain.wikimedia_corpus._request_json", return_value=payload) as request:
+            result = _attribution("en", "Earth")
+        self.assertEqual(
+            result["license"],
+            payload["license"],
+        )
+        self.assertIn("/w/rest.php/v1/page/Earth/bare", request.call_args.args[0])
+        self.assertEqual(
+            _license_details(result),
+            ("CC-BY-SA-4.0", "https://creativecommons.org/licenses/by-sa/4.0/deed.en"),
+        )
+
     def test_unknown_licence_is_skipped(self):
         page_text = "This is a reviewed-looking encyclopaedia extract. " * 20
         responses = [
