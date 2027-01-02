@@ -18,7 +18,7 @@ LANGUAGES = {"en", "hi"}
 
 
 def _normalise(value: str) -> str:
-    return " ".join(re.sub(r"[^\\w\\s]", " ", value.casefold(), flags=re.UNICODE).split())
+    return " ".join(re.sub(r"[^\w\s]", " ", value.casefold(), flags=re.UNICODE).split())
 
 
 def validate_pending_batch(path: str | Path) -> dict:
@@ -71,7 +71,7 @@ def validate_pending_batch(path: str | Path) -> dict:
                 errors.append(f"line {line_no}: script_style must be non-empty text")
             if not isinstance(row["task_type"], str) or not row["task_type"].strip():
                 errors.append(f"line {line_no}: task_type must be non-empty text")
-            if row["difficulty"] not in {"easy", "medium", "hard"}:
+            if not isinstance(row["difficulty"], str) or row["difficulty"] not in {"easy", "medium", "hard"}:
                 errors.append(f"line {line_no}: difficulty must be easy, medium, or hard")
             if row["status"] != "pending_owner_review":
                 errors.append(f"line {line_no}: status must be pending_owner_review")
@@ -80,8 +80,10 @@ def validate_pending_batch(path: str | Path) -> dict:
             if row["split"] != "pending_review":
                 errors.append(f"line {line_no}: pending records cannot enter a data split")
             provenance = row["provenance"]
-            if not isinstance(provenance, dict) or not provenance.get("origin") or not provenance.get("rights_status"):
-                errors.append(f"line {line_no}: provenance must declare origin and rights_status")
+            if (not isinstance(provenance, dict)
+                    or not isinstance(provenance.get("origin"), str) or not provenance["origin"].strip()
+                    or not isinstance(provenance.get("rights_status"), str) or not provenance["rights_status"].strip()):
+                errors.append(f"line {line_no}: provenance must declare text origin and rights_status")
 
             messages = row["messages"]
             if not isinstance(messages, list) or len(messages) < 2:
