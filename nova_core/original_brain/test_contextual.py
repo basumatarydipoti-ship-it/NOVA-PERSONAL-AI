@@ -152,6 +152,24 @@ class ContextSelectionTests(unittest.TestCase):
             ["Earlier", "Latest"],
         )
 
+    def test_resolved_reference_expands_persistent_memory_retrieval(self):
+        import tempfile
+        from pathlib import Path
+        from .memory import MemoryStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = MemoryStore(Path(directory) / "memories.sqlite3")
+            saved = store.add("The solar project capacity target is five MW.", importance=5)
+            runtime = CognitiveRuntime(memory_store=store)
+            result = runtime.process(
+                "Tell me more about it.",
+                history=[ContextMessage("user", "We were discussing the solar project capacity target.")],
+            )
+            self.assertTrue(any(
+                match.memory.memory_id == saved.memory_id
+                for match in result.retrieved_memories
+            ))
+
 
 if __name__ == "__main__":
     unittest.main()
