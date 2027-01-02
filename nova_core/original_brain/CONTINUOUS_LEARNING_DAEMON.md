@@ -43,3 +43,34 @@ Do not deploy this unit to the production NOVA service. Use a separate isolated
 host or VM. The unit's CPU and memory limits are conservative starting points,
 not guarantees; tune them to the host. The process is 24/7-capable only while
 the host is available and powered.
+
+
+## Isolated teacher/student cycle (opt-in, one cycle)
+
+The separate `teacher_student_cycle.py` module can use a Gemini tutor to create
+one source-grounded question, let a selected original-brain checkpoint answer,
+and ask the tutor to critique that answer. It writes a review package only.
+Every generated record has `approved_for_training: false` and
+`review_status: pending_owner_review`.
+
+Gemini is disabled by default. To run a single cycle, the isolated host must
+have a separately provisioned API key and model name in
+`NOVA_ORIGINAL_BRAIN_GEMINI_API_KEY` and
+`NOVA_ORIGINAL_BRAIN_GEMINI_MODEL`, and the operator must explicitly pass
+`--enable-gemini-teacher`. Never copy production NOVA credentials into this
+environment. The call is an external API request and may incur provider charges.
+
+Example:
+
+```bash
+python -m nova_core.original_brain.teacher_student_cycle \
+  --enable-gemini-teacher \
+  --checkpoint /var/lib/nova/candidates/student.pt \
+  --materials /var/lib/nova/approved/materials.jsonl \
+  --output /var/lib/nova/review/teacher-cycle.json
+```
+
+This module does not yet run continuously from the daemon, automatically admit
+teacher output into a training corpus, perform neural weight updates, or promote
+a model. Those remain separate gated stages. The daemon and systemd unit are
+not deployed; an isolated always-on host is still required.
