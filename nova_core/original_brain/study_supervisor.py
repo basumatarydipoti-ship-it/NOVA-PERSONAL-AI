@@ -20,6 +20,7 @@ from pathlib import Path
 
 from .learning_loop import ContinuousLearningLoop
 from .practice_runner import run_practice_attempts
+from .adaptive_exercises import generate_adaptive_exercises
 from .practice_evaluator import evaluate_answer
 from .teacher_student_cycle import GeminiTeacher, run_cycle
 
@@ -114,6 +115,12 @@ def run_supervisor(
             except (OSError, ValueError, RuntimeError) as exc:
                 LOG.exception("Local V2 practice attempts failed")
                 student_result = {"status": "error", "error": str(exc)}
+        try:
+            adaptive_result = generate_adaptive_exercises(database=database, limit=20)
+        except (OSError, ValueError, RuntimeError) as exc:
+            LOG.exception("Adaptive exercise generation failed")
+            adaptive_result = {"new_exercises": 0, "status": "error", "error": str(exc)}
+
         tutor_result = {"status": "skipped", "reason": "Gemini teacher is opt-in"}
         if teacher is not None:
             tutor_records = []
@@ -163,6 +170,7 @@ def run_supervisor(
             "practice": practice,
             "next_tasks": tasks,
             "student_practice": student_result,
+            "adaptive_exercises": adaptive_result,
             "teacher_student": tutor_result,
             "progress": loop.report(),
             "gates": {
@@ -176,6 +184,7 @@ def run_supervisor(
             "limitations": [
                 "V2 practice answers are generated only when a checkpoint is supplied; they remain pending semantic review or owner review after opt-in teacher grading.",
                 "Generated practice answers are not automatically graded or admitted to training.",
+                "Progressively harder follow-up prompts are created only from owner-approved practice scores; they remain practice tasks, not verified learning evidence.",
                 "Teacher output remains pending owner review and is never admitted to training automatically.",
                 "Candidate training requires a separate owner-approved dataset manifest and manual pipeline invocation.",
             ],
