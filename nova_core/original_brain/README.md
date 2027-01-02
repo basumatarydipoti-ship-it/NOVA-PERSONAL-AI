@@ -165,6 +165,15 @@ depends on the coverage and accuracy of the stored memory corpus.
 - Every mined pair is unapproved and requires a separate human review. Mining never writes to the dataset, approves records, trains a model, or changes the live assistant.
 - These are feature-based retrieval improvements, not a claim of full semantic understanding.
 
+## Grouped semantic retrieval benchmarks
+
+- semantic_benchmark.py evaluates approved query/candidate cases without training or changing the encoder.
+- Reports include overall Recall@k, Precision@k, MRR, nDCG@k and MAP@k, plus the same metrics grouped by caller-defined labels such as Hindi/English or task domain.
+- Benchmark cases require explicit relevant candidate indices, unique candidates, provenance and approval.
+- A stable SHA-256 digest identifies the exact ordered benchmark definition used for an evaluation.
+- The benchmark evaluator is diagnostic only. It does not tune thresholds, update weights, promote checkpoints or connect to production.
+- Use separate reviewed benchmark sets for language, paraphrase, domain and context tests; scores are only meaningful when the labels and data are representative.
+
 ## Dataset provenance
 
 Before a real corpus is used, validate its JSONL metadata and inspect its size/script balance:
